@@ -15,7 +15,7 @@ class _ZoneCultivationLiveState extends State<ZoneCultivationLive> {
   late final Future<(Map<String, dynamic>?, List<Map<String, dynamic>>)>
   _season = _loadSeason();
   late final Future<List<ScheduleModel>> _schedules =
-      AutomationApi.getSchedules(zoneId: widget.zoneId);
+      AutomationApi.fetchZoneSchedules(widget.zoneId);
 
   Future<(Map<String, dynamic>?, List<Map<String, dynamic>>)>
   _loadSeason() async {
@@ -106,7 +106,7 @@ class _ZoneCultivationLiveState extends State<ZoneCultivationLive> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${s['name']}${current ? '  · HIỆN TẠI' : ''}',
+                  '${displayStageName(s['name']?.toString())}${current ? '  · HIỆN TẠI' : ''}',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: current ? FontWeight.bold : FontWeight.w600,
@@ -177,7 +177,7 @@ class _ZoneCultivationLiveState extends State<ZoneCultivationLive> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${season['name']} · ${season['cropName'] ?? ''}',
+                  '${season['name']} · ${displayCropName(season['cropName']?.toString())}',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
@@ -185,7 +185,7 @@ class _ZoneCultivationLiveState extends State<ZoneCultivationLive> {
                   ),
                 ),
                 Text(
-                  'Bắt đầu ${season['startDate']} · dự kiến ${season['expectedEndDate']}',
+                  'Bắt đầu ${formatDate(season['startDate'])} · dự kiến ${formatDate(season['expectedEndDate'])}',
                   style: const TextStyle(fontSize: 11, color: _muted),
                 ),
                 const SizedBox(height: 12),
@@ -214,13 +214,17 @@ class _ZoneCultivationLiveState extends State<ZoneCultivationLive> {
         );
       } else if (snap.data!.isEmpty) {
         body = const Text(
-          'Chưa có lịch tưới. Owner có thể đồng bộ từ hồ sơ cây ở tab Thiết bị.',
+          'Chưa có lịch tưới. Chủ trang trại có thể đồng bộ từ hồ sơ cây ở tab Thiết bị.',
           style: TextStyle(fontSize: 12, color: _muted),
         );
       } else {
         body = Column(
           children: [
-            for (final s in snap.data!)
+            for (final s in nameSchedules(
+              snap.data!,
+              const [],
+              Provider.of<FarmProvider>(context).actuators,
+            ))
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Row(

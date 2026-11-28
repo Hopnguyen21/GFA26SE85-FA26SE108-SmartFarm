@@ -211,7 +211,7 @@ extension _HomeScreenQuickAdd on HomeScreen {
                           ),
                           autoResolveOnInit: false,
                           level: 'FARM',
-                          height: 250,
+                          height: 320,
                           onCenterChanged: (newCoord) => draft.onPinChosen(
                             newCoord.latitude,
                             newCoord.longitude,
@@ -556,7 +556,7 @@ extension _HomeScreenQuickAdd on HomeScreen {
                                 (f) => {'name': f.name, 'polygon': f.polygon},
                               )
                               .toList(),
-                          height: 250,
+                          height: 320,
                           onPolygonChanged: (pts) {
                             fieldPolygon = pts;
                           },

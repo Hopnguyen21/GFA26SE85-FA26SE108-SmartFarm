@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/app_role.dart';
 import '../utils/user_error.dart';
+import '../widgets/mini_gis_map_picker.dart' show MiniGISMapPicker;
 
 part 'parts/farm_provider_sync.dart';
 part 'parts/farm_provider_structure.dart';
@@ -181,6 +182,9 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
   Future<void>? _fetchInFlight; // lượt đồng bộ đang chạy (xem fetchFromApi)
   DateTime? _fetchStartedAt;
   int _techNotifTick = 0;
+  // Theo zoneId: số lần liên tiếp không lấy được số đo và lần gần nhất lấy được.
+  final Map<String, int> _telemetryMisses = {};
+  final Map<String, DateTime> _telemetryOkAt = {};
   DateTime?
   _lastAllZonesTelemetryAt; // lần gần nhất tải số đo cho MỌI Zone (không chỉ Zone đang chọn)
   bool _lifecycleObserverAdded = false;
@@ -210,6 +214,10 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
   void dispose() {
     _isDisposed = true;
     _realtimeTimer?.cancel();
+    for (final t in _actuatorWatchers.values) {
+      t.cancel();
+    }
+    _actuatorWatchers.clear();
     if (_lifecycleObserverAdded) WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -411,6 +419,10 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
 
   // ── Thông báo Hệ Thống (Notifications) ──
   final List<AppNotificationModel> _notifications = [];
+  String? _notificationsError;
+
+  /// Lý do lần tải thông báo gần nhất thất bại; null khi tải được.
+  String? get notificationsError => _notificationsError;
 
   List<AppNotificationModel> get notifications => _notifications;
   int get unreadNotificationCount =>

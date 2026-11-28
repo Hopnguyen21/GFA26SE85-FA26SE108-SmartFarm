@@ -21,9 +21,13 @@ extension FarmProviderAlertsTasks on FarmProvider {
       _notifications
         ..clear()
         ..addAll(apiNotifs);
+      _notificationsError = null;
       _notify();
-    } catch (_) {
+    } catch (e) {
       // Giữ danh sách hiện có khi không tải được.
+      _notificationsError =
+          'Không tải được thông báo: ${userFacingError(e)}';
+      _notify();
     }
   }
 

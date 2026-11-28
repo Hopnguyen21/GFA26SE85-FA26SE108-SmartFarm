@@ -57,8 +57,15 @@ class EmergencyStopButton extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     try {
       final result = await provider.emergencyStop(zoneId: zoneId);
+      // success = false: có rơ-le KHÔNG nhận được lệnh dừng, phải hiện khác hẳn và lâu hơn.
       messenger.showSnackBar(
-        SnackBar(content: Text('🛑 ${result.message}'), backgroundColor: _red),
+        SnackBar(
+          content: Text(
+            result.success ? '🛑 ${result.message}' : '⚠️ ${result.message}',
+          ),
+          backgroundColor: result.success ? _red : const Color(0xFF92400E),
+          duration: Duration(seconds: result.success ? 4 : 10),
+        ),
       );
     } catch (e) {
       messenger.showSnackBar(

@@ -223,17 +223,14 @@ abstract final class FarmApi {
   }
 
   // ─── 7. Farmers (Users) ──────────────────────────────────────────────
+  /// NÉM lỗi khi không tải được, để không hiểu nhầm là trang trại không có nhân công.
   static Future<List<FarmerModel>> getFarmers() async {
-    try {
-      final resp = await ApiService._getWithAuth(
+    final data = ApiService._decodeUtf8OrThrow(
+      await ApiService._getWithAuth(
         '${ApiService.baseUrl}/api/v1/users?role=Farmer',
-      );
-      if (resp != null && resp.statusCode == 200) {
-        final List<dynamic> list = jsonDecode(utf8.decode(resp.bodyBytes));
-        return list.map((item) => FarmerModel.fromJson(item)).toList();
-      }
-    } catch (_) {}
-    return [];
+      ),
+    );
+    return ApiService._asMapList(data).map(FarmerModel.fromJson).toList();
   }
 
   /// PUT /zones/{id} (Owner): đổi tên, diện tích, loại, ghi chú, trạng thái, ranh giới GIS.

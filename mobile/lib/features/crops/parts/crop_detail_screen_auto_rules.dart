@@ -30,7 +30,7 @@ extension _CropDetailScreenStateAutoRules on _CropDetailScreenState {
                     ),
                     SizedBox(width: 8),
                     Text(
-                      'AutoRule Engine (CF3)',
+                      'Cơ chế Luật Tự Động (AutoRule)',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
@@ -41,7 +41,7 @@ extension _CropDetailScreenStateAutoRules on _CropDetailScreenState {
                 ),
                 SizedBox(height: 8),
                 Text(
-                  'Khi áp dụng Profile này, hệ thống tự động tạo các quy tắc dưới đây. Bơm/quạt sẽ hoạt động KHÔNG CẦN xác nhận tay – chỉ gửi notify cho bạn.',
+                  'Khi áp dụng hồ sơ cây trồng này, hệ thống tự động tạo các quy tắc dưới đây. Bơm/quạt sẽ hoạt động KHÔNG CẦN xác nhận thủ công – chỉ gửi thông báo cho bạn.',
                   style: TextStyle(
                     fontSize: 11,
                     color: Color(0xFFCBD5E1),
@@ -77,7 +77,7 @@ extension _CropDetailScreenStateAutoRules on _CropDetailScreenState {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        stage.name,
+                        displayStageName(stage.name),
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -131,7 +131,7 @@ extension _CropDetailScreenStateAutoRules on _CropDetailScreenState {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'AI Advisory (CF4) – Human-in-the-loop',
+                        'Trợ lý AI tư vấn – Xác nhận bởi con người',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -140,7 +140,7 @@ extension _CropDetailScreenStateAutoRules on _CropDetailScreenState {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'Các tình huống phức tạp (bệnh lá, thời tiết bất thường, giai đoạn chuyển vụ) → AI đề xuất và BẠN phê duyệt trước khi thực thi. AutoRule xử lý các ngưỡng đơn giản hoàn toàn tự động.',
+                        'Các tình huống phức tạp (bệnh lá, thời tiết bất thường, giai đoạn chuyển vụ) → AI đề xuất và BẠN phê duyệt trước khi thực thi. Luật tự động (AutoRule) xử lý các ngưỡng đơn giản hoàn toàn tự động.',
                         style: TextStyle(
                           fontSize: 11,
                           color: Color(0xFF78350F),

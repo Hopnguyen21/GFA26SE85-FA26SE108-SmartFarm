@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
@@ -73,6 +74,9 @@ class MiniGISMapPicker extends StatefulWidget {
   final ValueChanged<List<LatLng>>? onPolygonChanged;
   final String level; // 'FARM', 'FIELD', 'ZONE'
   final List<LatLng>? parentPolygon;
+
+  /// Diện tích (m²) của Thửa đất mẹ theo dữ liệu đã lưu; null/0 thì tính từ ranh giới [parentPolygon].
+  final double? parentAreaM2;
   final List<Map<String, dynamic>>?
   existingZones; // [{name: 'Nhà màng 01', polygon: [...]}]
   final List<Map<String, dynamic>>?
@@ -123,6 +127,7 @@ class MiniGISMapPicker extends StatefulWidget {
     this.onAreaCalculated,
     this.level = 'FARM',
     this.parentPolygon,
+    this.parentAreaM2,
     this.existingZones,
     this.existingPolygons,
     this.height = 220,
@@ -174,6 +179,7 @@ class _MiniGISMapPickerState extends State<MiniGISMapPicker> {
   late List<LatLng> _polygonPoints;
   late final ValueNotifier<LatLng> _coordNotifier;
   Timer? _debounceTimer;
+  Timer? _fitTimer;
   String _mapType = 'osm';
 
   int _requestId = 0; // chỉ response của request mới nhất được nhận
@@ -187,6 +193,10 @@ class _MiniGISMapPickerState extends State<MiniGISMapPicker> {
   _selectedVertexIndex; // null: di chuyển toàn bộ ranh giới, 0..3: di chuyển đỉnh cụ thể #1..#4
   bool _isDraggingVertex =
       false; // Đang kéo đỉnh: vô hiệu hóa pan map để không giật lag
+  Offset? _vertexPressOrigin; // điểm đặt ngón tay lên đỉnh (toạ độ màn hình)
+  bool _vertexMoved =
+      false; // đã kéo quá vùng rung tay chưa (chưa = chỉ là chạm)
+  bool _vertexWasSelected = false; // đỉnh đã được chọn trước cú chạm này
 
   void _deleteSelectedVertex() {
     if (_selectedVertexIndex == null || _polygonPoints.length <= 3) return;
@@ -194,22 +204,6 @@ class _MiniGISMapPickerState extends State<MiniGISMapPicker> {
     _rebuild(() {
       _polygonPoints.removeAt(_selectedVertexIndex!);
       _selectedVertexIndex = null;
-    });
-    widget.onPolygonChanged?.call(_polygonPoints);
-    _notifyArea();
-  }
-
-  void _nudgeSelectedVertex(double dLatMeters, double dLngMeters) {
-    if (_selectedVertexIndex == null) return;
-    final idx = _selectedVertexIndex!;
-    if (idx < 0 || idx >= _polygonPoints.length) return;
-    AppHaptics.light();
-    final latRad = _currentCenter.latitude * math.pi / 180.0;
-    final dLat = dLatMeters / 110540.0;
-    final dLng = dLngMeters / (111320.0 * math.cos(latRad));
-    _rebuild(() {
-      final p = _polygonPoints[idx];
-      _polygonPoints[idx] = LatLng(p.latitude + dLat, p.longitude + dLng);
     });
     widget.onPolygonChanged?.call(_polygonPoints);
     _notifyArea();
@@ -245,8 +239,22 @@ class _MiniGISMapPickerState extends State<MiniGISMapPicker> {
             _polygonPoints.length >= 3) {
           widget.onPolygonChanged?.call(List<LatLng>.from(_polygonPoints));
         }
+        _fitAllBoundaries();
+        _fitTimer = Timer(const Duration(milliseconds: 250), () {
+          if (mounted) _fitAllBoundaries();
+        });
       }
     });
+  }
+
+  /// Căn chỉnh camera ôm trọn toàn bộ Thửa đất mẹ + Các Zone đã có + Vùng Zone mới
+  void _fitAllBoundaries() {
+    try {
+      final fit = _boundaryCameraFit();
+      if (fit != null) {
+        _mapController.fitCamera(fit);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -294,6 +302,7 @@ class _MiniGISMapPickerState extends State<MiniGISMapPicker> {
         }
       } catch (_) {}
       _notifyArea();
+      _fitAllBoundaries();
     }
   }
 
@@ -311,6 +320,7 @@ class _MiniGISMapPickerState extends State<MiniGISMapPicker> {
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _fitTimer?.cancel();
     _requestId++; // vô hiệu mọi request đang bay
     _coordNotifier.dispose();
     _mapController.dispose();
@@ -341,9 +351,8 @@ class _MiniGISMapPickerState extends State<MiniGISMapPicker> {
       widget.existingPolygons ?? widget.existingZones ?? [];
 
   String? _computeOverlappedZoneName() {
-    // Chỉ kiểm tra chồng đè ở cấp ZONE (các nhà màng/lô trong cùng một thửa đất không được đè lên nhau).
-    // Ở cấp FIELD người dùng có thể thoải mái phân định thửa đất trên trang trại mà không bị báo đỏ cản trở.
-    if (widget.level != 'ZONE') return null;
+    // Thửa đất trong cùng trang trại (FIELD) và Zone trong cùng thửa (ZONE) đều không được đè lên nhau.
+    if (widget.level == 'FARM') return null;
     if (_otherPolygons.isEmpty || _polygonPoints.length < 3) return null;
     for (final z in _otherPolygons) {
       final pts = z['polygon'] as List<LatLng>?;
@@ -365,15 +374,43 @@ class _MiniGISMapPickerState extends State<MiniGISMapPicker> {
     return !polygonInsideParent(_polygonPoints, widget.parentPolygon!);
   }
 
-  /// Kiểm tra 2 đa giác có giao nhau / đè lên nhau không
+  /// Điểm nằm HẲN bên trong đa giác (nằm trên biên, sai số ~1 cm, không tính).
+  static bool _strictlyInside(LatLng p, List<LatLng> poly) {
+    if (!pointInPolygon(p, poly)) return false;
+    const eps = 1e-7;
+    for (var i = 0; i < poly.length; i++) {
+      final a = poly[i], b = poly[(i + 1) % poly.length];
+      final dx = b.longitude - a.longitude, dy = b.latitude - a.latitude;
+      final len2 = dx * dx + dy * dy;
+      final t = len2 == 0
+          ? 0.0
+          : (((p.longitude - a.longitude) * dx +
+                        (p.latitude - a.latitude) * dy) /
+                    len2)
+                .clamp(0.0, 1.0);
+      final ex = p.longitude - (a.longitude + t * dx);
+      final ey = p.latitude - (a.latitude + t * dy);
+      if (ex * ex + ey * ey < eps * eps) return false;
+    }
+    return true;
+  }
+
+  /// Đỉnh, trung điểm cạnh và tâm: đủ để phát hiện cả trường hợp trùng khít hoặc chung đường biên.
+  static List<LatLng> _samplePoints(List<LatLng> poly) => [
+    ...poly,
+    for (var i = 0; i < poly.length; i++)
+      LatLng(
+        (poly[i].latitude + poly[(i + 1) % poly.length].latitude) / 2,
+        (poly[i].longitude + poly[(i + 1) % poly.length].longitude) / 2,
+      ),
+    _calculateCentroid(poly),
+  ];
+
+  /// 2 đa giác có đè diện tích lên nhau không. Chỉ giáp ranh (chung cạnh, chạm góc) thì KHÔNG tính là đè.
   static bool polygonsOverlap(List<LatLng> polyA, List<LatLng> polyB) {
     if (polyA.length < 3 || polyB.length < 3) return false;
-    for (final pt in polyA) {
-      if (pointInPolygon(pt, polyB)) return true;
-    }
-    for (final pt in polyB) {
-      if (pointInPolygon(pt, polyA)) return true;
-    }
+    if (_samplePoints(polyA).any((p) => _strictlyInside(p, polyB))) return true;
+    if (_samplePoints(polyB).any((p) => _strictlyInside(p, polyA))) return true;
     for (int i = 0; i < polyA.length; i++) {
       final a1 = polyA[i];
       final a2 = polyA[(i + 1) % polyA.length];
@@ -427,7 +464,7 @@ class _MiniGISMapPickerState extends State<MiniGISMapPicker> {
         return 'Ranh giới đang vượt ra ngoài ${level == 'ZONE' ? 'Thửa đất mẹ' : 'Trang trại'}! Vui lòng chỉnh lại vào trong.';
       }
     }
-    if (level == 'ZONE' &&
+    if (level != 'FARM' &&
         existingPolygons != null &&
         existingPolygons.isNotEmpty) {
       for (final other in existingPolygons) {
@@ -518,43 +555,35 @@ class _MiniGISMapPickerState extends State<MiniGISMapPicker> {
 
   @override
   Widget build(BuildContext context) {
-    // Chiều cao mặc định to hơn (250px), khi mở rộng lên 420px
+    // Chiều cao mặc định rộng rãi (300px), khi bấm "Mở rộng Map" mở rộng lên 520px
+    // giúp người dùng điện thoại có không gian thao tác kéo ranh giới và xem bản đồ thoải mái.
     final currentHeight = _isExpanded
-        ? 420.0
-        : (widget.height < 250 ? 250.0 : widget.height);
+        ? 520.0
+        : (widget.height < 300 ? 300.0 : widget.height);
 
-    // Chặn Scrollable cha (như SingleChildScrollView hay BottomSheet) cướp cử chỉ kéo/chạm khi người dùng đang thao tác trên bản đồ GIS
-    // Đăng ký bộ nhận diện kéo (nằm sâu hơn Scrollable cha) để cú kéo trên bản đồ không bị danh sách cha cướp để cuộn trang.
-    // KHÔNG dùng EagerGestureRecognizer: nó thắng mọi cuộc tranh chấp ngay khi chạm nên các đỉnh, nút chỉnh toạ độ và thao tác chạm
-    // bên trong không còn nhận được cử chỉ nào. Cú chạm (tap) vẫn đi tới các điều khiển bên trong.
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onPanStart: (_) {},
-      onPanUpdate: (_) {},
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOutCubic,
-        height: currentHeight,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Stack(
-            children: [
-              ..._mapLayerSection(context, currentHeight),
-              ..._topOverlaysSection(context, currentHeight),
-              ..._bottomOverlaysSection(context, currentHeight),
-            ],
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOutCubic,
+      height: currentHeight,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
           ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Stack(
+          children: [
+            ..._mapLayerSection(context, currentHeight),
+            ..._topOverlaysSection(context, currentHeight),
+            ..._bottomOverlaysSection(context, currentHeight),
+          ],
         ),
       ),
     );

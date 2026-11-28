@@ -411,7 +411,7 @@ void main() {
                   },
                   {
                     'name': 'Zone Xa C',
-                    'polygon': box(11.9410, 108.4577, 0.00003),
+                    'polygon': box(11.9410, 108.4585, 0.00003),
                   },
                 ],
               ),
@@ -440,7 +440,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.textContaining('4 đỉnh · Diện tích:'), findsOneWidget);
       expect(find.byKey(const ValueKey('gis-legend')), findsOneWidget);
-      expect(find.text('Phân khu mẹ'), findsOneWidget);
+      expect(find.text('Thửa đất mẹ'), findsOneWidget);
       expect(find.text('Hiện tại (ZONE)'), findsOneWidget);
     },
   );
@@ -518,7 +518,8 @@ void main() {
     for (final point in points) {
       final screen = camera.latLngToScreenOffset(point);
       expect(screen.dx, inInclusiveRange(27, 279));
-      expect(screen.dy, inInclusiveRange(43, 197));
+      // Bản đồ cao tối thiểu 300px (height: 240 được nâng lên) nên vùng căn khung dọc là 44…257.
+      expect(screen.dy, inInclusiveRange(43, 257));
     }
     final boundaryFinder = find.byKey(const Key('readonly-gis-render'));
     final boundary = tester.renderObject<RenderRepaintBoundary>(boundaryFinder);
@@ -543,7 +544,9 @@ void main() {
         image.dispose();
       }
     });
-    final start = camera.center;
+    // Bản đồ căn khung lại một lần sau 250 ms kể từ lúc mở: chờ xong mới kéo.
+    await tester.pump(const Duration(milliseconds: 300));
+    final start = map.mapController!.camera.center;
     await tester.drag(find.byType(FlutterMap), const Offset(22, 12));
     await tester.pump(const Duration(seconds: 2));
     expect(map.mapController!.camera.center, isNot(start));

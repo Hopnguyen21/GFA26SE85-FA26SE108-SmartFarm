@@ -48,7 +48,7 @@ abstract final class PaymentApi {
     return PayOSPaymentStatusModel.fromJson(resultData);
   }
 
-  /// Xác nhận thanh toán thủ công khi ngân hàng/PayOS đồng bộ chậm hoặc kiểm thử (POST /api/v1/payments/payos/confirm-manual/{orderCode})
+  /// Yêu cầu backend kiểm tra lại trạng thái giao dịch với PayOS.
   static Future<PayOSPaymentStatusModel> confirmManualPayOS(
     int orderCode,
   ) async {
@@ -67,5 +67,27 @@ abstract final class PaymentApi {
         ? data['value'] as Map<String, dynamic>
         : data;
     return PayOSPaymentStatusModel.fromJson(resultData);
+  }
+
+  /// Lấy danh sách lịch sử giao dịch PayOS theo hóa đơn
+  static Future<List<PayOSTransactionModel>> getTransactions(
+    String billId,
+  ) async {
+    final resp = await ApiService._getWithAuth(
+      '${ApiService.baseUrl}/api/v1/payments/payos/transactions/$billId',
+    );
+
+    if (resp == null || resp.statusCode != 200) {
+      throw Exception(ApiService._apiErrorMessage(resp));
+    }
+
+    final raw = jsonDecode(utf8.decode(resp.bodyBytes));
+    final List list = raw is List
+        ? raw
+        : (raw is Map && raw['value'] is List ? raw['value'] as List : []);
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(PayOSTransactionModel.fromJson)
+        .toList();
   }
 }

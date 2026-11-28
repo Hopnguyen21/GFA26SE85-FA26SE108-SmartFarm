@@ -6,15 +6,11 @@ abstract final class StockOutApi {
   static Future<List<Map<String, dynamic>>> getFarmStockOuts(
     String farmId,
   ) async {
-    try {
-      final resp = await ApiService._getWithAuth(
-        '${ApiService.baseUrl}/api/v1/farms/$farmId/stock-outs',
-      );
-      if (resp == null || resp.statusCode == 404) return [];
-      return ApiService._asMapList(ApiService._decodeUtf8OrThrow(resp));
-    } catch (_) {
-      return [];
-    }
+    final resp = await ApiService._getWithAuth(
+      '${ApiService.baseUrl}/api/v1/farms/$farmId/stock-outs',
+    );
+    if (resp == null || resp.statusCode == 404) return [];
+    return ApiService._asMapList(ApiService._decodeUtf8OrThrow(resp));
   }
 
   /// Tạo phiếu ở trạng thái Draft. [details]: `{inventoryItemId, quantity, notes}` (id thiết bị phần cứng trong kho nền tảng).

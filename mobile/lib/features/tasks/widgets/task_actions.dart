@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers/farm_provider.dart';
@@ -93,10 +94,47 @@ class _TaskActionsState extends State<TaskActions> {
                 child: Image.network(
                   url,
                   fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => const Text('Không tải được ảnh.'),
+                  loadingBuilder: (context, child, progress) {
+                    if (progress == null) return child;
+                    return const Padding(
+                      padding: EdgeInsets.all(32.0),
+                      child: Center(
+                        child: CircularProgressIndicator(strokeWidth: 3),
+                      ),
+                    );
+                  },
+                  errorBuilder: (_, _, _) => const Padding(
+                    padding: EdgeInsets.all(16.0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.broken_image_rounded,
+                          size: 40,
+                          color: Color(0xFF94A3B8),
+                        ),
+                        SizedBox(height: 8),
+                        Text('Không thể tải ảnh minh chứng.'),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               actions: [
+                TextButton.icon(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: url));
+                    if (ctx.mounted) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        const SnackBar(
+                          content: Text('Đã sao chép liên kết ảnh.'),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.copy_rounded, size: 16),
+                  label: const Text('Sao chép link'),
+                ),
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
                   child: const Text('Đóng'),

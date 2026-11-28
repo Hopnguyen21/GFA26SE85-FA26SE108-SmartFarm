@@ -243,7 +243,7 @@ class _DeploymentRequestDetailScreenState
                 _contextCard(r),
                 if (r.ownerNotes != null && r.ownerNotes!.trim().isNotEmpty)
                   SectionCard(
-                    title: 'Ghi chú của Owner',
+                    title: 'Ghi chú của Chủ trang trại',
                     icon: Icons.sticky_note_2_outlined,
                     child: Text(
                       r.ownerNotes!,
@@ -333,8 +333,8 @@ class _DeploymentRequestDetailScreenState
                           const SizedBox(height: 8),
                         ],
                         const Text(
-                          'Danh sách này do Owner dự toán, chưa phải báo giá hay hợp đồng. Kỹ thuật viên khảo sát rồi lập '
-                          'báo giá/hợp đồng để Owner xem và xác nhận.',
+                          'Danh sách này do Chủ trang trại dự toán, chưa phải báo giá hay hợp đồng. Kỹ thuật viên khảo sát rồi lập '
+                          'báo giá/hợp đồng để Chủ trang trại xem và xác nhận.',
                           style: TextStyle(
                             fontSize: 11,
                             color: Color(0xFF64748B),

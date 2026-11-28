@@ -7,6 +7,7 @@ import 'widgets/zone_yield_card.dart' show isHarvestStageSeason;
 import 'zone_auto_season.dart' show hasRunningSeason, seasonCropLabel;
 import '../crops/widgets/create_season_sheet.dart';
 import '../irrigation/season_irrigation_calendar_screen.dart';
+import '../irrigation/schedule_shift_logic.dart' show nameSchedules;
 import 'widgets/stage_draft_tile.dart'
     show describeRequirementDraft, thresholdNotice;
 import 'zone_crop_plan_logic.dart' show StageDraft;
@@ -17,7 +18,6 @@ import '../../core/models/models.dart';
 import '../../core/providers/farm_provider.dart';
 import '../../core/services/api_service.dart';
 import '../../core/utils/export_utils.dart';
-import '../../core/utils/paging.dart';
 import '../../core/widgets/paged_list.dart';
 import '../../core/utils/user_error.dart';
 part 'parts/zone_operations_screens_actuator_history.dart';

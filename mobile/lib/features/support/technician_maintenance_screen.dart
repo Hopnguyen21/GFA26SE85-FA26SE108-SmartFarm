@@ -611,10 +611,10 @@ class _TechnicianMaintenanceScreenState
   String? _createdDate(Map<String, dynamic> r) {
     final h = r['history'];
     if (h is! List || h.isEmpty || h.first is! Map) return null;
-    final t = '${(h.first as Map)['createdAtUtc'] ?? ''}';
-    if (t.length < 10) return null;
-    final p = t.substring(0, 10).split('-');
-    return p.length == 3 ? '${p[2]}/${p[1]}/${p[0]}' : null;
+    final t = (h.first as Map)['createdAtUtc'];
+    final dt = parseTime(t)?.toLocal();
+    if (dt == null) return null;
+    return formatDate(dt);
   }
 
   Widget _card(Map<String, dynamic> r) {
@@ -1883,7 +1883,10 @@ class _ServiceRequestDetailScreenState
     final created = history.isEmpty
         ? ''
         : '${(history.first as Map)['createdAtUtc'] ?? ''}';
-    final createdDate = created.length >= 10 ? created.substring(0, 10) : '';
+    final createdDt = parseTime(created)?.toLocal();
+    final createdDate = createdDt != null
+        ? formatDate(createdDt)
+        : (created.length >= 10 ? created.substring(0, 10) : '');
     final id = '${r['id'] ?? widget.requestId}';
     Widget meta(IconData icon, String text) => Padding(
       padding: const EdgeInsets.only(top: 6),

@@ -159,7 +159,7 @@ class _Cf1ProgressScreenState extends State<Cf1ProgressScreen> {
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         title: const Text(
-          'Tiến độ thiết lập CF1',
+          'Tiến độ Thiết lập Trang trại',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,

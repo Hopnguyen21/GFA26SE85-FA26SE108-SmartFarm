@@ -56,10 +56,9 @@ void main() {
       },
     );
 
-    testWidgets('Tapping nudge buttons adjusts vertex coordinates', (
+    testWidgets('Selecting a vertex shows vertex status and no nudge buttons', (
       tester,
     ) async {
-      List<LatLng> latestPolygon = [];
       final initialPolygon = [
         const LatLng(11.9419, 108.4568),
         const LatLng(11.9419, 108.4582),
@@ -74,7 +73,6 @@ void main() {
               initialCenter: const LatLng(11.9410, 108.4575),
               initialPolygon: initialPolygon,
               level: 'ZONE',
-              onPolygonChanged: (pts) => latestPolygon = pts,
             ),
           ),
         ),
@@ -87,17 +85,10 @@ void main() {
       await tester.tap(vertex1);
       await tester.pump();
 
-      // Nudge buttons are displayed
-      final arrowUp = find.byIcon(Icons.arrow_upward);
-      expect(arrowUp, findsOneWidget);
-
-      final oldLat = initialPolygon[0].latitude;
-      await tester.tap(arrowUp);
-      await tester.pump();
-
-      // Latitude should increase
-      expect(latestPolygon.isNotEmpty, isTrue);
-      expect(latestPolygon[0].latitude, greaterThan(oldLat));
+      // Nudge buttons are removed per UX request
+      expect(find.byIcon(Icons.arrow_upward), findsNothing);
+      expect(find.byIcon(Icons.arrow_downward), findsNothing);
+      expect(find.textContaining('Đang chọn đỉnh #1'), findsOneWidget);
     });
 
     testWidgets(
@@ -197,5 +188,53 @@ void main() {
       expect(result.points![0].longitude, 108.457);
       expect(result.points![0].latitude, 11.939);
     });
+
+    testWidgets(
+      'MiniGISMapPicker renders parent field and other zones with legend and badges',
+      (tester) async {
+        final parentPolygon = [
+          const LatLng(11.9400, 108.4560),
+          const LatLng(11.9400, 108.4600),
+          const LatLng(11.9450, 108.4600),
+          const LatLng(11.9450, 108.4560),
+        ];
+        final existingZones = [
+          {
+            'name': 'Nhà màng 01',
+            'polygon': [
+              const LatLng(11.9410, 108.4570),
+              const LatLng(11.9410, 108.4580),
+              const LatLng(11.9420, 108.4580),
+              const LatLng(11.9420, 108.4570),
+            ],
+          },
+        ];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: MiniGISMapPicker(
+                initialCenter: const LatLng(11.9425, 108.4580),
+                level: 'ZONE',
+                parentPolygon: parentPolygon,
+                existingZones: existingZones,
+                emitInitialPolygon: true,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        // Badges for Thửa đất and other zone must exist
+        expect(find.text('Thửa đất (Field)'), findsOneWidget);
+        expect(find.text('Nhà màng 01'), findsOneWidget);
+
+        // Legend items must exist
+        expect(find.text('Thửa đất mẹ'), findsOneWidget);
+        expect(find.text('Zone khác'), findsOneWidget);
+        expect(find.text('Hiện tại (ZONE)'), findsOneWidget);
+      },
+    );
   });
 }

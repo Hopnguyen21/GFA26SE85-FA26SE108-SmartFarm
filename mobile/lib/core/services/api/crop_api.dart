@@ -84,16 +84,21 @@ abstract final class CropApi {
   }
 
   /// POST /api/v1/seasons (Owner): tạo mùa vụ chung mới (vd. Đông Xuân 2027) khi danh sách chưa có.
-  /// Mã mùa vụ để backend tự sinh.
+  /// Mã mùa vụ nếu không truyền thì sinh mã hợp lệ `VU-<năm>-<mã>`.
   static Future<Map<String, dynamic>> createFarmingSeason({
     required String name,
     required int year,
     required DateTime startDate,
     required DateTime endDate,
     String? description,
+    String? code,
   }) async {
+    final effectiveCode = (code != null && code.trim().isNotEmpty)
+        ? code.trim().toUpperCase()
+        : 'VU-$year-${DateTime.now().millisecondsSinceEpoch.toRadixString(36).toUpperCase()}';
     final data = ApiService._decodeOrThrow(
       await ApiService._postWithAuth('${ApiService.baseUrl}/api/v1/seasons', {
+        'code': effectiveCode,
         'name': name,
         'year': year,
         'startDate': ApiService._isoDate(startDate),

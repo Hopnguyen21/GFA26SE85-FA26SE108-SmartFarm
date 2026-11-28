@@ -10,7 +10,9 @@ class _ZoneHeader {
 extension _SchedulesAutomationScreenStateHelpers
     on _SchedulesAutomationScreenState {
   Widget _buildSchedulesTab(BuildContext context, FarmProvider provider) {
-    final list = sortedSchedules(provider.schedules);
+    final list = sortedSchedules(
+      nameSchedules(provider.schedules, provider.allZones, provider.actuators),
+    );
     final conflicts = conflictingScheduleIds(list);
     final rows = _zoneRows<ScheduleModel>(list, (s) => s.zoneName);
     final bodyCount = rows.isEmpty ? 1 : rows.length;

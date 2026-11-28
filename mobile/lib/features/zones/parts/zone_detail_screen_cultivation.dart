@@ -135,11 +135,6 @@ extension _ZoneDetailScreenStateCultivation on _ZoneDetailScreenState {
               ),
             ),
           ],
-          const SizedBox(height: 12),
-          ZoneCultivationLive(
-            key: ValueKey('live_${zone.zoneId}_$_cultivationVersion'),
-            zoneId: zone.zoneId,
-          ),
           const SizedBox(height: 80),
         ],
       ),

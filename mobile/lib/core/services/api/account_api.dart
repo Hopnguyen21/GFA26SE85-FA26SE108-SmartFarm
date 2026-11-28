@@ -83,7 +83,7 @@ abstract final class AccountApi {
         '${ApiService.baseUrl}/api/v1/users/me',
       );
       if (resp == null || resp.statusCode != 200) return null;
-      final decoded = jsonDecode(resp.body);
+      final decoded = jsonDecode(utf8.decode(resp.bodyBytes));
       if (decoded is Map<String, dynamic>) return decoded;
     } catch (_) {}
     return null;
@@ -99,7 +99,7 @@ abstract final class AccountApi {
       {'fullName': fullName, 'phone': phone},
     );
     if (resp == null || resp.statusCode != 200) return null;
-    return jsonDecode(resp.body) as Map<String, dynamic>;
+    return jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
   }
 
   // ─── Mật khẩu tài khoản ─────────────────────────────────────────────

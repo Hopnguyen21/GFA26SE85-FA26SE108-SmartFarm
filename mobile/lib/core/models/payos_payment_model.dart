@@ -63,15 +63,6 @@ class PayOSPaymentLinkModel {
     'billId': billId,
     'billCode': billCode,
   };
-
-  /// Tạo link ảnh VietQR chuẩn Napas247 tương tự Web.
-  String get vietQrImageUrl {
-    final bin = (bankBin != null && bankBin!.isNotEmpty) ? bankBin! : '970422';
-    final acc = bankAccountNumber ?? '';
-    final name = Uri.encodeComponent(bankAccountName ?? '');
-    final desc = Uri.encodeComponent(description);
-    return 'https://img.vietqr.io/image/$bin-$acc-compact2.png?amount=${amount.round()}&addInfo=$desc&accountName=$name';
-  }
 }
 
 /// Kết quả kiểm tra trạng thái thanh toán PayOS (`PayOSPaymentStatusResult`).
@@ -118,5 +109,86 @@ class PayOSPaymentStatusModel {
     'isSuccess': isSuccess,
     'transactionDateTime': transactionDateTime,
     'reference': reference,
+  };
+}
+
+/// Giao dịch thanh toán PayOS theo hóa đơn (`PayOSTransactionView`).
+class PayOSTransactionModel {
+  final String id;
+  final int orderCode;
+  final String? billId;
+  final double amount;
+  final String description;
+  final String status;
+  final String? checkoutUrl;
+  final String? qrCode;
+  final String? bankAccountNumber;
+  final String? bankAccountName;
+  final String? bankName;
+  final String? reference;
+  final DateTime? paidAtUtc;
+  final DateTime? createdAtUtc;
+
+  const PayOSTransactionModel({
+    required this.id,
+    required this.orderCode,
+    this.billId,
+    required this.amount,
+    required this.description,
+    required this.status,
+    this.checkoutUrl,
+    this.qrCode,
+    this.bankAccountNumber,
+    this.bankAccountName,
+    this.bankName,
+    this.reference,
+    this.paidAtUtc,
+    this.createdAtUtc,
+  });
+
+  bool get isPaid => status.toUpperCase() == 'PAID';
+  bool get isPending => status.toUpperCase() == 'PENDING';
+  bool get isCancelled => status.toUpperCase() == 'CANCELLED';
+
+  factory PayOSTransactionModel.fromJson(Map<String, dynamic> json) {
+    return PayOSTransactionModel(
+      id: json['id']?.toString() ?? '',
+      orderCode: (json['orderCode'] as num?)?.toInt() ??
+          int.tryParse(json['orderCode']?.toString() ?? '') ??
+          0,
+      billId: json['billId']?.toString(),
+      amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+      description: json['description']?.toString() ?? '',
+      status: json['status']?.toString() ?? '',
+      checkoutUrl: json['checkoutUrl']?.toString(),
+      qrCode: json['qrCode']?.toString(),
+      bankAccountNumber: json['bankAccountNumber']?.toString(),
+      bankAccountName: json['bankAccountName']?.toString(),
+      bankName: json['bankName']?.toString(),
+      reference: json['reference']?.toString(),
+      paidAtUtc: json['paidAtUtc'] != null
+          ? DateTime.tryParse(json['paidAtUtc'].toString())
+          : null,
+      createdAtUtc: json['createdAtUtc'] != null
+          ? DateTime.tryParse(json['createdAtUtc'].toString())
+          : null,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'orderCode': orderCode,
+    'billId': billId,
+    'amount': amount,
+    'description': description,
+    'status': status,
+    'checkoutUrl': checkoutUrl,
+    'qrCode': qrCode,
+    'bankAccountNumber': bankAccountNumber,
+    'bankAccountName': bankAccountName,
+    'bankName': bankName,
+    'reference': reference,
+    'paidAtUtc': paidAtUtc?.toIso8601String(),
+    'createdAtUtc': createdAtUtc?.toIso8601String(),
   };
 }

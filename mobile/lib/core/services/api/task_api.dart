@@ -169,34 +169,22 @@ abstract final class TaskApi {
   }
 
   // ─── 16. Notifications (Hệ thống Thông Báo) ────────────────────────────
-  /// Lấy danh sách thông báo của tài khoản hiện tại
+  /// Lấy danh sách thông báo của tài khoản hiện tại. NÉM lỗi khi không tải được (khác với "không có thông báo").
   static Future<List<AppNotificationModel>> getNotifications({
     bool? isRead,
     int page = 1,
     int pageSize = 20,
   }) async {
-    try {
-      String query = 'page=$page&pageSize=$pageSize';
-      if (isRead != null) query += '&isRead=$isRead';
-      final resp = await ApiService._getWithAuth(
+    String query = 'page=$page&pageSize=$pageSize';
+    if (isRead != null) query += '&isRead=$isRead';
+    final decoded = ApiService._decodeUtf8OrThrow(
+      await ApiService._getWithAuth(
         '${ApiService.baseUrl}/api/v1/notifications?$query',
-      );
-      if (resp != null && resp.statusCode == 200) {
-        final decoded = jsonDecode(resp.body);
-        final list = (decoded is Map && decoded.containsKey('value'))
-            ? decoded['value']
-            : decoded;
-        if (list is List) {
-          return list
-              .map(
-                (item) =>
-                    AppNotificationModel.fromJson(item as Map<String, dynamic>),
-              )
-              .toList();
-        }
-      }
-    } catch (_) {}
-    return [];
+      ),
+    );
+    return ApiService._listOf(
+      decoded,
+    ).map(AppNotificationModel.fromJson).toList();
   }
 
   /// Lấy số lượng thông báo chưa đọc

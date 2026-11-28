@@ -55,33 +55,53 @@ extension FarmProviderChatSchedules on FarmProvider {
     _notify();
   }
 
-  Future<bool> toggleScheduleEnabled(String scheduleId, bool enable) async {
-    final idx = _schedules.indexWhere((s) => s.scheduleId == scheduleId);
-    final sch = idx != -1 ? _schedules[idx] : null;
-    final targetZoneId = sch?.zoneId.isNotEmpty == true
-        ? sch!.zoneId
-        : currentZone.zoneId;
-    final ok = await AutomationApi.toggleSchedule(
-      scheduleId,
-      enable,
-      zoneId: targetZoneId,
-      name: sch?.name,
-      cronExpression: sch?.cronExpression,
-      durationSeconds: sch != null && sch.durationSeconds > 0
-          ? sch.durationSeconds
-          : 900,
-      enableRainDelay: sch?.enableRainDelay ?? true,
-      rainThresholdPercent:
-          sch?.rainThresholdPercent ??
-          BusinessParametersStore.current.rainGuardThresholdPercent,
-    );
-    if (ok) {
-      if (idx != -1) {
-        final s = _schedules[idx];
-        s.isActive = enable;
-        _notify();
-      }
+  /// Bật/tắt một lịch tưới. PUT của backend ghi đè toàn bộ lịch, nên luôn đọc lại lịch THẬT từ máy chủ ngay trước khi
+  /// gửi (bộ nhớ app có thể chưa có hoặc đã cũ, ví dụ vừa sửa trên web). Không đọc được lịch thì không gửi gì.
+  Future<bool> toggleScheduleEnabled(
+    String scheduleId,
+    bool enable, {
+    String? zoneId,
+  }) async {
+    final cached = _schedules
+        .where((s) => s.scheduleId == scheduleId)
+        .firstOrNull;
+    final targetZoneId = zoneId?.isNotEmpty == true
+        ? zoneId!
+        : cached?.zoneId ?? '';
+    if (targetZoneId.isEmpty) return false;
+    try {
+      final fresh = await AutomationApi.fetchZoneSchedules(targetZoneId);
+      final current = fresh
+          .where((s) => s.scheduleId == scheduleId)
+          .firstOrNull;
+      if (current == null) return false;
+      final saved = await AutomationApi.updateSchedule(
+        targetZoneId,
+        scheduleId,
+        name: current.name,
+        cronExpression: current.cronExpression,
+        durationSeconds: current.durationSeconds,
+        enableRainDelay: current.enableRainDelay,
+        rainThresholdPercent: current.rainThresholdPercent,
+        isActive: enable,
+      );
+      final updated = saved['scheduleId'] != null
+          ? ScheduleModel.fromJson(saved)
+          : null;
+      final zone = targetZoneId.toLowerCase();
+      _schedules = [
+        for (final s in _schedules)
+          if (s.zoneId.toLowerCase() != zone) s,
+        for (final s in fresh)
+          if (s.scheduleId != scheduleId)
+            s
+          else
+            updated ?? (s..isActive = enable),
+      ];
+      _notify();
+      return true;
+    } catch (_) {
+      return false;
     }
-    return ok;
   }
 }

@@ -146,7 +146,7 @@ class _ZoneContractsSectionState extends State<ZoneContractsSection> {
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
               child: Text(
-                'Zone chưa có hợp đồng. Hãy gửi yêu cầu để kỹ thuật viên khảo sát, lập báo giá và hợp đồng cho Owner xem, ký xác nhận.',
+                'Zone chưa có hợp đồng. Hãy gửi yêu cầu để kỹ thuật viên khảo sát, lập báo giá và hợp đồng cho Chủ trang trại xem, ký xác nhận.',
                 style: TextStyle(fontSize: 12, color: _muted),
               ),
             )

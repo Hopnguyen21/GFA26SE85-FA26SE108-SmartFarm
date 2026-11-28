@@ -1,5 +1,42 @@
 part of '../mini_gis_map_picker.dart';
 
+/// Ngón tay rung trong khoảng này (px) vẫn tính là chạm, không dời đỉnh.
+const double _dragDeadZone = 4;
+
+/// Kéo đỉnh: giành cử chỉ NGAY khi ngón tay chạm vào đỉnh. Nếu chờ như GestureDetector thường (36px) thì
+/// cuộn của form / kéo đóng bottom sheet (18px) và kéo bản đồ giành mất, đỉnh không bao giờ di chuyển được.
+class _VertexDragRecognizer extends PanGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
+  }
+}
+
+/// Kéo cả ô: chỉ giành cử chỉ khi ngón tay đã di chuyển một chút (trước ngưỡng cuộn của trang),
+/// nên cú chạm trong ô vẫn tới được bản đồ.
+class _BodyDragRecognizer extends PanGestureRecognizer {
+  Offset? _down;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    _down = event.position;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    super.handleEvent(event);
+    final down = _down;
+    if (event is PointerMoveEvent &&
+        down != null &&
+        (event.position - down).distance > _dragDeadZone) {
+      _down = null;
+      resolve(GestureDisposition.accepted);
+    }
+  }
+}
+
 extension _MiniGISMapPickerStateInteraction on _MiniGISMapPickerState {
   void _notifyArea() {
     final area = _calculateApproxAreaM2(_polygonPoints);
@@ -83,6 +120,9 @@ extension _MiniGISMapPickerStateInteraction on _MiniGISMapPickerState {
   void _onVertexDragStart(int index, DragStartDetails details) {
     AppHaptics.selection();
     _isDraggingVertex = true;
+    _vertexWasSelected = _selectedVertexIndex == index;
+    _vertexPressOrigin = details.globalPosition;
+    _vertexMoved = false;
     _selectedVertexIndex = index;
     try {
       final mapBox = _mapKey.currentContext?.findRenderObject() as RenderBox?;
@@ -104,6 +144,14 @@ extension _MiniGISMapPickerStateInteraction on _MiniGISMapPickerState {
   /// Cảm ứng kéo trực tiếp một đỉnh cụ thể (#1..#4)
   void _onVertexDragUpdate(int index, DragUpdateDetails details) {
     if (index < 0 || index >= _polygonPoints.length) return;
+    if (!_vertexMoved) {
+      final origin = _vertexPressOrigin;
+      if (origin != null &&
+          (details.globalPosition - origin).distance < _dragDeadZone) {
+        return;
+      }
+      _vertexMoved = true;
+    }
     try {
       final mapBox = _mapKey.currentContext?.findRenderObject() as RenderBox?;
       if (mapBox != null) {
@@ -139,9 +187,13 @@ extension _MiniGISMapPickerStateInteraction on _MiniGISMapPickerState {
 
   /// Kết thúc kéo đỉnh
   void _onVertexDragEnd() {
+    if (!_isDraggingVertex) return;
     _dragStartTouchOffset = null;
+    _vertexPressOrigin = null;
     _rebuild(() {
       _isDraggingVertex = false;
+      // Chỉ chạm (không kéo) vào đỉnh đang chọn: bỏ chọn.
+      if (!_vertexMoved && _vertexWasSelected) _selectedVertexIndex = null;
     });
     AppHaptics.light();
   }

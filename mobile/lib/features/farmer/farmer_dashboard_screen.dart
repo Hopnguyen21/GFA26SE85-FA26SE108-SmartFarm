@@ -3,12 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/models/models.dart';
 import '../../core/providers/farm_provider.dart';
+import '../../core/services/api_service.dart';
 import '../../core/utils/debouncer.dart';
 import '../../core/utils/due_label.dart';
+import '../../core/utils/haptics.dart';
+import '../../core/utils/user_error.dart';
 import '../../core/widgets/shimmer_loading.dart';
+import '../monitoring/monitoring_history_screen.dart';
 import '../tasks/alerts_tasks_screen.dart';
 import '../tasks/widgets/task_result_dialog.dart';
 import '../tasks/widgets/task_progress_dialog.dart';
+import '../workforce/farm_invitations_screen.dart';
 import '../zones/actuator_interlock.dart';
 import '../zones/zone_detail_screen.dart';
 
@@ -42,6 +47,187 @@ class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
   String _zoneQuery = '';
   bool _heroZonesOpen = false;
   ({bool ok, String message})? _feedback;
+  List<Map<String, dynamic>> _pendingInvitations = [];
+  bool _loadingInvitations = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkInvitations();
+  }
+
+  Future<void> _checkInvitations() async {
+    try {
+      final items = await AccountApi.getMyInvitations();
+      if (!mounted) return;
+      final pending = items.where((inv) {
+        final s = '${inv['status'] ?? ''}'.toLowerCase();
+        final exp = DateTime.tryParse('${inv['expiresAtUtc'] ?? ''}');
+        final expired = exp != null && exp.isBefore(DateTime.now().toUtc());
+        return (s == 'pending' || s.isEmpty) && !expired;
+      }).toList();
+      setState(() => _pendingInvitations = pending);
+    } catch (_) {}
+  }
+
+  Future<void> _acceptInvitation(
+    Map<String, dynamic> inv,
+    FarmProvider provider,
+  ) async {
+    final id = '${inv['id'] ?? ''}';
+    if (id.isEmpty) return;
+    setState(() => _loadingInvitations = true);
+    try {
+      await AccountApi.respondInvitation(id, true);
+      await ApiService.refreshToken();
+      await provider.fetchFromApi();
+      await _checkInvitations();
+      if (!mounted) return;
+      AppHaptics.success();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: _kGreen,
+          content: Text(
+            '🎉 Đã tham gia trang trại "${inv['farmName'] ?? 'mới'}" thành công!',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: const Color(0xFFDC2626),
+          content: Text('Không thể tham gia: ${userFacingError(e)}'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _loadingInvitations = false);
+    }
+  }
+
+  Future<void> _confirmEmergencyStop(
+    FarmProvider provider, {
+    String? zoneId,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(
+              Icons.warning_amber_rounded,
+              color: Color(0xFFDC2626),
+              size: 26,
+            ),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Dừng Khẩn Cấp Hệ Thống',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFFDC2626),
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Lệnh dừng khẩn cấp sẽ ngay lập tức ngắt điện và tắt TOÀN BỘ máy bơm, van tưới và rơ-le trong trang trại để ngăn ngừa sự cố chập điện, vỡ đường ống hoặc ngập úng.',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: Color(0xFF334155),
+              ),
+            ),
+            SizedBox(height: 12),
+            Text(
+              '⚠️ Bạn có chắc chắn muốn phát lệnh dừng khẩn cấp ngay bây giờ?',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF991B1B),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text(
+              'Hủy bỏ',
+              style: TextStyle(color: Color(0xFF64748B)),
+            ),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.emergency, size: 18),
+            label: const Text(
+              'DỪNG KHẨN CẤP',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      AppHaptics.warning();
+      try {
+        final res = await provider.emergencyStop(zoneId: zoneId);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: res.success
+                ? const Color(0xFFDC2626)
+                : const Color(0xFF92400E),
+            content: Row(
+              children: [
+                Icon(
+                  res.success
+                      ? Icons.send_rounded
+                      : Icons.warning_amber_rounded,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    res.message,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            duration: Duration(seconds: res.success ? 4 : 10),
+          ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFFB91C1C),
+            content: Text('Không thể dừng khẩn cấp: ${userFacingError(e)}'),
+          ),
+        );
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -51,7 +237,7 @@ class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
   }
 
   Future<void> _sync(FarmProvider provider) async {
-    await provider.fetchFromApi();
+    await Future.wait([provider.fetchFromApi(), _checkInvitations()]);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -133,6 +319,10 @@ class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
                     review.length,
                     openAlerts.length,
                   ),
+                  if (_pendingInvitations.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    _buildInvitationBanner(provider, _pendingInvitations),
+                  ],
                   const SizedBox(height: 14),
                   _buildQuickActions(
                     provider,

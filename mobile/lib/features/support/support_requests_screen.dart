@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../core/utils/image_compress.dart';
 import 'quotation_editor.dart';
 import 'acceptance_report.dart';
 import 'acceptance_report_flow.dart';
@@ -11,7 +12,6 @@ import '../../core/providers/farm_provider.dart';
 import '../../core/models/iot_deployment.dart';
 import '../../core/services/api_service.dart';
 import '../../core/services/app_role.dart';
-import '../../core/utils/paging.dart';
 import '../../core/widgets/paged_list.dart';
 import '../../core/widgets/state_views.dart';
 import 'service_board_logic.dart';
@@ -127,7 +127,50 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setLocal) => AlertDialog(
+        builder: (context, setLocal) {
+          Future<void> pickOrCapturePhoto(bool isCamera) async {
+            try {
+              final photo = await ImagePicker().pickImage(
+                source: isCamera ? ImageSource.camera : ImageSource.gallery,
+                maxWidth: 1920,
+                maxHeight: 1920,
+                imageQuality: 85,
+              );
+              if (photo == null) return;
+              final bytes = await photo.readAsBytes();
+              if (bytes.isEmpty) return;
+              setLocal(() => isUploadingImage = true);
+              final optimizedBytes =
+                  await ImageCompressUtil.optimizeForUpload(bytes);
+              final upload = await MediaApi.uploadFile(
+                bytes: optimizedBytes,
+                fileName: ImageCompressUtil.uploadFileName(
+                  photo.name,
+                  bytes,
+                  optimizedBytes,
+                ),
+                folder: 'service_requests',
+              );
+              if (upload.secureUrl.isNotEmpty) {
+                final current = description.text.trim();
+                description.text = current.isEmpty
+                    ? 'Ảnh hiện trường: ${upload.secureUrl}'
+                    : '$current\n\nẢnh hiện trường: ${upload.secureUrl}';
+              }
+            } catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Tải ảnh thất bại: ${userFacingError(e)}'),
+                  ),
+                );
+              }
+            } finally {
+              setLocal(() => isUploadingImage = false);
+            }
+          }
+
+          return AlertDialog(
           title: const Text('Tạo yêu cầu hỗ trợ'),
           content: SingleChildScrollView(
             child: Column(
@@ -243,72 +286,51 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF0F766E),
-                      side: const BorderSide(color: Color(0xFF0F766E)),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF0F766E),
+                        side: const BorderSide(color: Color(0xFF0F766E)),
+                      ),
+                      onPressed: isUploadingImage
+                          ? null
+                          : () => pickOrCapturePhoto(true),
+                      icon: isUploadingImage
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(
+                              Icons.photo_camera_outlined,
+                              size: 16,
+                            ),
+                      label: const Text(
+                        'Chụp ảnh',
+                        style: TextStyle(fontSize: 12),
+                      ),
                     ),
-                    onPressed: isUploadingImage
-                        ? null
-                        : () async {
-                            final picked = await FilePicker.pickFile(
-                              type: FileType.custom,
-                              allowedExtensions: const [
-                                'jpg',
-                                'jpeg',
-                                'png',
-                                'webp',
-                              ],
-                            );
-                            if (picked == null) return;
-                            final bytes = await picked.readAsBytes();
-                            if (bytes.isEmpty) return;
-                            setLocal(() => isUploadingImage = true);
-                            try {
-                              final upload = await MediaApi.uploadFile(
-                                bytes: bytes,
-                                fileName: picked.name,
-                                folder: 'service_requests',
-                              );
-                              if (upload.secureUrl.isNotEmpty) {
-                                final current = description.text.trim();
-                                description.text = current.isEmpty
-                                    ? 'Ảnh hiện trường: ${upload.secureUrl}'
-                                    : '$current\n\nẢnh hiện trường: ${upload.secureUrl}';
-                              }
-                            } catch (e) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'Tải ảnh thất bại: ${userFacingError(e)}',
-                                    ),
-                                  ),
-                                );
-                              }
-                            } finally {
-                              setLocal(() => isUploadingImage = false);
-                            }
-                          },
-                    icon: isUploadingImage
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(
-                            Icons.add_photo_alternate_outlined,
-                            size: 16,
-                          ),
-                    label: Text(
-                      isUploadingImage
-                          ? 'Đang tải ảnh...'
-                          : 'Đính kèm ảnh hiện trường (Cloudinary)',
-                      style: const TextStyle(fontSize: 12),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF0F766E),
+                        side: const BorderSide(color: Color(0xFF0F766E)),
+                      ),
+                      onPressed: isUploadingImage
+                          ? null
+                          : () => pickOrCapturePhoto(false),
+                      icon: const Icon(
+                        Icons.add_photo_alternate_outlined,
+                        size: 16,
+                      ),
+                      label: const Text(
+                        'Chọn ảnh',
+                        style: TextStyle(fontSize: 12),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
@@ -323,9 +345,10 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
               child: const Text('Gửi'),
             ),
           ],
-        ),
-      ),
-    );
+        );
+      },
+    ),
+  );
     final bodyText = description.text.trim();
     final titleText = title.text.trim();
     // Không dispose controller ở đây: hộp thoại đã pop nhưng hiệu ứng đóng vẫn dựng lại ô nhập; dispose sớm gây lỗi
@@ -2215,7 +2238,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
               border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
             child: const Text(
-              'Kỹ thuật viên sẽ khảo sát, trao đổi với Owner và chọn sản phẩm cụ thể từ kho cùng số lượng thiết bị để lập hợp đồng.',
+              'Kỹ thuật viên sẽ khảo sát, trao đổi với Chủ trang trại và chọn sản phẩm cụ thể từ kho cùng số lượng thiết bị để lập hợp đồng.',
               style: TextStyle(color: Color(0xFF64748B), height: 1.4),
             ),
           ),
@@ -2372,7 +2395,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
               child: Text(
                 signed
                     ? '✓ Đã Ký & Thanh toán $_dep'
-                    : 'Cần Owner Ký tên & Cọc $_dep',
+                    : 'Cần Chủ trang trại Ký tên & Cọc $_dep',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w800,

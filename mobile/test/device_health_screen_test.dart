@@ -192,6 +192,8 @@ void main() {
 
         // Cuộn xuống các nút phân trang và chuyển sang Trang 2
         await t.scrollUntilVisible(find.widgetWithText(FilledButton, '2'), 500);
+        await t.drag(find.byType(ListView), const Offset(0, -100));
+        await t.pumpAndSettle();
         await t.tap(find.widgetWithText(FilledButton, '2'));
         await t.pumpAndSettle();
 

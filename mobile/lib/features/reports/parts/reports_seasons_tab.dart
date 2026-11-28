@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/providers/farm_provider.dart';
 import '../../../core/utils/crop_emoji.dart';
+import '../../../core/utils/profile_name.dart';
 import '../../zones/widgets/record_yield_dialog.dart';
 import '../../zones/widgets/zone_seasons_section.dart'
     show compareSeasonsForDisplay, seasonTimeProgress;
@@ -198,9 +199,9 @@ class _ReportsSeasonsTabState extends State<ReportsSeasonsTab> {
 
   Widget _buildSeasonCard(BuildContext context, Map<String, dynamic> s) {
     final name = '${s['name'] ?? 'Vụ mùa'}';
-    final cropName = '${s['cropName'] ?? 'Cây trồng'}';
-    final profileName = '${s['growthProfileName'] ?? 'Quy trình canh tác'}';
-    final stageName = '${s['currentGrowthStageName'] ?? 'Giai đoạn'}';
+    final cropName = displayCropName('${s['cropName'] ?? 'Cây trồng'}');
+    final profileName = displayProfileName('${s['growthProfileName'] ?? 'Quy trình canh tác'}');
+    final stageName = displayStageName('${s['currentGrowthStageName'] ?? 'Giai đoạn'}');
     final status = '${s['status'] ?? '—'}';
     final zoneId = '${s['zoneId'] ?? ''}';
     final startDate = _fmtDate(s['startDate']);

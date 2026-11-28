@@ -291,7 +291,7 @@ class _ContractsDepreciationScreenState
         initialValue: value,
         isExpanded: true,
         decoration: const InputDecoration(
-          labelText: 'Zone',
+          labelText: 'Khu vực (Zone)',
           prefixIcon: Icon(Icons.grid_view_outlined, size: 18),
           isDense: true,
         ),

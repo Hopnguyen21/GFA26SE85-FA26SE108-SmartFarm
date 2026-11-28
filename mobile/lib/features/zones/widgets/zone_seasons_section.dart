@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers/farm_provider.dart';
 import '../../../core/services/api_service.dart';
-import '../../../core/utils/profile_name.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../crops/widgets/create_season_sheet.dart';
 import '../../irrigation/season_irrigation_calendar_screen.dart';
@@ -447,11 +446,11 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
               zoneName: widget.zone.name,
             ),
           ),
-          _row('Giai đoạn hiện tại', s['currentGrowthStageName']),
-          _row('Bắt đầu', s['startDate']),
-          _row('Dự kiến kết thúc', s['expectedEndDate']),
+          _row('Giai đoạn hiện tại', displayStageName(s['currentGrowthStageName']?.toString())),
+          _row('Bắt đầu', formatDate(s['startDate'])),
+          _row('Dự kiến kết thúc', formatDate(s['expectedEndDate'])),
           if (validId(s['actualEndDate']) != null)
-            _row('Kết thúc thực tế', s['actualEndDate']),
+            _row('Kết thúc thực tế', formatDate(s['actualEndDate'])),
           if (progress != null)
             _row('Tiến độ', '$progress%')
           else if (timeProgress != null)

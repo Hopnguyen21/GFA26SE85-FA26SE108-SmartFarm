@@ -12,12 +12,16 @@ extension _AlertsTasksScreenNotificationsTab on AlertsTasksScreen {
               onRefresh: farmProvider.fetchNotifications,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                children: const [
+                children: [
                   SizedBox(
                     height: 360,
                     child: AppEmptyState(
-                      icon: Icons.notifications_off_outlined,
-                      message: 'Không có thông báo nào',
+                      icon: farmProvider.notificationsError == null
+                          ? Icons.notifications_off_outlined
+                          : Icons.cloud_off_outlined,
+                      message:
+                          farmProvider.notificationsError ??
+                          'Không có thông báo nào',
                     ),
                   ),
                 ],

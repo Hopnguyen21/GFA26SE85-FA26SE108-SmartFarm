@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../contracts/contracts_depreciation_screen.dart';
-import '../../core/utils/paging.dart' show parseTime;
 import '../inventory/stock_out_screen.dart';
 import '../support/support_requests_screen.dart';
 import '../support/technician_maintenance_screen.dart';
@@ -187,14 +186,7 @@ bool openNotificationTarget(
 /// Thời điểm thông báo cho người dùng: "Vừa xong", "N phút trước", "N giờ trước", từ 24 giờ trở đi là "dd/MM/yyyy HH:mm" (giờ máy).
 /// Chuỗi không đọc được (ví dụ "Vừa xong" mặc định khi thiếu dữ liệu) giữ nguyên.
 String notificationTimeLabel(String raw, {DateTime? now}) {
-  final t = parseTime(raw)?.toLocal();
-  if (t == null) return raw;
-  final d = (now ?? DateTime.now()).difference(t);
-  if (d.inMinutes < 1) return 'Vừa xong';
-  if (d.inMinutes < 60) return '${d.inMinutes} phút trước';
-  if (d.inHours < 24) return '${d.inHours} giờ trước';
-  String two(int v) => v.toString().padLeft(2, '0');
-  return '${two(t.day)}/${two(t.month)}/${t.year} ${two(t.hour)}:${two(t.minute)}';
+  return formatRelativeTime(raw, now: now);
 }
 
 /// Nhãn loại thông báo hiển thị cho người dùng.

@@ -42,7 +42,7 @@ class ScheduleModel {
 
   factory ScheduleModel.fromJson(
     Map<String, dynamic> json, {
-    String defaultZoneName = 'Nhà màng',
+    String defaultZoneName = '',
   }) {
     final nextRun = json['nextRunAtUtc']?.toString();
     String? formattedNext;
@@ -74,12 +74,9 @@ class ScheduleModel {
       zoneId: zId,
       actuatorId: aId,
       name: json['name']?.toString() ?? 'Lịch tưới định kỳ',
-      zoneName:
-          json['zoneName']?.toString() ??
-          (zId.isNotEmpty ? zId : defaultZoneName),
-      actuatorName:
-          json['actuatorName']?.toString() ??
-          (aId.isNotEmpty ? aId : 'Bơm tưới nhỏ giọt'),
+      // API lịch không trả tên: để trống và điền sau bằng [nameSchedules]; không bao giờ hiện mã GUID thay tên.
+      zoneName: json['zoneName']?.toString() ?? defaultZoneName,
+      actuatorName: json['actuatorName']?.toString() ?? '',
       isEnabled: enabled,
       isActive: enabled,
       // Giờ đọc từ cron hằng ngày của backend; cron khác dạng thì hiện chính chuỗi cron, không bịa giờ.
@@ -95,6 +92,26 @@ class ScheduleModel {
       rainThresholdPercent: rainThreshold,
     );
   }
+
+  ScheduleModel copyWith({String? zoneName, String? actuatorName}) =>
+      ScheduleModel(
+        scheduleId: scheduleId,
+        zoneId: zoneId,
+        actuatorId: actuatorId,
+        name: name,
+        zoneName: zoneName ?? this.zoneName,
+        actuatorName: actuatorName ?? this.actuatorName,
+        isEnabled: isEnabled,
+        isActive: isActive,
+        startTime: startTime,
+        durationMinutes: durationMinutes,
+        durationSeconds: durationSeconds,
+        daysOfWeek: daysOfWeek,
+        nextRunFormatted: nextRunFormatted,
+        cronExpression: cronExpression,
+        enableRainDelay: enableRainDelay,
+        rainThresholdPercent: rainThresholdPercent,
+      );
 }
 
 class AutomationRuleModel {

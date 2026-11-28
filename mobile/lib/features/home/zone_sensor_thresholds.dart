@@ -27,7 +27,7 @@ String thresholdCaption(ZoneModel zone, String parameterCode, String unit) {
 
 /// true = vượt ngưỡng; false = trong ngưỡng; null = không đánh giá (số đo cũ hoặc không có ngưỡng).
 bool? outOfRange(ZoneModel zone, String parameterCode, double value) {
-  if (!zone.telemetryIsFresh) return null;
+  if (!zone.isFresh(parameterCode)) return null;
   final r = requirementFor(zone, parameterCode);
   if (r == null) return null;
   return value < r.min || value > r.max;

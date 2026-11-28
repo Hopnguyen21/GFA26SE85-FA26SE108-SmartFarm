@@ -51,6 +51,9 @@ extension FarmProviderInventoryProfile on FarmProvider {
     _alerts.clear();
     _tasks.clear();
     _notifications.clear();
+    _notificationsError = null;
+    _telemetryMisses.clear();
+    _telemetryOkAt.clear();
     _clearSeedData();
     _selectedFarmId = '';
     _syncError = null;

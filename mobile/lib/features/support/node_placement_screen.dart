@@ -947,7 +947,7 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
     try {
       parts = await DeploymentApi.getTechnicianSpareParts();
     } catch (e) {
-      _snack('Không tải được kho Technician: ${friendlyError(e)}', error: true);
+      _snack('Không tải được kho kỹ thuật viên: ${friendlyError(e)}', error: true);
       return;
     }
     final re = RegExp(r'SENSOR|CẢM BIẾN|DHT|SHT|CO2|RS485|NHIỆT|ẨM|VI KHÍ HẬU');
@@ -986,7 +986,7 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
       ]);
       await _load();
       _snack(
-        'Đã lưu ${picked.length} cảm biến cho Node ${d.hardwareAddress}; kho Technician do backend trừ.',
+        'Đã lưu ${picked.length} cảm biến cho Node ${d.hardwareAddress}; kho kỹ thuật viên do backend trừ.',
       );
     } catch (e) {
       _snack(
@@ -3134,7 +3134,7 @@ class _SensorConfigDialogState extends State<_SensorConfigDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Chọn cảm biến từ kho Technician để gán vào đúng Node. Không cần cấp phát cảm biến riêng.',
+                'Chọn cảm biến từ kho kỹ thuật viên để gán vào đúng Node. Không cần cấp phát cảm biến riêng.',
                 style: TextStyle(fontSize: 12, color: AppColors.textMuted),
               ),
               const SizedBox(height: 8),

@@ -102,9 +102,9 @@ extension _LandingScreenStateSections on _LandingScreenState {
         // 3 Thẻ thiết bị phần cứng
         _buildHardwareCard(
           icon: Icons.cell_tower,
-          title: 'Central LoRa Gateway ESP32-S3 Dual Antenna',
+          title: 'Trạm LoRa Gateway trung tâm (ESP32-S3)',
           desc:
-              'Kết nối đến 128 sensor node thực địa trong bán kính 2.5km không cần kéo dây mạng.',
+              'Kết nối đến 128 nút cảm biến thực địa trong bán kính 2.5km không cần kéo dây mạng.',
           color: const Color(0xFF047857),
         ),
         const SizedBox(height: 8),
@@ -407,13 +407,13 @@ extension _LandingScreenStateSections on _LandingScreenState {
           step: '02',
           title: 'Ký Số & Tạm ứng',
           desc:
-              'Xuất bảng báo giá chi tiết, Owner ký hợp đồng điện tử và thực hiện thanh toán tạm ứng để triển khai.',
+              'Xuất bảng báo giá chi tiết, Chủ trang trại ký hợp đồng điện tử và thực hiện thanh toán tạm ứng để triển khai.',
           isHighlight: false,
         ),
         const SizedBox(height: 8),
         _buildStepItem(
           step: '03',
-          title: 'Lắp đặt & Provisioning',
+          title: 'Lắp đặt & Khởi tạo thiết bị',
           desc:
               'Kỹ thuật viên cấu hình trạm ESP32, kiểm thử kết nối telemetry và hiệu chuẩn cảm biến với đất thực tế.',
           isHighlight: false,

@@ -144,7 +144,7 @@ class _GatewaysTabState extends State<_GatewaysTab> {
   bool _hasHeartbeat(Map<String, dynamic> gateway) {
     final lastSeenStr = gateway['lastSeenAtUtc']?.toString();
     if (lastSeenStr == null || lastSeenStr.isEmpty) return false;
-    final lastSeen = DateTime.tryParse(lastSeenStr);
+    final lastSeen = parseTime(lastSeenStr)?.toUtc();
     if (lastSeen == null) return false;
     final intervalSec =
         (gateway['telemetryIntervalSec'] as num?)?.toInt() ?? 60;
@@ -237,7 +237,7 @@ class _GatewaysTabState extends State<_GatewaysTab> {
                       ),
                     ),
                     Text(
-                      'Theo dõi Gateway đã enrollment và kiểm tra MQTT heartbeat thực tế.',
+                      'Theo dõi Gateway đã đăng ký và kiểm tra kết nối MQTT thực tế.',
                       style: TextStyle(
                         fontSize: 12,
                         color: Colors.grey.shade600,
@@ -249,7 +249,7 @@ class _GatewaysTabState extends State<_GatewaysTab> {
               FilledButton.icon(
                 onPressed: _openEnrollmentDialog,
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('Enrollment'),
+                label: const Text('Đăng ký Gateway'),
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF047857),
                   padding: const EdgeInsets.symmetric(
@@ -276,19 +276,19 @@ class _GatewaysTabState extends State<_GatewaysTab> {
             physics: const NeverScrollableScrollPhysics(),
             children: [
               _kpiCard(
-                'Đã enrollment',
+                'Đã đăng ký',
                 '$totalEnrolled',
                 const Color(0xFF0F172A),
                 const Color(0xFFF1F5F9),
               ),
               _kpiCard(
-                'MQTT heartbeat thật',
+                'Trực tuyến thực tế',
                 '$onlineCount',
                 const Color(0xFF047857),
                 const Color(0xFFECFDF5),
               ),
               _kpiCard(
-                'Provisioned',
+                'Đã cấu hình triển khai',
                 '$provisionedCount',
                 const Color(0xFF0284C7),
                 const Color(0xFFF0F9FF),
@@ -330,7 +330,7 @@ class _GatewaysTabState extends State<_GatewaysTab> {
                     color: Colors.grey.shade400,
                   ),
                   const SizedBox(height: 12),
-                  const Text('Chưa có Gateway nào được enrollment.'),
+                  const Text('Chưa có Gateway nào được đăng ký.'),
                   const SizedBox(height: 10),
                   OutlinedButton.icon(
                     onPressed: _openEnrollmentDialog,
@@ -842,7 +842,7 @@ class _GatewayEnrollmentSheetState extends State<_GatewayEnrollmentSheet> {
             TextField(
               controller: _macCtrl,
               decoration: InputDecoration(
-                labelText: 'MAC Address',
+                labelText: 'Địa chỉ MAC',
                 hintText: 'AA:BB:CC:DD:EE:FF',
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 12,
@@ -857,7 +857,7 @@ class _GatewayEnrollmentSheetState extends State<_GatewayEnrollmentSheet> {
             TextField(
               controller: _chipCtrl,
               decoration: InputDecoration(
-                labelText: 'Chip ID',
+                labelText: 'Mã Chip (Chip ID)',
                 hintText: 'ESP32-123456',
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 12,
@@ -872,7 +872,7 @@ class _GatewayEnrollmentSheetState extends State<_GatewayEnrollmentSheet> {
             TextField(
               controller: _serialCtrl,
               decoration: InputDecoration(
-                labelText: 'Gateway Serial',
+                labelText: 'Số Serial Gateway',
                 hintText: 'GW-01',
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 12,

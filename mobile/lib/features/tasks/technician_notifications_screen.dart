@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../../core/models/models.dart';
 import '../../core/providers/farm_provider.dart';
-import '../../core/utils/paging.dart';
 import '../../core/widgets/paged_list.dart';
 import '../../core/widgets/state_views.dart';
 import 'notification_navigation.dart';
@@ -155,12 +154,16 @@ class _TechnicianNotificationsScreenState
         child: items.isEmpty
             ? ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                children: const [
+                children: [
                   SizedBox(
                     height: 360,
                     child: AppEmptyState(
-                      icon: Icons.notifications_off_outlined,
-                      message: 'Không có thông báo nào',
+                      icon: provider.notificationsError == null
+                          ? Icons.notifications_off_outlined
+                          : Icons.cloud_off_outlined,
+                      message:
+                          provider.notificationsError ??
+                          'Không có thông báo nào',
                     ),
                   ),
                 ],

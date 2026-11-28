@@ -1,4 +1,4 @@
-// Tên hồ sơ để hiển thị.
+// Tên hồ sơ và giai đoạn để hiển thị tiếng Việt.
 //
 // Khi gắn hồ sơ hệ thống cho Zone hoặc bắt đầu vụ, backend tạo bản sao riêng của trang trại và đặt tên
 // "tên hồ sơ · tên Zone · mã GUID" (mã GUID chỉ để tên không bị trùng). Phần đuôi đó là chi tiết kỹ thuật,
@@ -8,9 +8,55 @@ final _idSuffix = RegExp(
   r'\s*·\s*(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s*$',
 );
 
+const _profileTranslations = <String, String>{
+  'Default Tomato Beef Profile': 'Hồ sơ chuẩn Cà chua Beef',
+  'Default Cherry Tomato Profile': 'Hồ sơ chuẩn Cà chua bi',
+  'Default Cucumber Profile': 'Hồ sơ chuẩn Dưa leo',
+  'Default Bell Pepper Profile': 'Hồ sơ chuẩn Ớt chuông',
+  'Default Strawberry Profile': 'Hồ sơ chuẩn Dâu tây',
+  'Default Lettuce Profile': 'Hồ sơ chuẩn Xà lách',
+  'Default Melon Profile': 'Hồ sơ chuẩn Dưa lưới',
+};
+
+const _cropTranslations = <String, String>{
+  'Tomato': 'Cà chua',
+  'Cherry Tomato': 'Cà chua bi',
+  'Tomato Beef': 'Cà chua Beef',
+  'Beef Tomato': 'Cà chua Beef',
+  'Cucumber': 'Dưa leo',
+  'Bell Pepper': 'Ớt chuông',
+  'Sweet Pepper': 'Ớt ngọt',
+  'Chili': 'Ớt cay',
+  'Strawberry': 'Dâu tây',
+  'Lettuce': 'Xà lách',
+  'Melon': 'Dưa lưới',
+  'Cantaloupe': 'Dưa lưới',
+  'Watermelon': 'Dưa hấu',
+  'Kale': 'Cải xoăn',
+  'Spinach': 'Rau chân vịt',
+  'Cabbage': 'Bắp cải',
+  'Potato': 'Khoai tây',
+  'Carrot': 'Cà rốt',
+  'Corn': 'Ngô (Bắp)',
+  'Rice': 'Lúa',
+};
+
+const _stageTranslations = <String, String>{
+  'seedling': 'Cây con',
+  'vegetative': 'Phát triển thân lá',
+  'flowering': 'Ra hoa',
+  'fruiting': 'Đậu quả',
+  'fruit': 'Đậu quả',
+  'harvest': 'Thu hoạch',
+  'harvesting': 'Thu hoạch',
+  'ripening': 'Chín / Thu hoạch',
+  'transplanting': 'Cấy / Trồng cây con',
+  'germination': 'Nảy mầm',
+  'maturation': 'Thành thục',
+};
+
 /// Bỏ mã GUID ở cuối tên hồ sơ; nếu nêu [zoneName] thì bỏ luôn đoạn " · tên Zone" ở cuối (tên Zone đã hiện ở chỗ khác).
-/// Backend cắt tên Zone tối đa 40 ký tự khi đặt tên nên cả bản đầy đủ lẫn bản cắt đều được nhận ra.
-/// Tên không có đuôi như vậy được giữ nguyên.
+/// Việt hóa các tên mẫu tiếng Anh (vd: "Default Tomato Beef Profile" -> "Hồ sơ chuẩn Cà chua Beef").
 String displayProfileName(String? name, {String? zoneName}) {
   var s = (name ?? '').trim();
   if (s.isEmpty) return s;
@@ -26,6 +72,23 @@ String displayProfileName(String? name, {String? zoneName}) {
       }
     }
   }
+
+  // Dịch các tên hồ sơ mẫu tiếng Anh sang tiếng Việt
+  for (final entry in _profileTranslations.entries) {
+    if (s == entry.key) return entry.value;
+    if (s.startsWith('${entry.key} · ')) {
+      return '${entry.value} · ${s.substring(entry.key.length + 3)}';
+    }
+  }
+  if (s.startsWith('Default ') && s.endsWith(' Profile')) {
+    final core = s.substring(8, s.length - 8).trim();
+    final translatedCore = displayCropName(core);
+    return 'Hồ sơ chuẩn $translatedCore';
+  }
+  if (s.startsWith('Default ')) {
+    final core = s.substring(8).trim();
+    return 'Hồ sơ chuẩn ${displayCropName(core)}';
+  }
   return s;
 }
 
@@ -33,8 +96,40 @@ String displayProfileName(String? name, {String? zoneName}) {
 String? displayProfileNameOrNull(String? name, {String? zoneName}) =>
     name == null ? null : displayProfileName(name, zoneName: zoneName);
 
-/// Bản sao danh sách hồ sơ/vụ với tên đã bỏ mã GUID, để mọi màn hình dùng chung dữ liệu sạch.
-/// Làm cho cả `name` (hồ sơ) lẫn `growthProfileName` (vụ trồng) nếu có.
+/// Việt hóa tên giai đoạn sinh trưởng (nếu backend trả tiếng Anh như "Seedling", "Vegetative", v.v.)
+String displayStageName(String? stageName) {
+  final s = (stageName ?? '').trim();
+  if (s.isEmpty || s == '—' || s == 'null') return '—';
+  final lower = s.toLowerCase();
+  if (_stageTranslations.containsKey(lower)) {
+    return _stageTranslations[lower]!;
+  }
+  for (final entry in _stageTranslations.entries) {
+    if (lower == entry.key ||
+        (lower.contains(entry.key) && !lower.startsWith('giai đoạn'))) {
+      return entry.value;
+    }
+  }
+  return s;
+}
+
+/// Như [displayStageName] nhưng giữ null.
+String? displayStageNameOrNull(String? stageName) =>
+    stageName == null ? null : displayStageName(stageName);
+
+/// Việt hóa tên loại cây trồng (nếu backend trả tiếng Anh như "Tomato", "Cucumber", v.v.)
+String displayCropName(String? cropName) {
+  final s = (cropName ?? '').trim();
+  if (s.isEmpty || s == '—' || s == 'null') return s;
+  for (final entry in _cropTranslations.entries) {
+    if (entry.key.toLowerCase() == s.toLowerCase()) {
+      return entry.value;
+    }
+  }
+  return s;
+}
+
+/// Bản sao danh sách hồ sơ/vụ với tên đã bỏ mã GUID và Việt hóa, để mọi màn hình dùng chung dữ liệu sạch.
 List<Map<String, dynamic>> withDisplayProfileNames(
   List<Map<String, dynamic>> items,
 ) => [
@@ -45,6 +140,10 @@ List<Map<String, dynamic>> withDisplayProfileNames(
       if (m['growthProfileName'] is String)
         'growthProfileName': displayProfileName(
           m['growthProfileName'] as String,
+        ),
+      if (m['currentGrowthStageName'] is String)
+        'currentGrowthStageName': displayStageName(
+          m['currentGrowthStageName'] as String,
         ),
     },
 ];

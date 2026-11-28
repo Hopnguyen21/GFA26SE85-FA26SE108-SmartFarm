@@ -135,7 +135,7 @@ class _CropDetailScreenState extends State<CropDetailScreen>
               tabs: const [
                 Tab(text: 'Tổng quan'),
                 Tab(text: 'Giai đoạn'),
-                Tab(text: 'AutoRule'),
+                Tab(text: 'Luật tự động'),
               ],
             ),
           ),

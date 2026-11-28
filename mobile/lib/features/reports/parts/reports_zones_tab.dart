@@ -286,22 +286,30 @@ class ReportsZonesTab extends StatelessWidget {
               children: [
                 _sensorChip(
                   icon: Icons.thermostat_rounded,
-                  label: '${z.currentTemp.toStringAsFixed(1)}°C',
+                  label: z.isFresh('Temperature')
+                      ? '${z.currentTemp.toStringAsFixed(1)}°C'
+                      : '—°C',
                   color: const Color(0xFFEA580C),
                 ),
                 _sensorChip(
                   icon: Icons.water_drop_outlined,
-                  label: '${z.currentHumidity.toStringAsFixed(0)}% KK',
+                  label: z.isFresh('AirHumidity')
+                      ? '${z.currentHumidity.toStringAsFixed(0)}% KK'
+                      : '—% KK',
                   color: const Color(0xFF0284C7),
                 ),
                 _sensorChip(
                   icon: Icons.grass_rounded,
-                  label: '${z.currentSoilMoisture.toStringAsFixed(0)}% Đất',
+                  label: z.isFresh('SoilMoisture')
+                      ? '${z.currentSoilMoisture.toStringAsFixed(0)}% Đất'
+                      : '—% Đất',
                   color: const Color(0xFF16A34A),
                 ),
                 _sensorChip(
                   icon: Icons.light_mode_outlined,
-                  label: '${z.currentLux.toStringAsFixed(0)} lux',
+                  label: z.isFresh('LightIntensity')
+                      ? '${z.currentLux.toStringAsFixed(0)} lux'
+                      : '— lux',
                   color: const Color(0xFFD97706),
                 ),
               ],

@@ -37,7 +37,7 @@ class _GrowthStagesScreenState extends State<GrowthStagesScreen> {
       context: context,
       builder: (d) => AlertDialog(
         title: Text(
-          'Số ngày · ${st['name']}',
+          'Số ngày · ${displayStageName(st['name']?.toString())}',
           style: const TextStyle(fontSize: 15),
         ),
         content: TextField(
@@ -114,7 +114,7 @@ class _GrowthStagesScreenState extends State<GrowthStagesScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Ngưỡng môi trường · ${st['name']}',
+                    'Ngưỡng môi trường · ${displayStageName(st['name']?.toString())}',
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -293,7 +293,7 @@ class _GrowthStagesScreenState extends State<GrowthStagesScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${st['stageOrder']}. ${st['name']} · ${st['durationDays']} ngày${current ? ' (hiện tại)' : ''}',
+                        '${st['stageOrder']}. ${displayStageName(st['name']?.toString())} · ${st['durationDays']} ngày${current ? ' (hiện tại)' : ''}',
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 13,

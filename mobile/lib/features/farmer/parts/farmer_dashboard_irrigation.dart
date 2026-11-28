@@ -144,6 +144,66 @@ class _IrrigationDialogState extends State<_IrrigationDialog> {
     }
   }
 
+  Future<void> _turnOff() async {
+    final act = _selected;
+    if (act == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _success = null;
+    });
+    final error = await widget.provider.toggleActuator(
+      act.actuatorId,
+      turnOn: false,
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (error == null) {
+        _success = 'Đã gửi lệnh tắt thiết bị "${act.name}".';
+      } else {
+        _error = error;
+      }
+    });
+    if (error == null) {
+      _closeTimer = Timer(const Duration(milliseconds: 2000), () {
+        if (mounted) Navigator.of(context).maybePop();
+      });
+    }
+  }
+
+  Future<void> _emergencyStopZone() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _success = null;
+    });
+    try {
+      final res = await widget.provider.emergencyStop(zoneId: _zoneId);
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        if (res.success) {
+          _success = res.message;
+        } else {
+          _error = res.message;
+        }
+      });
+      // Không gửi được lệnh thì giữ hộp thoại mở để người dùng thấy cảnh báo.
+      if (res.success) {
+        _closeTimer = Timer(const Duration(milliseconds: 2500), () {
+          if (mounted) Navigator.of(context).maybePop();
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = userFacingError(e);
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final acts = _actuators;
@@ -377,9 +437,23 @@ class _IrrigationDialogState extends State<_IrrigationDialog> {
         ),
       ),
       actions: [
+        if (acts.isNotEmpty && _success == null)
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFFDC2626),
+              side: const BorderSide(color: Color(0xFFFCA5A5)),
+              minimumSize: const Size(0, 44),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: _busy ? null : _emergencyStopZone,
+            icon: const Icon(Icons.emergency, size: 16),
+            label: const Text('Dừng khẩn cấp', style: TextStyle(fontSize: 12)),
+          ),
         TextButton(
           style: TextButton.styleFrom(
-            minimumSize: const Size(64, 48),
+            minimumSize: const Size(64, 44),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -387,23 +461,50 @@ class _IrrigationDialogState extends State<_IrrigationDialog> {
           onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
           child: const Text('Đóng'),
         ),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(
-            backgroundColor: _kGreen,
-            minimumSize: const Size(0, 48),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+        if (running)
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD97706),
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 44),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: (_busy || _selected == null || _success != null)
+                ? null
+                : _turnOff,
+            icon: const Icon(Icons.stop_circle_outlined, size: 16),
+            label: Text(
+              _busy ? 'Đang tắt...' : 'Tắt thiết bị ngay',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          )
+        else
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: _kGreen,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 44),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: (_busy || _selected == null || _success != null)
+                ? null
+                : _trigger,
+            icon: const Icon(Icons.power_settings_new, size: 16),
+            label: Text(
+              _busy ? 'Đang kích hoạt...' : 'Bật tưới ngay ($_minutes phút)',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
-          onPressed: (_busy || _selected == null || running || _success != null)
-              ? null
-              : _trigger,
-          icon: const Icon(Icons.power_settings_new, size: 16),
-          label: Text(
-            _busy ? 'Đang kích hoạt...' : 'Bật tưới ngay ($_minutes phút)',
-            style: const TextStyle(fontSize: 12.5),
-          ),
-        ),
       ],
     );
   }

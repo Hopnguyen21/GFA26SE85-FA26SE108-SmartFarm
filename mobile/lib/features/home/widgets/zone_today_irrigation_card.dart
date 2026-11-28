@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/models.dart';
@@ -7,6 +8,7 @@ import '../../irrigation/schedules_automation_screen.dart';
 import '../../irrigation/season_irrigation_calendar_screen.dart';
 import '../../irrigation/season_irrigation_logic.dart';
 import '../../../core/utils/user_error.dart';
+import '../../zones/zone_irrigation_logic.dart' show irrigationActuators;
 
 /// Dữ liệu biểu diễn một ca tưới trong ngày hôm nay của Zone.
 class ZoneTodaySession {
@@ -17,6 +19,7 @@ class ZoneTodaySession {
   final String targetDevice;
   final bool isEnabled;
   final bool enableRainDelay;
+  final double? rainThresholdPercent;
   final int? waterPerPlantMl;
   final bool isAutomation;
   final String? nextRun;
@@ -30,6 +33,7 @@ class ZoneTodaySession {
     required this.targetDevice,
     this.isEnabled = true,
     this.enableRainDelay = false,
+    this.rainThresholdPercent,
     this.waterPerPlantMl,
     this.isAutomation = true,
     this.nextRun,
@@ -54,13 +58,42 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
   String? _error;
   List<ZoneTodaySession> _sessions = const [];
   String? _seasonStage;
-  final Set<String> _runningSessionIds = {};
   String? _triggeringSessionId;
+
+  /// Trạng thái rơ-le THẬT do backend trả về (chỉ RUNNING sau khi gateway ACK), theo actuatorId.
+  final Map<String, ActuatorLiveStatus> _live = {};
+
+  /// Ca được bấm "Tưới ngay" gần nhất trên mỗi thiết bị (actuatorId → sessionId).
+  final Map<String, String> _triggeredSession = {};
+  Timer? _statusTimer;
+  bool _polling = false;
+  int _statusGeneration = 0;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _statusTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!_polling && _isOnScreen) _refreshStatus();
+    });
+  }
+
+  /// Không hỏi trạng thái khi app ở nền, đang mở màn khác đè lên, hoặc tab chứa thẻ đang ẩn (tốn pin và mạng).
+  bool get _isOnScreen {
+    if (!mounted) return false;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+      return false;
+    }
+    // IndexedStack của thanh tab đánh dấu tab không được chọn là không hiển thị.
+    if (!Visibility.of(context)) return false;
+    return ModalRoute.of(context)?.isCurrent ?? true;
+  }
+
+  @override
+  void dispose() {
+    _statusTimer?.cancel();
+    super.dispose();
   }
 
   @override
@@ -69,6 +102,14 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
     if (oldWidget.zone.zoneId != widget.zone.zoneId ||
         oldWidget.zone.currentCrop != widget.zone.currentCrop ||
         oldWidget.zone.currentStage != widget.zone.currentStage) {
+      if (oldWidget.zone.zoneId != widget.zone.zoneId) {
+        // Không giữ ca/thiết bị của Zone cũ: nút bấm sẽ gửi lệnh nhầm Zone.
+        _sessions = const [];
+        _seasonStage = null;
+        _live.clear();
+        _triggeredSession.clear();
+        _triggeringSessionId = null;
+      }
       _load();
     }
   }
@@ -138,19 +179,80 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
     return s.daysOfWeek.isEmpty;
   }
 
-  bool _isCurrentlyActive(ZoneTodaySession session) {
-    if (_runningSessionIds.contains(session.id)) return true;
-    if (!session.isEnabled) return false;
+  /// Thiết bị mà ca này đang gắn: thiết bị vừa được bấm "Tưới ngay" cho ca, nếu không thì thiết bị của lịch.
+  String? _actuatorOf(ZoneTodaySession session) {
+    for (final e in _triggeredSession.entries) {
+      if (e.value == session.id) return e.key;
+    }
+    final id = session.actuatorId;
+    return id == null || id.isEmpty ? null : id;
+  }
+
+  /// Trạng thái rơ-le thuộc về ca này; null khi không xác định được hoặc trạng thái là của ca khác.
+  /// Một bơm dùng chung nhiều ca thì chỉ ca vừa bấm (nếu có), không thì ca đang trong khung giờ, được nhận trạng thái.
+  /// Giờ trên đồng hồ một mình không chứng minh gì: lịch có thể bị hoãn mưa, thiết bị offline hoặc lệnh lỗi.
+  ActuatorLiveStatus? _liveFor(ZoneTodaySession session) {
+    final actId = _actuatorOf(session);
+    final live = actId == null ? null : _live[actId];
+    if (live == null) return null;
+    final triggered = _triggeredSession[actId];
+    if (triggered != null) return triggered == session.id ? live : null;
+    if (!session.isAutomation || !session.isEnabled) return null;
     final parts = session.startTime.split(':');
-    if (parts.length != 2) return false;
+    if (parts.length < 2) return null;
     final h = int.tryParse(parts[0].trim());
     final m = int.tryParse(parts[1].trim());
-    if (h == null || m == null) return false;
+    if (h == null || m == null) return null;
     final now = DateTime.now();
     final start = DateTime(now.year, now.month, now.day, h, m);
-    final end = start.add(Duration(minutes: session.durationMinutes));
-    return now.isAfter(start) && now.isBefore(end);
+    // Cộng 1 phút vì rơ-le đếm thời lượng từ lúc gateway nhận lệnh, trễ hơn giờ hẹn một chút.
+    final end = start.add(Duration(minutes: session.durationMinutes + 1));
+    return !now.isBefore(start) && now.isBefore(end) ? live : null;
   }
+
+  Future<void> _refreshStatus() async {
+    final zoneId = widget.zone.zoneId;
+    final ids = <String>{
+      for (final s in _sessions)
+        if (s.actuatorId?.isNotEmpty == true) s.actuatorId!,
+      ..._triggeredSession.keys,
+    };
+    if (ids.isEmpty) return;
+    // Lần hỏi mới nhất thắng: kết quả hỏi trước khi gửi lệnh không được ghi đè trạng thái sau lệnh.
+    final generation = ++_statusGeneration;
+    _polling = true;
+    final results = await Future.wait(
+      ids.map((id) async {
+        try {
+          return MapEntry(
+            id,
+            await AutomationApi.getActuatorStatus(zoneId, id),
+          );
+        } catch (_) {
+          return MapEntry<String, ActuatorLiveStatus?>(id, null);
+        }
+      }),
+    );
+    if (generation != _statusGeneration) return;
+    _polling = false;
+    if (!mounted || zoneId != widget.zone.zoneId) return;
+    setState(() {
+      for (final r in results) {
+        final live = r.value;
+        if (live == null) {
+          _live.remove(r.key); // không hỏi được thì không khẳng định đang chạy
+          continue;
+        }
+        _live[r.key] = live;
+        if (live.isOff || live.state == 'UNKNOWN') {
+          _triggeredSession.remove(r.key);
+        }
+      }
+    });
+  }
+
+  static const _scheduleLoadError =
+      'Không tải được lịch tưới. Kiểm tra kết nối rồi thử lại.';
 
   Future<void> _load() async {
     final zoneId = widget.zone.zoneId;
@@ -177,9 +279,10 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
                 durationMinutes: s.durationMinutes,
                 targetDevice: s.actuatorName.isNotEmpty
                     ? s.actuatorName
-                    : 'Bơm tưới',
+                    : 'Thiết bị tưới',
                 isEnabled: s.isEnabled,
                 enableRainDelay: s.enableRainDelay,
+                rainThresholdPercent: s.rainThresholdPercent,
                 isAutomation: true,
                 nextRun: s.nextRunFormatted,
                 actuatorId: s.actuatorId,
@@ -196,22 +299,34 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
     });
 
     try {
-      // 1. Tải song song: Lịch IoT rơ-le của Zone và Mùa vụ của Zone
-      final results = await Future.wait([
-        AutomationApi.getSchedules(
-          zoneId: zoneId,
-        ).catchError((_) => <ScheduleModel>[]),
+      // 1. Tải song song: Lịch IoT rơ-le của Zone và Mùa vụ của Zone. null = KHÔNG tải được (khác danh sách rỗng).
+      final results = await Future.wait<Object?>([
+        AutomationApi.fetchZoneSchedules(
+          zoneId,
+        ).then<Object?>((v) => v).catchError((Object _) => null),
         CropApi.getPlantingSeasons(
           zoneId: zoneId,
-        ).catchError((_) => <Map<String, dynamic>>[]),
+        ).then<Object?>((v) => v).catchError((Object _) => null),
       ]);
 
-      final apiSchedules = results[0] as List<ScheduleModel>;
-      final seasons = results[1] as List<Map<String, dynamic>>;
+      final apiSchedules = results[0] as List<ScheduleModel>?;
+      if (apiSchedules == null) {
+        // Giữ các ca đang hiện; không dựng danh sách từ lịch vụ mùa vì dễ hiểu nhầm là chưa có lịch tự động.
+        if (mounted && zoneId == widget.zone.zoneId) {
+          setState(() {
+            _loading = false;
+            _error = _scheduleLoadError;
+          });
+          await _refreshStatus();
+        }
+        return;
+      }
+      final seasons = results[1] as List<Map<String, dynamic>>?;
+      var seasonFailed = seasons == null;
 
       // 2. Kiểm tra Mùa vụ đang diễn ra để lấy hồ sơ tưới theo giai đoạn
       SeasonIrrigationCalendar? cal;
-      if (seasons.isNotEmpty) {
+      if (seasons != null && seasons.isNotEmpty) {
         final currentSeason = seasons.firstWhere(
           (s) => '${s['status']}' == 'InProgress' || '${s['zoneId']}' == zoneId,
           orElse: () => seasons.first,
@@ -222,7 +337,9 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
           try {
             final json = await CropApi.getSeasonIrrigation(zoneId, seasonId);
             cal = SeasonIrrigationCalendar.fromJson(json);
-          } catch (_) {}
+          } catch (_) {
+            seasonFailed = true;
+          }
         }
       }
 
@@ -241,9 +358,10 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
             durationMinutes: s.durationMinutes,
             targetDevice: s.actuatorName.isNotEmpty
                 ? s.actuatorName
-                : 'Bơm tưới',
+                : 'Thiết bị tưới',
             isEnabled: s.isEnabled,
             enableRainDelay: s.enableRainDelay,
+            rainThresholdPercent: s.rainThresholdPercent,
             isAutomation: true,
             nextRun: s.nextRunFormatted,
             actuatorId: s.actuatorId,
@@ -258,7 +376,9 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
             (cal.todayDayNumber != null ? cal.day(cal.todayDayNumber!) : null);
         final dayNum = cal.todayDayNumber ?? 1;
         final totalDays = cal.totalDays > 0 ? cal.totalDays : 90;
-        final stageDesc = todayDay?.stageName ?? cal.profileName;
+        final stageDesc = todayDay?.stageName != null
+            ? displayStageName(todayDay!.stageName)
+            : displayProfileName(cal.profileName);
         _seasonStage = 'Ngày $dayNum/$totalDays · $stageDesc';
 
         if (parsedSessions.isEmpty &&
@@ -288,19 +408,25 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
       // Sắp xếp ca tưới theo thứ tự giờ tăng dần
       parsedSessions.sort((a, b) => a.startTime.compareTo(b.startTime));
 
-      if (mounted) {
+      if (mounted && zoneId == widget.zone.zoneId) {
         setState(() {
-          if (parsedSessions.isNotEmpty || _sessions.isEmpty) {
+          // Không có ca nào mà lịch vụ mùa lại không tải được thì chưa thể kết luận hôm nay không tưới.
+          if (parsedSessions.isEmpty && seasonFailed) {
+            _error =
+                'Không tải được lịch vụ mùa. Kiểm tra kết nối rồi thử lại.';
+          } else {
             _sessions = parsedSessions;
+            _error = null;
           }
           _loading = false;
-          _error = null;
         });
+        await _refreshStatus();
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && zoneId == widget.zone.zoneId) {
         setState(() {
           _loading = false;
+          _error = _scheduleLoadError;
         });
       }
     }
@@ -309,7 +435,11 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
   Future<void> _toggleSchedule(ZoneTodaySession session, bool enable) async {
     final provider = Provider.of<FarmProvider>(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
-    final ok = await provider.toggleScheduleEnabled(session.id, enable);
+    final ok = await provider.toggleScheduleEnabled(
+      session.id,
+      enable,
+      zoneId: widget.zone.zoneId,
+    );
     if (!mounted) return;
     if (ok) {
       setState(() {
@@ -325,6 +455,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
               targetDevice: old.targetDevice,
               isEnabled: enable,
               enableRainDelay: old.enableRainDelay,
+              rainThresholdPercent: old.rainThresholdPercent,
               waterPerPlantMl: old.waterPerPlantMl,
               isAutomation: old.isAutomation,
               nextRun: old.nextRun,
@@ -343,6 +474,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
           duration: const Duration(seconds: 2),
         ),
       );
+      await _load(); // hiện đúng dữ liệu máy chủ đang giữ
     } else {
       messenger.showSnackBar(
         const SnackBar(
@@ -355,53 +487,67 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
     }
   }
 
+  void _showMessage(
+    ScaffoldMessengerState messenger,
+    String text, {
+    bool isError = false,
+  }) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(text),
+        backgroundColor: isError
+            ? const Color(0xFFE11D48)
+            : const Color(0xFF062326),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
+  String _commandFailure(ActuatorCommandResult result) =>
+      result.errorMessage?.isNotEmpty == true
+      ? '${result.status}: ${result.errorMessage}'
+      : result.status;
+
   Future<void> _stopRunningSession(ZoneTodaySession session) async {
-    final provider = Provider.of<FarmProvider>(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
-    String? actId = session.actuatorId;
-    if (actId == null || actId.isEmpty) {
-      final usable = provider.actuators
-          .where(
-            (a) => a.zoneId.toLowerCase() == widget.zone.zoneId.toLowerCase(),
-          )
-          .toList();
-      actId = usable.firstOrNull?.actuatorId;
-    }
-    if (actId == null || actId.isEmpty) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Zone chưa có thiết bị rơ-le để gửi lệnh tắt.'),
-        ),
-      );
+    // Chỉ tắt đúng thiết bị của ca đang chạy, không đoán một thiết bị khác trong Zone.
+    final actId = _actuatorOf(session);
+    if (actId == null) {
+      _showMessage(messenger, 'Ca tưới chưa gắn thiết bị để gửi lệnh tắt.');
       return;
     }
     setState(() => _triggeringSessionId = session.id);
     try {
-      await AutomationApi.sendActuatorCommand(
+      final result = await AutomationApi.sendActuatorCommand(
         zoneId: widget.zone.zoneId,
         actuatorId: actId,
         action: 'TurnOff',
         durationSeconds: 1,
       );
       if (!mounted) return;
-      setState(() {
-        _runningSessionIds.remove(session.id);
-        _triggeringSessionId = null;
-      });
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('🛑 Đã ngắt thiết bị tưới của ca "${session.title}".'),
-          backgroundColor: const Color(0xFF062326),
-        ),
-      );
+      setState(() => _triggeringSessionId = null);
+      if (result.failed) {
+        _showMessage(
+          messenger,
+          'Không tắt được thiết bị tưới (${_commandFailure(result)}).',
+          isError: true,
+        );
+      } else {
+        _showMessage(
+          messenger,
+          result.acknowledged
+              ? '🛑 Gateway đã xác nhận TẮT thiết bị tưới của ca "${session.title}".'
+              : 'Đã gửi lệnh tắt thiết bị tưới của ca "${session.title}", đang chờ gateway xác nhận.',
+        );
+      }
+      await _refreshStatus();
     } catch (e) {
       if (!mounted) return;
       setState(() => _triggeringSessionId = null);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('Lỗi ngắt thiết bị: ${userFacingError(e)}'),
-          backgroundColor: const Color(0xFFE11D48),
-        ),
+      _showMessage(
+        messenger,
+        'Lỗi ngắt thiết bị: ${userFacingError(e)}',
+        isError: true,
       );
     }
   }
@@ -410,29 +556,19 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
     final provider = Provider.of<FarmProvider>(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
 
-    String? actId = session.actuatorId;
-    String actName = session.targetDevice;
-    if (actId == null || actId.isEmpty) {
-      final usable = provider.actuators
-          .where(
-            (a) => a.zoneId.toLowerCase() == widget.zone.zoneId.toLowerCase(),
-          )
-          .toList();
-      final pump =
-          usable
-              .where(
-                (a) =>
-                    a.actuatorType == 'PUMP' ||
-                    a.actuatorType == 'VALVE' ||
-                    a.name.toLowerCase().contains('bơm') ||
-                    a.name.toLowerCase().contains('tưới'),
-              )
-              .firstOrNull ??
-          usable.firstOrNull;
-      if (pump != null && pump.actuatorId.isNotEmpty) {
-        actId = pump.actuatorId;
-        actName = pump.name;
-      }
+    final zoneActuators = provider.actuators
+        .where(
+          (a) => a.zoneId.toLowerCase() == widget.zone.zoneId.toLowerCase(),
+        )
+        .toList();
+    var actId = _actuatorOf(session);
+    if (actId == null) {
+      // Ca chưa gắn thiết bị: chỉ chọn bơm/van tưới, không bao giờ rơi sang quạt/đèn.
+      final usable = irrigationActuators(zoneActuators);
+      actId =
+          (usable.where((a) => a.actuatorType == 'PUMP').firstOrNull ??
+                  usable.firstOrNull)
+              ?.actuatorId;
     }
 
     if (actId == null || actId.isEmpty) {
@@ -443,6 +579,13 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
       );
       return;
     }
+    final targetId = actId;
+    final actName =
+        zoneActuators
+            .where((a) => a.actuatorId == targetId)
+            .firstOrNull
+            ?.name ??
+        session.targetDevice;
 
     int selectedMinutes = session.durationMinutes.clamp(1, 15);
     final confirmed = await showDialog<bool>(
@@ -480,7 +623,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Ca tưới: ${session.title} (${session.startTime})',
+                'Ca tưới: ${session.title} (${formatTimeOnly(session.startTime)})',
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
@@ -572,34 +715,41 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
 
     setState(() => _triggeringSessionId = session.id);
     try {
-      await AutomationApi.sendActuatorCommand(
+      final result = await AutomationApi.sendActuatorCommand(
         zoneId: widget.zone.zoneId,
-        actuatorId: actId,
+        actuatorId: targetId,
         action: 'TurnOn',
         durationSeconds: selectedMinutes * 60,
       );
       if (!mounted) return;
+      if (result.failed) {
+        setState(() => _triggeringSessionId = null);
+        _showMessage(
+          messenger,
+          'Không bật được thiết bị tưới (${_commandFailure(result)}).',
+          isError: true,
+        );
+        return;
+      }
       setState(() {
-        _runningSessionIds.add(session.id);
+        _triggeredSession[targetId] = session.id;
         _triggeringSessionId = null;
       });
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            '⚡ Đã gửi lệnh bật thiết bị tưới qua LoRa Gateway! Tự ngắt an toàn sau $selectedMinutes phút (BR-SAFE-01).',
-          ),
-          backgroundColor: const Color(0xFF062326),
-          duration: const Duration(seconds: 4),
-        ),
+      // HTTP 202 chỉ nghĩa là đã lưu/đã gửi: chỉ báo đã bật khi gateway ACK.
+      _showMessage(
+        messenger,
+        result.acknowledged
+            ? '⚡ Gateway đã xác nhận BẬT thiết bị tưới. Tự ngắt an toàn sau $selectedMinutes phút (BR-SAFE-01).'
+            : 'Đã gửi lệnh bật thiết bị tưới, đang chờ gateway xác nhận. Tự ngắt an toàn sau $selectedMinutes phút (BR-SAFE-01).',
       );
+      await _refreshStatus();
     } catch (e) {
       if (!mounted) return;
       setState(() => _triggeringSessionId = null);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('Lỗi gửi lệnh điều khiển: ${userFacingError(e)}'),
-          backgroundColor: const Color(0xFFE11D48),
-        ),
+      _showMessage(
+        messenger,
+        'Lỗi gửi lệnh điều khiển: ${userFacingError(e)}',
+        isError: true,
       );
     }
   }
@@ -733,7 +883,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
                             Text(
                               _sessions.isNotEmpty
                                   ? '${_sessions.length} ca'
-                                  : '0 ca',
+                                  : (_error != null ? '— ca' : '0 ca'),
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.bold,
@@ -895,6 +1045,24 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
     );
   }
 
+  Widget _errorRow() => Row(
+    children: [
+      const Icon(Icons.info_outline, size: 18, color: Color(0xFFD97706)),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          _error!,
+          style: const TextStyle(fontSize: 12, color: Color(0xFFB45309)),
+        ),
+      ),
+      IconButton(
+        icon: const Icon(Icons.refresh, size: 18, color: Color(0xFF059669)),
+        onPressed: _load,
+        tooltip: 'Thử lại',
+      ),
+    ],
+  );
+
   Widget _buildBody() {
     if (_loading && _sessions.isEmpty) {
       return const Padding(
@@ -921,26 +1089,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
       );
     }
 
-    if (_error != null && _sessions.isEmpty) {
-      return Row(
-        children: [
-          const Icon(Icons.info_outline, size: 18, color: Color(0xFFD97706)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              _error!,
-              style: const TextStyle(fontSize: 12, color: Color(0xFFB45309)),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh, size: 18, color: Color(0xFF059669)),
-            onPressed: _load,
-            tooltip: 'Thử lại',
-          ),
-        ],
-      );
-    }
-
+    if (_error != null && _sessions.isEmpty) return _errorRow();
     if (_sessions.isEmpty) {
       final hasCrop = widget.zone.currentCrop.trim().isNotEmpty;
       final cropTitle = hasCrop ? widget.zone.currentCrop.trim() : 'Cây trồng';
@@ -999,6 +1148,8 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
 
     return Column(
       children: [
+        // Còn ca cũ đang hiện nhưng lần tải mới thất bại: nói rõ là có thể đã cũ.
+        if (_error != null) ...[_errorRow(), const SizedBox(height: 8)],
         for (var i = 0; i < _sessions.length; i++) ...[
           if (i > 0) const SizedBox(height: 8),
           _buildSessionTile(_sessions[i]),
@@ -1007,7 +1158,16 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
     );
   }
 
-  Widget _buildStatusBadge(bool isRunningNow, bool isEnabled) {
+  Widget _buildStatusBadge(
+    ZoneTodaySession session,
+    bool isRunningNow,
+    bool isPending,
+  ) {
+    final isEnabled = session.isEnabled;
+    // Ca theo vụ chưa đồng bộ thành lịch điều khiển thì không tự chạy, không được ghi "Tự động".
+    final idleText = !isEnabled
+        ? 'Tạm dừng'
+        : (session.isAutomation ? 'Tự động' : 'Theo vụ');
     if (isRunningNow) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
@@ -1046,7 +1206,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
-        isEnabled ? 'Tự động' : 'Tạm dừng',
+        isPending ? 'Chờ xác nhận' : idleText,
         style: TextStyle(
           fontSize: 10,
           fontWeight: FontWeight.bold,
@@ -1057,7 +1217,24 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
   }
 
   Widget _buildSessionTile(ZoneTodaySession session) {
-    final isRunningNow = _isCurrentlyActive(session);
+    final live = _liveFor(session);
+    final isRunningNow = live?.isOn ?? false;
+    final isPending = live?.state == 'PENDINGFEEDBACK';
+    // API lịch không trả tên thiết bị: lấy tên từ danh sách rơ-le đã tải.
+    final deviceName =
+        context
+            .watch<FarmProvider>()
+            .actuators
+            .where((a) => a.actuatorId == session.actuatorId)
+            .firstOrNull
+            ?.name ??
+        session.targetDevice;
+    final rainThreshold =
+        session.rainThresholdPercent ??
+        BusinessParametersStore.current.rainGuardThresholdPercent;
+    final rainText = rainThreshold == rainThreshold.roundToDouble()
+        ? '${rainThreshold.round()}'
+        : '$rainThreshold';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
@@ -1111,7 +1288,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
                     ),
                     const SizedBox(width: 3),
                     Text(
-                      session.startTime,
+                      formatTimeOnly(session.startTime),
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
@@ -1159,7 +1336,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    _buildStatusBadge(isRunningNow, session.isEnabled),
+                    _buildStatusBadge(session, isRunningNow, isPending),
                   ],
                 ),
                 const SizedBox(height: 3),
@@ -1173,7 +1350,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        session.targetDevice,
+                        deviceName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -1217,11 +1394,11 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
                             borderRadius: BorderRadius.circular(4),
                             border: Border.all(color: const Color(0xFFBFDBFE)),
                           ),
-                          child: const Text(
-                            '🌧️ Hoãn khi mưa >70%',
+                          child: Text(
+                            '🌧️ Hoãn khi mưa ≥$rainText%',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontSize: 9.5,
                               fontWeight: FontWeight.w600,
                               color: Color(0xFF1D4ED8),

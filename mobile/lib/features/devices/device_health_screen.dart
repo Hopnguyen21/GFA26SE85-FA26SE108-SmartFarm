@@ -265,7 +265,7 @@ class _DeviceHealthScreenState extends State<DeviceHealthScreen> {
                 children: [
                   Expanded(
                     child: _summaryCard(
-                      'ONLINE',
+                      'TRỰC TUYẾN',
                       online,
                       const Color(0xFF047857),
                       const Color(0xFFECFDF5),
@@ -285,7 +285,7 @@ class _DeviceHealthScreenState extends State<DeviceHealthScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: _summaryCard(
-                      'OFFLINE',
+                      'NGOẠI TUYẾN',
                       offline,
                       const Color(0xFFDC2626),
                       const Color(0xFFFEF2F2),
@@ -304,9 +304,9 @@ class _DeviceHealthScreenState extends State<DeviceHealthScreen> {
                 ),
                 child: const Text(
                   'Trạng thái tính theo thời điểm nhận dữ liệu gần nhất so với chu kỳ gửi của từng thiết bị:\n'
-                  '• ≤ 3× chu kỳ → ONLINE\n'
+                  '• ≤ 3× chu kỳ → TRỰC TUYẾN\n'
                   '• 3–12× chu kỳ → CẢNH BÁO (mất sóng tạm thời)\n'
-                  '• > 12× chu kỳ hoặc chưa từng nhận dữ liệu → OFFLINE (cần kiểm tra thực địa)',
+                  '• > 12× chu kỳ hoặc chưa từng nhận dữ liệu → NGOẠI TUYẾN (cần kiểm tra thực địa)',
                   style: TextStyle(
                     fontSize: 11,
                     color: Color(0xFF0369A1),
@@ -597,7 +597,11 @@ class _DeviceCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  device.healthStatus,
+                  switch (device.healthStatus) {
+                    'ONLINE' => 'Trực tuyến',
+                    'WARNING' => 'Cảnh báo',
+                    _ => 'Ngoại tuyến',
+                  },
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,

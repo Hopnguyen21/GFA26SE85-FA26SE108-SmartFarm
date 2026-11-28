@@ -15,14 +15,14 @@ extension _HomeScreenClimateControl on HomeScreen {
 
       const SizedBox(height: 16),
 
-      // Telemetry Grid Section (CF2)
+      // Telemetry Grid Section
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           children: [
             const Expanded(
               child: Text(
-                'VI KHÍ HẬU THỜI GIAN THỰC (CF2)',
+                'VI KHÍ HẬU THỜI GIAN THỰC',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
@@ -103,7 +103,7 @@ extension _HomeScreenClimateControl on HomeScreen {
               zoneId: zone.zoneId,
               parameterCode: 'SoilMoisture',
               title: 'Độ ẩm đất (Soil)',
-              value: zone.telemetryIsFresh
+              value: zone.isFresh('SoilMoisture')
                   ? '${zone.currentSoilMoisture}%'
                   : '—',
               target: thresholdCaption(zone, 'SoilMoisture', '%'),
@@ -122,7 +122,9 @@ extension _HomeScreenClimateControl on HomeScreen {
               zoneId: zone.zoneId,
               parameterCode: 'Temperature',
               title: 'Nhiệt độ không khí',
-              value: zone.telemetryIsFresh ? '${zone.currentTemp}°C' : '—',
+              value: zone.isFresh('Temperature')
+                  ? '${zone.currentTemp}°C'
+                  : '—',
               target: thresholdCaption(zone, 'Temperature', '°C'),
               icon: Icons.thermostat,
               iconColor: const Color(0xFFEA580C),
@@ -139,7 +141,9 @@ extension _HomeScreenClimateControl on HomeScreen {
               zoneId: zone.zoneId,
               parameterCode: 'AirHumidity',
               title: 'Độ ẩm không khí',
-              value: zone.telemetryIsFresh ? '${zone.currentHumidity}%' : '—',
+              value: zone.isFresh('AirHumidity')
+                  ? '${zone.currentHumidity}%'
+                  : '—',
               target: thresholdCaption(zone, 'AirHumidity', '%'),
               icon: Icons.cloud,
               iconColor: const Color(0xFF047857),
@@ -156,7 +160,7 @@ extension _HomeScreenClimateControl on HomeScreen {
               zoneId: zone.zoneId,
               parameterCode: 'LightIntensity',
               title: 'Ánh sáng (Lux)',
-              value: zone.telemetryIsFresh
+              value: zone.isFresh('LightIntensity')
                   ? '${zone.currentLux.toInt()} lx'
                   : '—',
               target: thresholdCaption(zone, 'LightIntensity', 'lx'),

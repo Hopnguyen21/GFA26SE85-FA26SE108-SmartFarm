@@ -64,8 +64,12 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
     final weather = provider.weatherModel;
     final outTemp = weather?.temperature?.toDouble();
     final outHumidity = weather?.humidity?.toDouble();
-    final inTemp = zone.currentTemp;
-    final inHumidity = zone.currentHumidity;
+    // Số đo không còn hiệu lực coi như chưa có (0 được hiển thị là '--').
+    final inTemp = zone.isFresh('Temperature') ? zone.currentTemp : 0.0;
+    final inHumidity = zone.isFresh('AirHumidity') ? zone.currentHumidity : 0.0;
+    final inSoil = zone.isFresh('SoilMoisture')
+        ? zone.currentSoilMoisture
+        : 0.0;
     final hasOutdoorWeather = weather != null;
     final hasIndoorTelemetry = inTemp > 0 || inHumidity > 0;
 
@@ -243,7 +247,7 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
                         ),
                       ),
                       Text(
-                        'Độ ẩm đất: ${zone.currentSoilMoisture > 0 ? zone.currentSoilMoisture.toInt() : '--'}%',
+                        'Độ ẩm đất: ${inSoil > 0 ? inSoil.toInt() : '--'}%',
                         style: const TextStyle(
                           fontSize: 11,
                           color: Color(0xFF64748B),
@@ -807,6 +811,10 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
                     ? savedPolygon
                     : _defaultZoneBox(center),
                 parentPolygon: fieldPolygon,
+                parentAreaM2: provider.fields
+                    .where((field) => field.fieldId == zone.fieldId)
+                    .firstOrNull
+                    ?.areaM2,
                 existingZones: [
                   for (final other in provider.allZones)
                     if (other.zoneId != zone.zoneId &&

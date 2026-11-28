@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartfarm_mobile/core/models/models.dart';
-import 'package:smartfarm_mobile/core/utils/profile_name.dart';
 
 void main() {
   const base = 'Quy trình VietGAP Cà Chua Beefsteak Nhà Màng (90 ngày)';
@@ -75,5 +74,39 @@ void main() {
       fieldId: 'fl1',
     );
     expect(z.growthProfileName, base);
+  });
+
+  group('Vietnamese translations', () {
+    test('displayProfileName dịch hồ sơ chuẩn tiếng Anh sang tiếng Việt', () {
+      expect(
+        displayProfileName('Default Tomato Beef Profile'),
+        'Hồ sơ chuẩn Cà chua Beef',
+      );
+      expect(
+        displayProfileName('Default Cherry Tomato Profile'),
+        'Hồ sơ chuẩn Cà chua bi',
+      );
+      expect(
+        displayProfileName('Default Cucumber Profile'),
+        'Hồ sơ chuẩn Dưa leo',
+      );
+    });
+
+    test('displayStageName dịch giai đoạn tiếng Anh sang tiếng Việt', () {
+      expect(displayStageName('Seedling'), 'Cây con');
+      expect(displayStageName('seedling'), 'Cây con');
+      expect(displayStageName('Vegetative'), 'Phát triển thân lá');
+      expect(displayStageName('Flowering'), 'Ra hoa');
+      expect(displayStageName('Fruiting'), 'Đậu quả');
+      expect(displayStageName('Harvesting'), 'Thu hoạch');
+    });
+
+    test('displayCropName dịch loại cây tiếng Anh sang tiếng Việt', () {
+      expect(displayCropName('Tomato'), 'Cà chua');
+      expect(displayCropName('tomato'), 'Cà chua');
+      expect(displayCropName('Cucumber'), 'Dưa leo');
+      expect(displayCropName('Strawberry'), 'Dâu tây');
+      expect(displayCropName('Bell Pepper'), 'Ớt chuông');
+    });
   });
 }

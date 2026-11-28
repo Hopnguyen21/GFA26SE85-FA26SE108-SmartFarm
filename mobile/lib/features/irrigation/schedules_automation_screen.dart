@@ -6,6 +6,7 @@ import '../../core/models/models.dart';
 import '../../core/utils/user_error.dart';
 import 'schedule_shift_logic.dart';
 import 'season_irrigation_calendar_screen.dart';
+import '../zones/zone_irrigation_logic.dart' show irrigationActuators;
 
 part 'parts/schedules_automation_screen_lists.dart';
 part 'parts/schedules_automation_screen_helpers.dart';

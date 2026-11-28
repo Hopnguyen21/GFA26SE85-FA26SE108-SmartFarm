@@ -1,4 +1,3 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -62,26 +61,21 @@ class _TaskResultDialogState extends State<TaskResultDialog> {
       _localError = null;
     });
     try {
-      final photo = camera
-          ? await ImagePicker().pickImage(source: ImageSource.camera)
-          : null;
-      final file = camera
-          ? null
-          : await FilePicker.pickFile(
-              type: FileType.custom,
-              allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
-            );
-      if (!mounted || (photo == null && file == null)) return;
-      final bytes = photo != null
-          ? await photo.readAsBytes()
-          : await file!.readAsBytes();
+      final photo = await ImagePicker().pickImage(
+        source: camera ? ImageSource.camera : ImageSource.gallery,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 85,
+      );
+      if (!mounted || photo == null) return;
+      final bytes = await photo.readAsBytes();
       if (bytes.isEmpty) throw StateError('Ảnh trống.');
       final optimizedBytes = await ImageCompressUtil.optimizeForUpload(bytes);
       if (!mounted) return;
       final upload = await MediaApi.uploadFile(
         bytes: optimizedBytes,
         fileName: ImageCompressUtil.uploadFileName(
-          photo?.name ?? file!.name,
+          photo.name,
           bytes,
           optimizedBytes,
         ),
@@ -135,6 +129,113 @@ class _TaskResultDialogState extends State<TaskResultDialog> {
         _localError = 'Không thể gửi: $error. Đã lưu bản nháp vào thiết bị.';
       });
     }
+  }
+
+  void _previewImage(String url) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        child: Container(
+          constraints: const BoxConstraints(maxHeight: 560),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0F172A),
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.5),
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.photo_outlined, color: Colors.white70, size: 18),
+                          SizedBox(width: 8),
+                          Text(
+                            'Xem lại ảnh đính kèm',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, color: Colors.white, size: 22),
+                        onPressed: () => Navigator.pop(ctx),
+                        tooltip: 'Đóng',
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: Colors.white24),
+                Flexible(
+                  child: InteractiveViewer(
+                    minScale: 0.5,
+                    maxScale: 3.5,
+                    child: Image.network(
+                      url,
+                      fit: BoxFit.contain,
+                      loadingBuilder: (context, child, progress) {
+                        if (progress == null) return child;
+                        return const Padding(
+                          padding: EdgeInsets.all(48.0),
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 3,
+                            ),
+                          ),
+                        );
+                      },
+                      errorBuilder: (context, error, stackTrace) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+                        child: const Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.broken_image_rounded,
+                              size: 48,
+                              color: Color(0xFF94A3B8),
+                            ),
+                            SizedBox(height: 12),
+                            Text(
+                              'Không thể tải ảnh minh chứng',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -272,23 +373,26 @@ class _TaskResultDialogState extends State<TaskResultDialog> {
                     final url = _imageUrls[idx];
                     return Stack(
                       children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.network(
-                            url,
-                            width: 64,
-                            height: 64,
-                            cacheWidth: 128,
-                            cacheHeight: 128,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => Container(
+                        GestureDetector(
+                          onTap: () => _previewImage(url),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.network(
+                              url,
                               width: 64,
                               height: 64,
-                              color: const Color(0xFFE2E8F0),
-                              child: const Icon(
-                                Icons.broken_image_rounded,
-                                size: 24,
-                                color: Color(0xFF94A3B8),
+                              cacheWidth: 128,
+                              cacheHeight: 128,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Container(
+                                width: 64,
+                                height: 64,
+                                color: const Color(0xFFE2E8F0),
+                                child: const Icon(
+                                  Icons.broken_image_rounded,
+                                  size: 24,
+                                  color: Color(0xFF94A3B8),
+                                ),
                               ),
                             ),
                           ),

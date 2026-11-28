@@ -440,24 +440,116 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                     onTap: () {
                       showDialog(
                         context: context,
-                        builder: (_) => Dialog(
+                        builder: (ctx) => Dialog(
                           backgroundColor: Colors.transparent,
-                          child: Stack(
-                            alignment: Alignment.topRight,
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Image.network(url, fit: BoxFit.contain),
-                              ),
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.close_rounded,
-                                  color: Colors.white,
-                                  size: 28,
+                          elevation: 0,
+                          shadowColor: Colors.transparent,
+                          surfaceTintColor: Colors.transparent,
+                          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+                          child: Container(
+                            constraints: const BoxConstraints(maxHeight: 560),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0F172A),
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.5),
+                                  blurRadius: 24,
+                                  offset: const Offset(0, 8),
                                 ),
-                                onPressed: () => Navigator.pop(context),
+                              ],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        const Row(
+                                          children: [
+                                            Icon(Icons.photo_outlined, color: Colors.white70, size: 18),
+                                            SizedBox(width: 8),
+                                            Text(
+                                              'Ảnh minh chứng thực địa',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        IconButton(
+                                          icon: const Icon(Icons.close_rounded, color: Colors.white, size: 22),
+                                          onPressed: () => Navigator.pop(ctx),
+                                          tooltip: 'Đóng',
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const Divider(height: 1, color: Colors.white24),
+                                  Flexible(
+                                    child: InteractiveViewer(
+                                      minScale: 0.5,
+                                      maxScale: 3.5,
+                                      child: Image.network(
+                                        url,
+                                        fit: BoxFit.contain,
+                                        loadingBuilder: (context, child, progress) {
+                                          if (progress == null) return child;
+                                          return const Padding(
+                                            padding: EdgeInsets.all(48.0),
+                                            child: Center(
+                                              child: CircularProgressIndicator(
+                                                color: Colors.white,
+                                                strokeWidth: 3,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                        errorBuilder: (context, error, stackTrace) => Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                Icons.broken_image_rounded,
+                                                size: 48,
+                                                color: Color(0xFF94A3B8),
+                                              ),
+                                              const SizedBox(height: 12),
+                                              const Text(
+                                                'Không thể tải ảnh minh chứng',
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                url,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                textAlign: TextAlign.center,
+                                                style: const TextStyle(
+                                                  color: Color(0xFF64748B),
+                                                  fontSize: 11,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       );
@@ -722,10 +814,7 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
     );
     if (submitted == true && mounted) {
       _rebuild(
-        () => _feedback = (
-          ok: true,
-          message: 'Đã cập nhật tiến độ công việc!',
-        ),
+        () => _feedback = (ok: true, message: 'Đã cập nhật tiến độ công việc!'),
       );
     }
   }
@@ -743,6 +832,7 @@ class _DeclineTaskDialog extends StatefulWidget {
 class _DeclineTaskDialogState extends State<_DeclineTaskDialog> {
   late final TextEditingController _ctrl;
   bool _submitting = false;
+  String? _localError;
 
   @override
   void initState() {
@@ -757,7 +847,10 @@ class _DeclineTaskDialogState extends State<_DeclineTaskDialog> {
   }
 
   Future<void> _submit() async {
-    setState(() => _submitting = true);
+    setState(() {
+      _submitting = true;
+      _localError = null;
+    });
     final reason = _ctrl.text.trim();
     final error = await widget.provider.performTaskAction(
       widget.task.taskId,
@@ -768,8 +861,10 @@ class _DeclineTaskDialogState extends State<_DeclineTaskDialog> {
     if (error == null) {
       Navigator.pop(context, true);
     } else {
-      setState(() => _submitting = false);
-      Navigator.pop(context, false);
+      setState(() {
+        _submitting = false;
+        _localError = error;
+      });
     }
   }
 
@@ -803,6 +898,13 @@ class _DeclineTaskDialogState extends State<_DeclineTaskDialog> {
               border: OutlineInputBorder(),
             ),
           ),
+          if (_localError != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              _localError!,
+              style: const TextStyle(fontSize: 11, color: Color(0xFFDC2626)),
+            ),
+          ],
         ],
       ),
       actions: [
@@ -867,8 +969,10 @@ class _FailTaskDialogState extends State<_FailTaskDialog> {
     if (error == null) {
       Navigator.pop(context, true);
     } else {
-      setState(() => _submitting = false);
-      Navigator.pop(context, false);
+      setState(() {
+        _submitting = false;
+        _localError = error;
+      });
     }
   }
 

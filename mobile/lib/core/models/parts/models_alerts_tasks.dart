@@ -98,10 +98,7 @@ class AlertModel {
     }
 
     final createdAt = json['createdAtUtc']?.toString();
-    String formattedTime = 'Hôm nay';
-    if (createdAt != null && createdAt.length >= 16) {
-      formattedTime = createdAt.substring(11, 16);
-    }
+    final formattedTime = formatRelativeTime(createdAt);
 
     final param = json['parameterCode']?.toString() ?? '';
     final category =
@@ -238,11 +235,9 @@ class TaskModel {
     final isDone = status == 'Approved' || status == 'CompletedPendingReview';
     final due = json['dueAtUtc']?.toString();
     String dueStr = 'Chưa đặt hạn';
-    final dueAt = due == null ? null : DateTime.tryParse(due)?.toLocal();
+    final dueAt = due == null ? null : parseTime(due)?.toLocal();
     if (dueAt != null) {
-      String two(int v) => v.toString().padLeft(2, '0');
-      dueStr =
-          '${two(dueAt.day)}/${two(dueAt.month)}/${dueAt.year} ${two(dueAt.hour)}:${two(dueAt.minute)}';
+      dueStr = formatDateTime(dueAt);
     }
 
     return TaskModel(
@@ -264,8 +259,8 @@ class TaskModel {
       description: json['description']?.toString(),
       requirements: json['requirements']?.toString(),
       isCompleted: isDone,
-      dueAtUtc: due == null ? null : DateTime.tryParse(due),
-      createdAtUtc: DateTime.tryParse(json['createdAtUtc']?.toString() ?? ''),
+      dueAtUtc: due == null ? null : parseTime(due),
+      createdAtUtc: parseTime(json['createdAtUtc']),
     );
   }
 }

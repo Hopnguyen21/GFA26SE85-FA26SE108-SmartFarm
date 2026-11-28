@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/models/models.dart';
 import '../../core/services/api_service.dart';
@@ -23,7 +24,8 @@ class PayOSPaymentSheet extends StatefulWidget {
   State<PayOSPaymentSheet> createState() => _PayOSPaymentSheetState();
 }
 
-class _PayOSPaymentSheetState extends State<PayOSPaymentSheet> {
+class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
+    with WidgetsBindingObserver {
   late final TextEditingController _amountController;
   bool _loading = false;
   bool _checking = false;
@@ -39,6 +41,7 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final defaultAmount = widget.bill.remainingAmount > 0
         ? widget.bill.remainingAmount
         : widget.bill.amount;
@@ -49,10 +52,31 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _amountController.dispose();
     _countdownTimer?.cancel();
     _pollingTimer?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Khi người dùng từ ứng dụng ngân hàng quay lại app, kiểm tra ngay trạng thái giao dịch
+    if (state == AppLifecycleState.resumed &&
+        _paymentData != null &&
+        !_isSuccess &&
+        !_pollInFlight) {
+      _pollInFlight = true;
+      PaymentApi.checkPayOSStatus(_paymentData!.orderCode).then((res) {
+        if (res.isSuccess && mounted) {
+          _handleSuccess();
+        }
+      }).catchError((_) {
+        // Bỏ qua lỗi mạng tạm thời khi app vừa resume
+      }).whenComplete(() {
+        _pollInFlight = false;
+      });
+    }
   }
 
   void _startTimers() {
@@ -104,11 +128,20 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet> {
   }
 
   Future<void> _createPaymentLink() async {
+    if (widget.bill.remainingAmount <= 0) {
+      setState(() => _error = 'Hóa đơn này đã hoàn tất thanh toán.');
+      return;
+    }
     final raw = double.tryParse(
       _amountController.text.replaceAll(RegExp(r'[^0-9]'), ''),
     );
     if (raw == null || raw <= 0) {
       setState(() => _error = 'Số tiền thanh toán phải lớn hơn 0 đ.');
+      return;
+    }
+    if (raw > widget.bill.remainingAmount + 0.5) {
+      setState(() => _error =
+          'Số tiền thanh toán không được vượt quá số còn lại (${formatMoney(widget.bill.remainingAmount)}).');
       return;
     }
     setState(() {
@@ -192,12 +225,20 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet> {
   Future<void> _openPayOSLink() async {
     final url = _paymentData?.checkoutUrl;
     if (url == null || url.isEmpty) return;
-    final uri = Uri.parse(url);
+    var opened = false;
     try {
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      }
+      // Không hỏi canLaunchUrl trước: kết quả của launchUrl mới là sự thật, và lỗi phải được báo cho người dùng.
+      opened = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
     } catch (_) {}
+    if (!mounted) return;
+    setState(
+      () => _error = opened
+          ? null
+          : 'Không mở được trang PayOS trên máy này. Hãy quét mã QR hoặc chuyển khoản theo thông tin bên trên.',
+    );
   }
 
   void _copy(String text, String label) {
@@ -432,6 +473,38 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet> {
           ),
         ),
 
+        if (widget.bill.remainingAmount <= 0) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFECFDF5),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFA7F3D0)),
+            ),
+            child: const Row(
+              children: [
+                Icon(
+                  Icons.check_circle_outline_rounded,
+                  size: 18,
+                  color: Color(0xFF047857),
+                ),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Hóa đơn này đã được thanh toán đầy đủ.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF047857),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+
         if (_error != null) ...[
           const SizedBox(height: 8),
           Container(
@@ -501,7 +574,9 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet> {
                 borderRadius: BorderRadius.circular(10),
               ),
             ),
-            onPressed: _loading ? null : _createPaymentLink,
+            onPressed: (_loading || widget.bill.remainingAmount <= 0)
+                ? null
+                : _createPaymentLink,
             icon: _loading
                 ? const SizedBox(
                     width: 18,
@@ -525,6 +600,7 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet> {
   /// Bước 2: Hiển thị VietQR & Thông tin chuyển khoản
   Widget _buildQrPaymentView() {
     final data = _paymentData!;
+    final qrPayload = data.qrCode?.trim() ?? '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -589,42 +665,23 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet> {
             ),
             child: Column(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.network(
-                    data.vietQrImageUrl,
-                    width: 200,
-                    height: 200,
-                    cacheWidth: 400,
-                    cacheHeight: 400,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => Container(
-                      width: 200,
-                      height: 200,
-                      color: const Color(0xFFF1F5F9),
-                      child: const Center(
-                        child: Icon(
-                          Icons.qr_code_2_rounded,
-                          size: 64,
-                          color: Color(0xFF94A3B8),
-                        ),
-                      ),
-                    ),
+                if (qrPayload.isNotEmpty) ...[
+                  QrImageView(
+                    data: qrPayload,
+                    size: 220,
+                    padding: const EdgeInsets.all(20),
+                    backgroundColor: Colors.white,
+                    semanticsLabel: 'Mã VietQR thanh toán',
+                    errorStateBuilder: (_, _) =>
+                        const Text('Không đọc được mã QR. Hãy mở link PayOS.'),
                   ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Mở App Ngân Hàng để Quét Mã VietQR',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF334155),
+                  const Text(
+                    'Dùng ứng dụng ngân hàng để quét mã VietQR',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
-                ),
-                const Text(
-                  'Tự động điền đúng số tiền & nội dung thanh toán',
-                  style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
-                ),
+                ] else
+                  const Text('PayOS chưa trả mã QR. Hãy mở link PayOS.'),
               ],
             ),
           ),
@@ -632,11 +689,7 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet> {
         const SizedBox(height: 14),
 
         // Transfer details
-        _copyItem(
-          'Ngân hàng thụ hưởng',
-          data.bankName ?? 'Ngân hàng Quân Đội (MBBank)',
-          isHeader: true,
-        ),
+        _copyItem('Ngân hàng thụ hưởng', data.bankName ?? '—', isHeader: true),
         const SizedBox(height: 6),
         _copyItem(
           'Số tài khoản',
@@ -646,7 +699,7 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet> {
         const SizedBox(height: 6),
         _copyItem(
           'Chủ tài khoản',
-          data.bankAccountName ?? 'SMARTFARM',
+          data.bankAccountName ?? '—',
           copyText: data.bankAccountName,
         ),
         const SizedBox(height: 6),
@@ -741,9 +794,7 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet> {
                               size: 14,
                             ),
                       label: Text(
-                        _manualConfirming
-                            ? 'Đang xác nhận...'
-                            : 'Xác nhận ngay',
+                        _manualConfirming ? 'Đang xác nhận...' : 'Kiểm tra lại',
                         style: const TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.bold,

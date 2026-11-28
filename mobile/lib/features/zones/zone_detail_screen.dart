@@ -398,26 +398,62 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                   itemBuilder: (_) => const [
                     PopupMenuItem(
                       value: 'support',
-                      child: ListTile(
-                        dense: true,
-                        leading: Icon(Icons.support_agent),
-                        title: Text('Gửi yêu cầu hỗ trợ kỹ thuật'),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.support_agent,
+                            size: 18,
+                            color: Color(0xFF0284C7),
+                          ),
+                          SizedBox(width: 10),
+                          Text(
+                            'Yêu cầu hỗ trợ kỹ thuật',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     PopupMenuItem(
                       value: 'contracts',
-                      child: ListTile(
-                        dense: true,
-                        leading: Icon(Icons.assignment_outlined),
-                        title: Text('Hợp đồng & Khấu hao Zone'),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.assignment_outlined,
+                            size: 18,
+                            color: Color(0xFF047857),
+                          ),
+                          SizedBox(width: 10),
+                          Text(
+                            'Hợp đồng & Khấu hao Zone',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     PopupMenuItem(
                       value: 'ai',
-                      child: ListTile(
-                        dense: true,
-                        leading: Icon(Icons.psychology_outlined),
-                        title: Text('Hỏi AI về Zone này'),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.psychology_outlined,
+                            size: 18,
+                            color: Color(0xFF10B981),
+                          ),
+                          SizedBox(width: 10),
+                          Text(
+                            'Hỏi AI về Zone này',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],

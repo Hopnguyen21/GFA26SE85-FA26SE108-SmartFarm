@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/providers/farm_provider.dart';
 import '../../core/models/models.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/haptics.dart';
 import '../../core/widgets/dispose_later.dart';
 import '../../core/utils/user_error.dart';
 
@@ -291,8 +292,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   child: FilterChip(
                     label: Text(entry.value.$1),
                     selected: isSelected,
-                    onSelected: (_) =>
-                        setState(() => _selectedCategory = entry.key),
+                    onSelected: (_) {
+                      AppHaptics.selection();
+                      setState(() => _selectedCategory = entry.key);
+                    },
                     selectedColor: const Color(0xFF047857),
                     backgroundColor: Colors.white,
                     labelStyle: TextStyle(

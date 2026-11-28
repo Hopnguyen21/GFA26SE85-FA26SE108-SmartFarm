@@ -726,7 +726,7 @@ void main() {
     (tester) async {
       quote = 'SentToOwner';
       await pump(tester);
-      expect(find.text('Cần Owner Ký tên & Cọc 30%'), findsOneWidget);
+      expect(find.text('Cần Chủ trang trại Ký tên & Cọc 30%'), findsOneWidget);
       expect(find.text('Xem / sửa báo giá & hợp đồng'), findsOneWidget);
       expect(find.text('Xem hợp đồng (đã khóa)'), findsNothing);
     },
@@ -1033,9 +1033,8 @@ Future<void> _addProposals(WidgetTester tester) async {
   await tester.ensureVisible(title);
   await tester.tap(title);
   await tester.pumpAndSettle();
-  final count = find.text('Đưa vào HĐ').evaluate().length;
-  for (var i = 0; i < count; i++) {
-    final btn = find.text('Đưa vào HĐ').at(i);
+  while (find.text('Đưa vào HĐ').evaluate().isNotEmpty) {
+    final btn = find.text('Đưa vào HĐ').first;
     await tester.ensureVisible(btn);
     await tester.tap(btn);
     await tester.pumpAndSettle();

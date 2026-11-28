@@ -143,7 +143,7 @@ abstract final class AutomationApi {
   /// zoneId = null → dừng mọi rơ-le trong tenant; Farmer chỉ dừng được Zone có quyền điều khiển.
   /// Ném Exception kèm thông báo lỗi của backend khi thất bại.
   static Future<EmergencyStopResult> emergencyStop({String? zoneId}) async {
-    final data = ApiService._decodeOrThrow(
+    final data = ApiService._decodeUtf8OrThrow(
       await ApiService._postWithAuth(
         '${ApiService.baseUrl}/api/v1/control/emergency-stop',
         {'zoneId': zoneId, 'notes': 'Dừng khẩn cấp từ SmartFarm Mobile App'},
@@ -208,24 +208,8 @@ abstract final class AutomationApi {
   }
 
   // ─── 14. Schedules ─────────────────────────────────────────────────────
-  /// Lấy danh sách lịch tưới của một Zone (GET /zones/{zoneId}/schedules).
+  /// Lịch tưới của một Zone (GET /zones/{zoneId}/schedules). NÉM lỗi (mạng/403/5xx), không trả danh sách rỗng giả.
   /// Backend không có API lịch theo Farm: muốn lịch cả Farm, gọi lần lượt từng Zone (xem FarmProvider.fetchSchedules).
-  static Future<List<ScheduleModel>> getSchedules({
-    required String zoneId,
-  }) async {
-    try {
-      final resp = await ApiService._getWithAuth(
-        '${ApiService.baseUrl}/api/v1/zones/$zoneId/schedules',
-      );
-      if (resp != null && resp.statusCode == 200) {
-        final List<dynamic> list = jsonDecode(utf8.decode(resp.bodyBytes));
-        return list.map((item) => ScheduleModel.fromJson(item)).toList();
-      }
-    } catch (_) {}
-    return [];
-  }
-
-  /// GET /zones/{id}/schedules, NÉM lỗi (mạng/403/5xx) thay vì trả danh sách rỗng như [getSchedules].
   static Future<List<ScheduleModel>> fetchZoneSchedules(String zoneId) async {
     final data = ApiService._decodeUtf8OrThrow(
       await ApiService._getWithAuth(
@@ -262,49 +246,6 @@ abstract final class AutomationApi {
       ),
     );
     return data is Map<String, dynamic> ? data : <String, dynamic>{};
-  }
-
-  // ─── 15. Toggle Schedule ───────────────────────────────────────────────
-  static Future<bool> toggleSchedule(
-    String scheduleId,
-    bool enable, {
-    String? zoneId,
-    String? name,
-    String? cronExpression,
-    int? durationSeconds,
-    bool enableRainDelay = true,
-    double? rainThresholdPercent,
-  }) async {
-    try {
-      if (zoneId != null && zoneId.isNotEmpty) {
-        final payload = {
-          'name': (name != null && name.isNotEmpty)
-              ? name
-              : 'Lịch tưới định kỳ',
-          'cronExpression':
-              (cronExpression != null && cronExpression.isNotEmpty)
-              ? cronExpression
-              : '0 6 * * *',
-          'durationSeconds': (durationSeconds != null && durationSeconds > 0)
-              ? durationSeconds
-              : 900,
-          'enableRainDelay': enableRainDelay,
-          'rainThresholdPercent':
-              rainThresholdPercent ??
-              BusinessParametersStore.current.rainGuardThresholdPercent,
-          'isActive': enable,
-        };
-        final resp = await ApiService._putWithAuth(
-          '${ApiService.baseUrl}/api/v1/zones/$zoneId/schedules/$scheduleId',
-          payload,
-        );
-        return resp != null &&
-            (resp.statusCode == 200 || resp.statusCode == 204);
-      }
-      return false;
-    } catch (_) {
-      return false;
-    }
   }
 
   /// Tạo lịch tưới thật: POST /zones/{zoneId}/schedules (cron 5 trường, chạy hằng ngày lúc HH:mm).
