@@ -7,6 +7,7 @@ import '../../core/models/models.dart' show BusinessParameters, ZoneModel;
 import '../../core/services/api_service.dart';
 import '../../core/services/gps_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/description_photos.dart';
 import '../../core/widgets/state_views.dart';
 import 'acceptance_report.dart';
 import 'gateway_activation_flow.dart';
@@ -1128,7 +1129,9 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
     final slots = contractSlots(_quotation?.items ?? const []);
     final total = matchNodeSlots(slots, _devices).slots.length;
     final placed = _devices.where(_isPlaced).length;
-    final note = '${_sr['inspectionNotes'] ?? _sr['description'] ?? ''}'.trim();
+    final note = descriptionSummary(
+      '${_sr['inspectionNotes'] ?? _sr['description'] ?? ''}',
+    );
     Widget fact(String k, String v) => Text.rich(
       TextSpan(
         children: [

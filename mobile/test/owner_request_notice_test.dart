@@ -283,7 +283,7 @@ void main() {
       expect(find.textContaining('Tổng cộng (gồm VAT'), findsOneWidget);
       // Tiêu đề "1. …" chỉ xuất hiện một lần (khối ký của Owner), không lặp ở khối bảng.
       expect(find.textContaining('1. HỢP ĐỒNG BÁO GIÁ'), findsNothing);
-      final signBtn = find.textContaining('KÝ HỢP ĐỒNG & THANH TOÁN 30% CỌC');
+      final signBtn = find.textContaining('KÝ HỢP ĐỒNG & KHAI BÁO ĐÃ CỌC 30%');
       await tester.ensureVisible(signBtn);
       await tester.pumpAndSettle();
       // Chưa tích đồng ý điều khoản thì nút bị khóa.
@@ -296,7 +296,7 @@ void main() {
         isNull,
       );
       expect(
-        find.textContaining('Thanh toán bằng chuyển khoản (VietQR)'),
+        find.textContaining('Ứng dụng không tự kiểm tra tiền đã về'),
         findsOneWidget,
       );
       expect(find.textContaining('COC30'), findsNothing);
@@ -305,12 +305,23 @@ void main() {
       await tester.tap(find.text('Tiền mặt'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Thanh toán bằng chuyển khoản (VietQR)'),
+        find.textContaining('Ứng dụng không tự kiểm tra tiền đã về'),
         findsNothing,
       );
       signPosts.clear();
       await http.runWithClient(() async {
         await tester.enterText(find.byType(TextField).first, 'Lê Văn An');
+        // Chưa nhập số phiếu thu thì không gửi gì lên máy chủ.
+        await tester.tap(signBtn);
+        await tester.pumpAndSettle();
+        expect(signPosts, isEmpty);
+        expect(find.textContaining('Cần nhập số phiếu thu'), findsOneWidget);
+        await tester.enterText(
+          find.byKey(const ValueKey('payment-reference')),
+          'PT-0012',
+        );
+        await tester.ensureVisible(signBtn);
+        await tester.pumpAndSettle();
         await tester.tap(signBtn);
         await tester.pumpAndSettle();
       }, () => MockClient(handler));
@@ -321,11 +332,11 @@ void main() {
         body['expectedDepositAmount'],
         3596400,
       ); // số tiền Owner đã thấy, để backend từ chối nếu tỷ lệ cọc vừa đổi
-      expect(body['transactionReference'], matches(RegExp(r'^PAY30-\d{14}$')));
+      expect(body['transactionReference'], 'PT-0012');
       expect(body['signerFullName'], 'Lê Văn An');
-      // Biên lai hiện sau khi ghi nhận.
+      // Phiếu khai báo hiện sau khi lưu.
       expect(
-        find.text('Biên lai Xác nhận Giao dịch Thanh toán'),
+        find.text('Phiếu khai báo thanh toán'),
         findsOneWidget,
       );
       expect(find.textContaining('Tiền mặt'), findsWidgets);
@@ -333,17 +344,17 @@ void main() {
       await tester.pumpAndSettle();
       // Trạng thái lấy lại từ backend: Mục 1 đã khóa, Mục 2 chờ KTV hoàn tất lắp đặt.
       expect(
-        find.textContaining('ĐÃ KÝ HỢP ĐỒNG & THANH TOÁN 30% CỌC THÀNH CÔNG'),
+        find.textContaining('ĐÃ KÝ HỢP ĐỒNG & KHAI BÁO CỌC 30%'),
         findsWidgets,
       );
       expect(find.textContaining('2. Biên bản Nghiệm thu'), findsNothing);
       expect(find.textContaining('SỐ TIỀN 70% CÒN LẠI'), findsNothing);
-      expect(find.text('Xem biên lai'), findsOneWidget);
+      expect(find.text('Xem phiếu khai báo'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'nghiệm thu: Mục 2 chỉ mở khi triển khai Completed backend; ký → POST 70% + biên lai + hoàn tất',
+    'nghiệm thu: Mục 2 chỉ mở khi triển khai Completed backend; ký → POST 70% + phiếu khai báo + hoàn tất',
     (tester) async {
       quote = 'SignedByOwner';
       depStatus = 'Installing';
@@ -369,7 +380,7 @@ void main() {
 
       await open();
       final btn = find.textContaining(
-        'KÝ BÀN GIAO NGHIỆM THU & THANH TOÁN 70%',
+        'KÝ NGHIỆM THU & KHAI BÁO ĐÃ TRẢ 70%',
       );
       expect(
         btn,
@@ -403,6 +414,10 @@ void main() {
       );
       expect(btn, findsOneWidget);
       signPosts.clear();
+      await tester.enterText(
+        find.byKey(const ValueKey('payment-reference')),
+        'FT26311001',
+      );
       await tester.ensureVisible(btn);
       await tester.pumpAndSettle();
       await http.runWithClient(() async {
@@ -412,9 +427,9 @@ void main() {
       expect(signPosts, hasLength(1));
       final body = jsonDecode(signPosts.single.body) as Map<String, dynamic>;
       expect(body['paymentMethod'], 'BANK_TRANSFER');
-      expect(body['transactionReference'], matches(RegExp(r'^PAY70-\d{14}$')));
+      expect(body['transactionReference'], 'FT26311001');
       expect(
-        find.text('Biên lai Xác nhận Giao dịch Thanh toán'),
+        find.text('Phiếu khai báo thanh toán'),
         findsOneWidget,
       );
       await tester.tap(find.text('Đóng'));
@@ -431,7 +446,7 @@ void main() {
   );
 
   testWidgets(
-    'ký cọc bị backend từ chối (409): hiện lỗi, không biên lai, vẫn chưa ký',
+    'ký cọc bị backend từ chối (409): hiện lỗi, không phiếu khai báo, vẫn chưa ký',
     (tester) async {
       signHttp = 409;
       await pump(
@@ -443,7 +458,11 @@ void main() {
       );
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
-      final btn = find.textContaining('KÝ HỢP ĐỒNG & THANH TOÁN 30% CỌC');
+      await tester.enterText(
+        find.byKey(const ValueKey('payment-reference')),
+        'FT-1',
+      );
+      final btn = find.textContaining('KÝ HỢP ĐỒNG & KHAI BÁO ĐÃ CỌC 30%');
       await tester.ensureVisible(btn);
       await tester.pumpAndSettle();
       await http.runWithClient(() async {
@@ -451,8 +470,8 @@ void main() {
         await tester.pumpAndSettle();
       }, () => MockClient(handler));
       expect(find.textContaining('Không ghi nhận được'), findsOneWidget);
-      expect(find.text('Biên lai Xác nhận Giao dịch Thanh toán'), findsNothing);
-      expect(find.text('Xem biên lai'), findsNothing);
+      expect(find.text('Phiếu khai báo thanh toán'), findsNothing);
+      expect(find.text('Xem phiếu khai báo'), findsNothing);
       expect(
         find.textContaining('Bước này bị khóa. Cần ký Hợp đồng'),
         findsNothing,
@@ -473,7 +492,7 @@ void main() {
       );
       expect(find.textContaining('Tạm ứng 40%'), findsWidgets);
       expect(
-        find.textContaining('KÝ HỢP ĐỒNG & THANH TOÁN 40% CỌC'),
+        find.textContaining('KÝ HỢP ĐỒNG & KHAI BÁO ĐÃ CỌC 40%'),
         findsOneWidget,
       );
       expect(

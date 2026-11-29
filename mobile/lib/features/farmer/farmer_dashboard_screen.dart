@@ -9,6 +9,7 @@ import '../../core/utils/due_label.dart';
 import '../../core/utils/haptics.dart';
 import '../../core/utils/user_error.dart';
 import '../../core/widgets/shimmer_loading.dart';
+import '../../core/widgets/photo_strip.dart';
 import '../monitoring/monitoring_history_screen.dart';
 import '../tasks/alerts_tasks_screen.dart';
 import '../tasks/widgets/task_result_dialog.dart';

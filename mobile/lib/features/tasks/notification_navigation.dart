@@ -5,6 +5,8 @@ import '../inventory/stock_out_screen.dart';
 import '../support/support_requests_screen.dart';
 import '../support/technician_maintenance_screen.dart';
 import '../zones/zone_detail_screen.dart';
+import 'alerts_tasks_screen.dart';
+import 'task_detail_screen.dart';
 import '../../core/models/models.dart';
 import '../../core/providers/farm_provider.dart';
 
@@ -16,12 +18,14 @@ enum NotificationDestination {
   stockOut,
   contracts,
   zoneDetail,
+  task,
 }
 
 /// Chọn màn theo loại thông báo + vai trò (hàm thuần để test).
 /// Service: KTV mở chi tiết yêu cầu theo mã; Owner mở danh sách yêu cầu (có hợp đồng/nghiệm thu).
 /// StockOut: màn Xuất kho. Contract (hợp đồng sắp/đã hết hạn): Owner mở màn Hợp đồng.
 /// Alert (cảnh báo vi khí hậu/môi trường): mở màn chi tiết Zone tương ứng cho cả Owner và Farmer.
+/// Task (giao việc, nộp kết quả, duyệt...): Owner và Farmer mở công việc tương ứng.
 NotificationDestination notificationDestination({
   required String type,
   required String? referenceId,
@@ -47,6 +51,10 @@ NotificationDestination notificationDestination({
           : NotificationDestination.none;
     case 'Alert':
       return NotificationDestination.zoneDetail;
+    case 'Task':
+      return role == 'OWNER' || role == 'FARMER'
+          ? NotificationDestination.task
+          : NotificationDestination.none;
     default:
       return NotificationDestination.none;
   }
@@ -154,6 +162,12 @@ ZoneModel? resolveZoneForAlert({
   return null;
 }
 
+/// Mã công việc trong đường dẫn đích của backend, dạng `/owner/tasks?taskId=...`; null nếu không có.
+String? taskIdFromTargetUrl(String? targetUrl) {
+  final id = Uri.tryParse(targetUrl ?? '')?.queryParameters['taskId'];
+  return id == null || id.isEmpty ? null : id;
+}
+
 /// Mở màn tương ứng; trả false nếu thông báo không có màn đích.
 bool openNotificationTarget(
   BuildContext context, {
@@ -161,13 +175,19 @@ bool openNotificationTarget(
   required String? referenceId,
   required String role,
   ZoneModel? zone,
+  String? targetUrl,
 }) {
   final dest = notificationDestination(
     type: type,
     referenceId: referenceId,
     role: role,
   );
+  final taskId = taskIdFromTargetUrl(targetUrl);
   final Widget? screen = switch (dest) {
+    NotificationDestination.task =>
+      taskId == null
+          ? const AlertsTasksScreen(initialTab: 2)
+          : TaskDetailScreen(taskId: taskId),
     NotificationDestination.serviceRequest => ServiceRequestDetailScreen(
       requestId: referenceId!,
     ),

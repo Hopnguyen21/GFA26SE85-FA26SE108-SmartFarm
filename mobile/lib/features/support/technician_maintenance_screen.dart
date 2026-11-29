@@ -24,6 +24,8 @@ import 'install_flow_stepper.dart';
 import 'support_requests_screen.dart' show QuotationPanel;
 import 'service_board_logic.dart';
 import '../../core/utils/user_error.dart';
+import '../../core/utils/description_photos.dart';
+import '../../core/widgets/photo_strip.dart';
 
 const Map<String, String> serviceStatusLabels = {
   'Open': 'Mới tạo',
@@ -622,7 +624,7 @@ class _TechnicianMaintenanceScreenState
     final kind = serviceKindOf(r);
     final installation = kind == ServiceKind.installation;
     final title = serviceTitle(r);
-    final desc = '${r['description'] ?? ''}'.trim();
+    final desc = descriptionSummary('${r['description'] ?? ''}');
     final where = _whereOf(r);
     final id = '${r['id'] ?? ''}';
     final nodes = _nodesByZone['${r['zoneId'] ?? ''}'];
@@ -1980,7 +1982,7 @@ class _ServiceRequestDetailScreenState
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
-                child: Text(
+                child: DescriptionWithPhotos(
                   description,
                   style: const TextStyle(
                     fontSize: 13.5,

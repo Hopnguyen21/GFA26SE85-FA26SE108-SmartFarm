@@ -291,7 +291,7 @@ void main() {
       expect(find.text('Chi tiết lắp đặt'), findsOneWidget);
       expect(find.text('Lắp đặt thiết bị mới'), findsOneWidget);
       expect(find.text('Dịch vụ: Đang xử lý'), findsOneWidget);
-      expect(find.text('Hợp đồng: Đã thanh toán 30% cọc'), findsOneWidget);
+      expect(find.text('Hợp đồng: Đã khai báo cọc 30%'), findsOneWidget);
       expect(find.text('Lắp đặt IoT'), findsOneWidget);
       expect(find.text('NEW_INSTALL'), findsNothing);
       expect(find.text('3 node đã chấm trên bản đồ'), findsOneWidget);
@@ -705,7 +705,7 @@ void main() {
       expect(find.text('✓ Đã Ký & Thanh toán 30%'), findsOneWidget);
       expect(find.textContaining('Tổng cộng (gồm VAT'), findsOneWidget);
       expect(find.text('13.500.000 đ'), findsWidgets);
-      expect(find.text('SỐ TIỀN TẠM ỨNG 30% ĐÃ THANH TOÁN:'), findsOneWidget);
+      expect(find.text('SỐ TIỀN TẠM ỨNG 30% ĐÃ KHAI BÁO:'), findsOneWidget);
       expect(find.text('4.050.000 đ'), findsWidgets);
       expect(find.text('Soạn báo giá & hợp đồng'), findsNothing);
       await tester.tap(find.text('Xem hợp đồng (đã khóa)'));

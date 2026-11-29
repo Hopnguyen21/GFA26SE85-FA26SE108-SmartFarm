@@ -17,9 +17,13 @@ class ImageCompressUtil {
     Uint8List rawBytes,
     Uint8List optimizedBytes,
   ) {
-    if (identical(rawBytes, optimizedBytes)) return originalName;
-    final dot = originalName.lastIndexOf('.');
-    final base = dot > 0 ? originalName.substring(0, dot) : originalName;
+    var safeName = originalName.trim();
+    if (safeName.isEmpty) {
+      safeName = 'image_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    }
+    if (identical(rawBytes, optimizedBytes)) return safeName;
+    final dot = safeName.lastIndexOf('.');
+    final base = dot > 0 ? safeName.substring(0, dot) : safeName;
     return '$base.png';
   }
 

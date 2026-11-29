@@ -62,6 +62,22 @@ extension FarmProviderInventoryProfile on FarmProvider {
     _notify();
   }
 
+  /// Gắn ảnh đã tải lên vào hồ sơ. Chỉ trả true khi máy chủ trả về đúng ảnh đó.
+  Future<bool> updateAvatar(String avatarUrl) async {
+    // Đọc hồ sơ mới nhất để không ghi đè họ tên/số điện thoại bằng dữ liệu cũ trên máy.
+    final current = await AccountApi.getMe();
+    if (current == null) return false;
+    final updated = await AccountApi.updateProfile(
+      '${current['fullName'] ?? ''}',
+      current['phone']?.toString(),
+      avatarUrl: avatarUrl,
+    );
+    if (updated == null || updated['avatarUrl'] != avatarUrl) return false;
+    _me = updated;
+    _notify();
+    return true;
+  }
+
   Future<bool> updateProfile({required String fullName, String? phone}) async {
     final updated = await AccountApi.updateProfile(fullName, phone);
     if (updated != null) {

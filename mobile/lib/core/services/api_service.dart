@@ -14,6 +14,9 @@ import '../models/field_survey_report.dart';
 import '../models/payos_payment_model.dart';
 import 'app_role.dart';
 import 'geocode_result.dart';
+import 'pending_photo_store.dart';
+import 'recoverable_photo_picker.dart';
+import '../utils/image_metadata.dart';
 import '../utils/user_error.dart';
 export 'geocode_result.dart';
 export '../models/payos_payment_model.dart';
@@ -562,6 +565,7 @@ class ApiService {
   static const List<String> _userLocalDataPrefixes = [
     'smartfarm_task_draft_',
     'smartfarm_gis_',
+    RecoverablePhotoPicker.prefsKey,
   ];
   static const String _localDataOwnerKey = 'local_data_owner';
 
@@ -576,6 +580,8 @@ class ApiService {
       }
       await prefs.remove(_localDataOwnerKey);
     } catch (_) {}
+    // Xoá tệp ảnh chờ tải; không chờ để đăng xuất không phụ thuộc vào bộ nhớ thiết bị.
+    PendingPhotoStore.clearAll().ignore();
   }
 
   /// Đăng nhập bằng tài khoản khác chủ dữ liệu cục bộ hiện có → xoá dữ liệu cũ trước.

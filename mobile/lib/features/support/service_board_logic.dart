@@ -114,7 +114,7 @@ String contractStageLabel(String? quotationStatus, {String? depositLabel}) {
   return switch (quotationStatus) {
     null || '' || 'Draft' => 'Chưa tạo hợp đồng',
     'Completed' => 'Đã nghiệm thu 100%',
-    'SignedByOwner' || 'DepositPaid' => 'Đã thanh toán $dep cọc',
+    'SignedByOwner' || 'DepositPaid' => 'Đã khai báo cọc $dep',
     _ => 'Đã gửi HĐ · chờ Owner cọc $dep',
   };
 }

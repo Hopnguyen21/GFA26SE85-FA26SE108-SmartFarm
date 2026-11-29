@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
+import '../../core/utils/money_input.dart';
 import '../support/quotation_editor.dart' show formatMoney;
 
 const _methods = [
@@ -9,12 +10,6 @@ const _methods = [
 ];
 
 /// Đọc số tiền người dùng gõ (chấp nhận dấu chấm/phẩy ngăn cách hàng nghìn).
-double? parseMoney(String text) {
-  final digits = text.replaceAll(RegExp(r'[^0-9]'), '');
-  if (digits.isEmpty) return null;
-  return double.tryParse(digits);
-}
-
 typedef BillForm = ({
   String contractId,
   double amount,
@@ -148,7 +143,9 @@ class _BillFormDialogState extends State<_BillFormDialog> {
       return;
     }
     if (amount == null || amount <= 0) {
-      setState(() => _error = 'Số tiền hóa đơn phải lớn hơn 0.');
+      setState(
+        () => _error = 'Số tiền hóa đơn phải là số đồng nguyên lớn hơn 0.',
+      );
       return;
     }
     Navigator.pop(context, (
@@ -305,7 +302,9 @@ class _PaymentDialogState extends State<_PaymentDialog> {
   void _submit() {
     final amount = parseMoney(_amount.text);
     if (amount == null || amount <= 0) {
-      setState(() => _error = 'Số tiền thanh toán phải lớn hơn 0.');
+      setState(
+        () => _error = 'Số tiền thanh toán phải là số đồng nguyên lớn hơn 0.',
+      );
       return;
     }
     if (amount > widget.bill.remainingAmount + 0.5) {

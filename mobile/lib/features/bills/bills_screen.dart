@@ -638,9 +638,7 @@ class _BillsScreenState extends State<BillsScreen> {
                       ),
                     ),
                   ),
-                  if (b.remainingAmount > 0 &&
-                      b.status != 'Cancelled' &&
-                      b.status != 'Paid')
+                  if (b.canPayOnline)
                     Padding(
                       padding: const EdgeInsets.only(left: 6),
                       child: FilledButton.icon(
@@ -809,9 +807,7 @@ class _BillDetailSheet extends StatelessWidget {
               row('Người lập', bill.createdByName),
             if ((bill.notes ?? '').isNotEmpty) row('Ghi chú', bill.notes!),
             _buildPayOSTransactions(bill.id),
-            if (bill.remainingAmount > 0 &&
-                bill.status != 'Cancelled' &&
-                bill.status != 'Paid') ...[
+            if (bill.canPayOnline) ...[
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
@@ -923,11 +919,7 @@ class _BillDetailSheet extends StatelessWidget {
                   : (isPending
                       ? const Color(0xFFB45309)
                       : const Color(0xFF64748B));
-              final statusText = isPaid
-                  ? 'Thành công'
-                  : (isPending
-                      ? 'Chờ thanh toán'
-                      : (tx.status.isNotEmpty ? tx.status : 'Đã hủy'));
+              final statusText = payOSStatusLabel(tx.status);
               final timeStr = tx.createdAtUtc != null
                   ? '${tx.createdAtUtc!.toLocal().hour.toString().padLeft(2, '0')}:${tx.createdAtUtc!.toLocal().minute.toString().padLeft(2, '0')} ${tx.createdAtUtc!.toLocal().day}/${tx.createdAtUtc!.toLocal().month}/${tx.createdAtUtc!.toLocal().year}'
                   : '—';

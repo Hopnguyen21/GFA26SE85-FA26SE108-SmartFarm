@@ -218,7 +218,7 @@ void main() {
   test('giai đoạn báo giá/hợp đồng theo trạng thái báo giá', () {
     expect(contractStageLabel(null), 'Chưa tạo hợp đồng');
     expect(contractStageLabel('SentToOwner'), 'Đã gửi HĐ · chờ Owner cọc 30%');
-    expect(contractStageLabel('SignedByOwner'), 'Đã thanh toán 30% cọc');
+    expect(contractStageLabel('SignedByOwner'), 'Đã khai báo cọc 30%');
     expect(contractStageLabel('Completed'), 'Đã nghiệm thu 100%');
   });
 }

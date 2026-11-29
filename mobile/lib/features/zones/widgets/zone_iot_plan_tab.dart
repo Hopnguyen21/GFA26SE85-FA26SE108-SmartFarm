@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/iot_deployment.dart';
+import '../../../core/utils/description_photos.dart';
 import '../../../core/providers/farm_provider.dart';
 import '../../../core/services/api_service.dart';
 import '../../devices/deployment_screens.dart';
@@ -331,7 +332,7 @@ class _ZoneIotPlanTabState extends State<ZoneIotPlanTab> {
                             ),
                             subtitle: Text(
                               '${r.planItems.fold<int>(0, (s, i) => s + i.quantity)} thiết bị trong kế hoạch'
-                              '${(r.ownerNotes ?? '').isEmpty ? '' : '\n${r.ownerNotes}'}',
+                              '${(r.ownerNotes ?? '').isEmpty ? '' : '\n${descriptionSummary(r.ownerNotes!)}'}',
                               style: const TextStyle(fontSize: 11),
                             ),
                             trailing: const Icon(Icons.chevron_right),

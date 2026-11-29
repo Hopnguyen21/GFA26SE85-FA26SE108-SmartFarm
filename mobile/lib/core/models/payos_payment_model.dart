@@ -112,6 +112,18 @@ class PayOSPaymentStatusModel {
   };
 }
 
+/// Nhãn trạng thái giao dịch PayOS cho người dùng.
+String payOSStatusLabel(String status) => switch (status.toUpperCase()) {
+  'PAID' => 'Thành công',
+  'PENDING' => 'Chờ thanh toán',
+  'PROCESSING' => 'Đang xử lý',
+  'CANCELLED' => 'Đã huỷ',
+  'EXPIRED' => 'Hết hạn',
+  'REQUIRES_REVIEW' => 'Cần đối soát',
+  'RESOLVED' => 'Đã đối soát',
+  _ => 'Không rõ trạng thái',
+};
+
 /// Giao dịch thanh toán PayOS theo hóa đơn (`PayOSTransactionView`).
 class PayOSTransactionModel {
   final String id;

@@ -437,131 +437,20 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                 itemBuilder: (ctx, idx) {
                   final url = mine.imageUrls[idx];
                   return GestureDetector(
-                    onTap: () {
-                      showDialog(
-                        context: context,
-                        builder: (ctx) => Dialog(
-                          backgroundColor: Colors.transparent,
-                          elevation: 0,
-                          shadowColor: Colors.transparent,
-                          surfaceTintColor: Colors.transparent,
-                          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-                          child: Container(
-                            constraints: const BoxConstraints(maxHeight: 560),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF0F172A),
-                              borderRadius: BorderRadius.circular(16),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.5),
-                                  blurRadius: 24,
-                                  offset: const Offset(0, 8),
-                                ),
-                              ],
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(16),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        const Row(
-                                          children: [
-                                            Icon(Icons.photo_outlined, color: Colors.white70, size: 18),
-                                            SizedBox(width: 8),
-                                            Text(
-                                              'Ảnh minh chứng thực địa',
-                                              style: TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        IconButton(
-                                          icon: const Icon(Icons.close_rounded, color: Colors.white, size: 22),
-                                          onPressed: () => Navigator.pop(ctx),
-                                          tooltip: 'Đóng',
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const Divider(height: 1, color: Colors.white24),
-                                  Flexible(
-                                    child: InteractiveViewer(
-                                      minScale: 0.5,
-                                      maxScale: 3.5,
-                                      child: Image.network(
-                                        url,
-                                        fit: BoxFit.contain,
-                                        loadingBuilder: (context, child, progress) {
-                                          if (progress == null) return child;
-                                          return const Padding(
-                                            padding: EdgeInsets.all(48.0),
-                                            child: Center(
-                                              child: CircularProgressIndicator(
-                                                color: Colors.white,
-                                                strokeWidth: 3,
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                        errorBuilder: (context, error, stackTrace) => Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              const Icon(
-                                                Icons.broken_image_rounded,
-                                                size: 48,
-                                                color: Color(0xFF94A3B8),
-                                              ),
-                                              const SizedBox(height: 12),
-                                              const Text(
-                                                'Không thể tải ảnh minh chứng',
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 6),
-                                              Text(
-                                                url,
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                textAlign: TextAlign.center,
-                                                style: const TextStyle(
-                                                  color: Color(0xFF64748B),
-                                                  fontSize: 11,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
+                    onTap: () => showPhotoGallery(
+                      context,
+                      mine.imageUrls,
+                      initialIndex: idx,
+                      title: 'Ảnh minh chứng thực địa',
+                    ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: Image.network(
                         url,
                         width: 52,
                         height: 52,
-                        cacheWidth: 104,
-                        cacheHeight: 104,
+                        // Chỉ giới hạn một chiều khi giải mã để ảnh không bị méo.
+                        cacheWidth: 256,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => Container(
                           width: 52,

@@ -165,6 +165,7 @@ extension FarmProviderSync on FarmProvider {
                     return null;
                   })
             : Future<List<FarmerModel>?>.value(<FarmerModel>[]);
+        final extrasFarmId = _selectedFarmId;
         final extrasFuture = Future.wait([
           isTech
               ? Future<Map<String, dynamic>?>.value(null)
@@ -264,7 +265,8 @@ extension FarmProviderSync on FarmProvider {
               ..addAll(alerts);
           }
           final tasks = r[2] as List<TaskModel>?;
-          if (tasks != null) {
+          // Trang trại đã đổi trong lúc chờ thì không gắn công việc của trang trại cũ.
+          if (tasks != null && extrasFarmId == _selectedFarmId) {
             _tasks
               ..clear()
               ..addAll(tasks.map(_withZoneName));
@@ -462,13 +464,13 @@ extension FarmProviderSync on FarmProvider {
     }
     // Cập nhật vi khí hậu thực tế từ trạm cảm biến LoRa mỗi 5 giây
     _realtimeTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      // Làm mới THÔNG BÁO mỗi ~30 giây để Chủ trang trại (Farmer nộp kết quả...) và KTV (việc mới được giao, cọc,
+      // nghiệm thu) thấy mà không cần mở lại app.
+      if (_pollsNotifications && ++_notificationTick % 6 == 0) {
+        unawaited(fetchNotifications());
+      }
       // KTV không có quyền đọc telemetry của farm (403): không hỏi.
       if (parseAppRole(ApiService.userRole) == AppRole.platformTechnician) {
-        // Chỉ làm mới THÔNG BÁO (mỗi ~30 giây) để KTV thấy việc mới được giao/cọc/nghiệm thu mà không cần mở lại app.
-        _techNotifTick++;
-        if (_techNotifTick % 6 == 0 && ApiService.isAuthenticated) {
-          unawaited(fetchNotifications());
-        }
         return;
       }
       // Lần hỏi trước chưa xong (mạng chậm) thì bỏ lượt này, tránh dồn nhiều yêu cầu chồng nhau.

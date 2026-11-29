@@ -245,7 +245,7 @@ class _DeploymentRequestDetailScreenState
                   SectionCard(
                     title: 'Ghi chú của Chủ trang trại',
                     icon: Icons.sticky_note_2_outlined,
-                    child: Text(
+                    child: DescriptionWithPhotos(
                       r.ownerNotes!,
                       style: const TextStyle(fontSize: 13, height: 1.4),
                     ),

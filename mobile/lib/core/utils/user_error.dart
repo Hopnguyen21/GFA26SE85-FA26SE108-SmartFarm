@@ -1,7 +1,30 @@
+import 'package:flutter/services.dart' show PlatformException;
+
+/// Mã lỗi của camera/thư viện ảnh → câu hướng dẫn người dùng làm gì tiếp.
+const _photoPickerMessages = <String, String>{
+  'camera_access_denied': _cameraDenied,
+  'camera_access_denied_without_prompt': _cameraDenied,
+  'camera_access_restricted': _cameraDenied,
+  'photo_access_denied': _photoDenied,
+  'photo_access_restricted': _photoDenied,
+  'no_available_camera':
+      'Máy không có camera dùng được. Hãy chọn ảnh từ thư viện.',
+  'already_active':
+      'Camera hoặc thư viện ảnh đang mở. Hãy hoàn tất hoặc đóng cửa sổ đó rồi thử lại.',
+};
+const _cameraDenied =
+    'Ứng dụng chưa được phép dùng camera. Hãy bật quyền Camera cho SmartFarm trong Cài đặt của máy rồi thử lại.';
+const _photoDenied =
+    'Ứng dụng chưa được phép xem ảnh. Hãy bật quyền Ảnh cho SmartFarm trong Cài đặt của máy rồi thử lại.';
+
 /// Chữ lỗi cho người dùng. Lỗi kỹ thuật của Dart (kiểu dữ liệu, định dạng, thiếu thành phần) KHÔNG được hiện nguyên văn
 /// (kiểu như "type List is not a subtype of type Map"): nói rõ là dữ liệu máy chủ trả về sai định dạng.
 /// Lỗi mạng / socket / backend tiếng Anh được dịch 100% sang tiếng Việt dễ hiểu.
 String userFacingError(Object error) {
+  if (error is PlatformException) {
+    final message = _photoPickerMessages[error.code];
+    if (message != null) return message;
+  }
   if (error is TypeError ||
       error is FormatException ||
       error is NoSuchMethodError) {

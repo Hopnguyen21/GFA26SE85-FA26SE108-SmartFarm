@@ -123,6 +123,7 @@ void main() {
       expect(ImageCompressUtil.uploadFileName('photo.jpg', raw, raw), 'photo.jpg');
       expect(ImageCompressUtil.uploadFileName('my_proof.jpeg', raw, different), 'my_proof.png');
       expect(ImageCompressUtil.uploadFileName('no_ext', raw, different), 'no_ext.png');
+      expect(ImageCompressUtil.uploadFileName('   ', raw, different), endsWith('.png'));
     });
   });
 
