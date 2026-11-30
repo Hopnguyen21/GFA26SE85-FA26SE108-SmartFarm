@@ -1,4 +1,4 @@
-﻿part of '../farms_management_screen.dart';
+part of '../farms_management_screen.dart';
 
 extension _FarmsManagementScreenAddField on FarmsManagementScreen {
   // ─── Modal Thêm Thửa Đất (Field) Mới ───
@@ -243,7 +243,7 @@ extension _FarmsManagementScreenAddField on FarmsManagementScreen {
                                 (f) => {'name': f.name, 'polygon': f.polygon},
                               )
                               .toList(),
-                          height: 250,
+                          height: 320,
                           onPolygonChanged: (pts) {
                             fieldPolygon = pts;
                           },

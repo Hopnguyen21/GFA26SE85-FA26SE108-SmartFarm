@@ -540,5 +540,76 @@ void main() {
         provider.dispose();
       },
     );
+
+    testWidgets(
+      'Giao diện Chủ trang trại (Owner): xem dải ảnh minh chứng và mở thư viện ảnh',
+      (tester) async {
+        final provider = _setupProvider(role: 'OWNER');
+        final taskWithPhotos = TaskModel(
+          taskId: 't_photos_test',
+          title: 'Vệ sinh đầu vòi tưới nhỏ giọt',
+          zoneName: 'Khu Nhà Màng 1',
+          priority: 'Bình thường',
+          dueDate: '29/11/2026',
+          status: 'CompletedPendingReview',
+          assignments: [
+            const TaskAssignmentModel(
+              farmerId: 'f1',
+              farmerName: 'Trần Văn Nông (Farmer)',
+              status: 'CompletedPendingReview',
+              progressPercent: 100,
+              progressNote: 'Đã thông tắc 5 vòi nghẹt',
+              result: 'Đã hoàn thành vệ sinh sạch sẽ, áp suất đo đạt 1.5 bar.',
+              imageUrls: [
+                'https://res.cloudinary.com/demo/image/upload/sample1.jpg',
+                'https://res.cloudinary.com/demo/image/upload/sample2.jpg',
+              ],
+            ),
+          ],
+        );
+
+        await _pumpTaskActions(
+          tester,
+          provider,
+          taskWithPhotos,
+          isOwner: true,
+        );
+
+        // Hiển thị tiêu đề ảnh minh chứng
+        expect(find.text('Ảnh minh chứng (2 ảnh):'), findsOneWidget);
+
+        // Hiển thị 2 thumbnail có đánh số 1 và 2
+        expect(find.text('1'), findsOneWidget);
+        expect(find.text('2'), findsOneWidget);
+
+        // Bấm vào ảnh 1 để mở thư viện ảnh
+        await tester.tap(find.text('1'));
+        await tester.pumpAndSettle();
+
+        // Kiểm tra thư viện ảnh mở ra với tiêu đề ảnh 1/2
+        expect(find.text('Ảnh minh chứng thực địa (1/2)'), findsOneWidget);
+        expect(find.text('Tiếp'), findsOneWidget);
+        expect(find.text('Trước'), findsOneWidget);
+        expect(find.byTooltip('Sao chép link ảnh'), findsOneWidget);
+        expect(find.byTooltip('Đóng'), findsOneWidget);
+
+        // Bấm "Tiếp" để chuyển sang ảnh 2
+        await tester.tap(find.text('Tiếp'));
+        await tester.pumpAndSettle();
+        expect(find.text('Ảnh minh chứng thực địa (2/2)'), findsOneWidget);
+
+        // Bấm "Trước" để quay lại ảnh 1
+        await tester.tap(find.text('Trước'));
+        await tester.pumpAndSettle();
+        expect(find.text('Ảnh minh chứng thực địa (1/2)'), findsOneWidget);
+
+        // Đóng thư viện ảnh
+        await tester.tap(find.byTooltip('Đóng'));
+        await tester.pumpAndSettle();
+        expect(find.text('Ảnh minh chứng thực địa (1/2)'), findsNothing);
+
+        provider.dispose();
+      },
+    );
   });
 }

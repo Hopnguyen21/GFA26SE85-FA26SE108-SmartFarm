@@ -67,14 +67,30 @@ extension _AiAssistantScreenStateActions on _AiAssistantScreenState {
     provider.setChatMessages([_intro()]);
 
     try {
-      final results = await Future.wait([
+      final results = await Future.wait<Object?>([
         AiApi.getAiContext(zoneId),
-        AiApi.getAiHistory(zoneId),
+        // Lỗi lịch sử không được làm mất ngữ cảnh, và không được coi là "chưa từng hỏi AI".
+        AiApi.getAiHistory(
+          zoneId,
+        ).then<Object?>((v) => v).catchError((Object _) => null),
       ]);
       if (!mounted || provider.currentZone.zoneId != zoneId) return;
 
       final ctx = results[0] as Map<String, dynamic>?;
-      final history = results[1] as List<Map<String, dynamic>>? ?? [];
+      final loaded = results[1] as List<Map<String, dynamic>>?;
+      final history = loaded ?? [];
+      if (loaded == null) {
+        provider.setChatMessages([
+          _intro(),
+          ChatMessageModel(
+            id: 'hist-error',
+            text:
+                'Không tải được lịch sử khuyến nghị của Zone này. Chọn lại Zone để thử lại.',
+            isUser: false,
+            time: _formatTime(DateTime.now()),
+          ),
+        ]);
+      }
 
       if (history.isNotEmpty) {
         final sorted = [...history]

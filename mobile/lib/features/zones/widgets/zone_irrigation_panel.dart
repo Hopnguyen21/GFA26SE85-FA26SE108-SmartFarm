@@ -11,6 +11,7 @@ import '../actuator_labels.dart';
 import 'profile_irrigation_view.dart';
 import '../../irrigation/season_irrigation_calendar_screen.dart';
 import '../../irrigation/season_irrigation_logic.dart' show syncSourceText;
+import '../../irrigation/schedule_shift_logic.dart' show nameSchedules;
 import '../../../core/utils/user_error.dart';
 import '../../../core/utils/haptics.dart';
 
@@ -564,7 +565,7 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
             ],
           )
         else
-          for (final s in _schedules)
+          for (final s in nameSchedules(_schedules, [widget.zone], _actuators))
             Card(
               margin: const EdgeInsets.only(top: 6),
               child: ListTile(

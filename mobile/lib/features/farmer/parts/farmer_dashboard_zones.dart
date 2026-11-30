@@ -73,7 +73,8 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
           const SizedBox(height: 10),
           TextField(
             controller: _zoneSearch,
-            onChanged: (v) => _searchDebouncer.run(() => _rebuild(() => _zoneQuery = v)),
+            onChanged: (v) =>
+                _searchDebouncer.run(() => _rebuild(() => _zoneQuery = v)),
             style: const TextStyle(fontSize: 13),
             decoration: InputDecoration(
               hintText: 'Tìm kiếm khu vực...',
@@ -145,8 +146,9 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
               ? z.currentStage
               : 'Chưa xác định giai đoạn');
     // Chưa có bản ghi telemetry còn hiệu lực thì nói rõ, không hiện số 0 như thể đó là số đo.
-    String metric(double v, String unit) =>
-        z.telemetryIsFresh ? '${v.toStringAsFixed(1)} $unit' : 'Chưa có số đo';
+    String metric(String code, double v, String unit) => z.isFresh(code)
+        ? '${v.toStringAsFixed(1)} $unit'
+        : 'Chưa có số đo';
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
@@ -238,14 +240,16 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
                       const Color(0xFF9F1239),
                     )
                   // Không có cảnh báo nhưng cũng không có số đo còn hiệu lực thì KHÔNG khẳng định "An toàn" (chưa biết gì về Zone).
-                  : (z.telemetryIsFresh
+                  : (z.allMetricsFresh
                         ? _chip(
                             '✓ An toàn',
                             const Color(0xFFD1FAE5),
                             const Color(0xFF065F46),
                           )
                         : _chip(
-                            'Chưa có dữ liệu',
+                            z.telemetryIsFresh
+                                ? 'Thiếu số đo'
+                                : 'Chưa có dữ liệu',
                             const Color(0xFFF1F5F9),
                             const Color(0xFF475569),
                           )),
@@ -299,14 +303,14 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
                     children: [
                       _metric(
                         'Độ ẩm đất',
-                        metric(z.currentSoilMoisture, '%'),
+                        metric('SoilMoisture', z.currentSoilMoisture, '%'),
                         Icons.water_drop_rounded,
                         const Color(0xFF0284C7),
                       ),
                       const SizedBox(width: 8),
                       _metric(
                         'Nhiệt độ',
-                        metric(z.currentTemp, '°C'),
+                        metric('Temperature', z.currentTemp, '°C'),
                         Icons.thermostat_rounded,
                         const Color(0xFFEA580C),
                       ),
@@ -317,24 +321,16 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
                     children: [
                       _metric(
                         'Ẩm không khí',
-                        metric(z.currentHumidity, '%'),
+                        metric('AirHumidity', z.currentHumidity, '%'),
                         Icons.cloud_outlined,
                         const Color(0xFF0D9488),
                       ),
                       const SizedBox(width: 8),
                       _metric(
-                        z.currentLux > 0 ? 'Ánh sáng' : 'pH / EC',
-                        z.currentLux > 0
-                            ? metric(z.currentLux, 'Lux')
-                            : (z.telemetryIsFresh
-                                  ? 'Bình thường'
-                                  : 'Chưa có số đo'),
-                        z.currentLux > 0
-                            ? Icons.wb_sunny_outlined
-                            : Icons.science_outlined,
-                        z.currentLux > 0
-                            ? const Color(0xFFB45309)
-                            : const Color(0xFF7C3AED),
+                        'Ánh sáng',
+                        metric('LightIntensity', z.currentLux, 'Lux'),
+                        Icons.wb_sunny_outlined,
+                        const Color(0xFFB45309),
                       ),
                     ],
                   ),

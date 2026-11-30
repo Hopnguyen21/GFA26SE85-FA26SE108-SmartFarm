@@ -119,8 +119,9 @@ extension FarmProviderSync on FarmProvider {
       _tenant = initResults[2] as Map<String, dynamic>?;
       unawaited(loadCropProfiles());
       var apiFarms = initResults[1] as List<FarmModel>;
+      final isFarmer = parseAppRole(ApiService.userRole) == AppRole.farmer;
       // Nông dân chỉ làm việc trong trang trại được giao (`me.farmId`); backend vẫn trả mọi trang trại của tổ chức.
-      if (parseAppRole(ApiService.userRole) == AppRole.farmer) {
+      if (isFarmer) {
         final own = _me?['farmId']?.toString().toLowerCase();
         if (own != null && own.isNotEmpty) {
           final mine = apiFarms
@@ -156,8 +157,15 @@ extension FarmProviderSync on FarmProvider {
               return null;
             });
         final farmersFuture = _currentRole == 'OWNER'
-            ? FarmApi.getFarmers().catchError((_) => <FarmerModel>[])
-            : Future.value(<FarmerModel>[]);
+            ? FarmApi.getFarmers()
+                  .then<List<FarmerModel>?>((v) => v)
+                  .catchError((Object e) {
+                    _syncError ??=
+                        'Không tải được nhân công: ${userFacingError(e)}';
+                    return null;
+                  })
+            : Future<List<FarmerModel>?>.value(<FarmerModel>[]);
+        final extrasFarmId = _selectedFarmId;
         final extrasFuture = Future.wait([
           isTech
               ? Future<Map<String, dynamic>?>.value(null)
@@ -187,7 +195,7 @@ extension FarmProviderSync on FarmProvider {
 
         // Tải lỗi → GIỮ danh sách đang có (không biến thành rỗng) và báo lỗi qua structureError.
         final apiFields = (await fieldsFuture) ?? _fields.toList();
-        final apiFarmers = await farmersFuture;
+        final apiFarmers = (await farmersFuture) ?? _farmers.toList();
         _fields
           ..clear()
           ..addAll(apiFields);
@@ -219,6 +227,26 @@ extension FarmProviderSync on FarmProvider {
           ..clear()
           ..addAll(zonesPerField.expand((list) => list));
 
+        if (isFarmer) {
+          final assignedZones = assignedZonesForCurrentFarmer;
+          final assignedIds = assignedZones
+              .map((zone) => zone.zoneId.toLowerCase())
+              .toSet();
+          _zones
+            ..clear()
+            ..addAll(assignedZones);
+          _actuators.removeWhere(
+            (actuator) => !assignedIds.contains(actuator.zoneId.toLowerCase()),
+          );
+          _schedules = [
+            for (final schedule in _schedules)
+              if (assignedIds.contains(schedule.zoneId.toLowerCase())) schedule,
+          ];
+          _automationRules.removeWhere(
+            (rule) => !assignedIds.contains(rule.zoneId?.toLowerCase()),
+          );
+        }
+
         _syncZoneWorkers();
 
         // Báo cập nhật UI ngay lập tức để người dùng thấy farm, fields, zones mà không cần đợi tải sâu
@@ -237,7 +265,8 @@ extension FarmProviderSync on FarmProvider {
               ..addAll(alerts);
           }
           final tasks = r[2] as List<TaskModel>?;
-          if (tasks != null) {
+          // Trang trại đã đổi trong lúc chờ thì không gắn công việc của trang trại cũ.
+          if (tasks != null && extrasFarmId == _selectedFarmId) {
             _tasks
               ..clear()
               ..addAll(tasks.map(_withZoneName));
@@ -342,32 +371,71 @@ extension FarmProviderSync on FarmProvider {
     }
   }
 
+  static const _telemetryKeys = {
+    'Temperature': ['TEMPERATURE'],
+    'SoilMoisture': ['SOILMOISTURE'],
+    'AirHumidity': ['AIRHUMIDITY'],
+    'LightIntensity': ['LIGHTINTENSITY', 'LIGHT'],
+  };
+
   /// Áp số đo mới nhất (từ FarmApi.getLatestTelemetry) lên một Zone; null khi không có gì thay đổi.
+  /// Mỗi số đo có hiệu lực riêng: thiếu một cảm biến không làm mất các số đo còn lại.
   ZoneModel? _zoneWithTelemetry(ZoneModel z, Map<String, double> t) {
-    final hasFresh =
-        t['__hasFreshTelemetry'] == 1.0 &&
-        t.containsKey('TEMPERATURE') &&
-        t.containsKey('SOILMOISTURE') &&
-        t.containsKey('AIRHUMIDITY') &&
-        (t.containsKey('LIGHTINTENSITY') || t.containsKey('LIGHT'));
-    final temp = t['TEMPERATURE'] ?? z.currentTemp;
-    final moist = t['SOILMOISTURE'] ?? z.currentSoilMoisture;
-    final humid = t['AIRHUMIDITY'] ?? z.currentHumidity;
-    final lux = t['LIGHTINTENSITY'] ?? t['LIGHT'] ?? z.currentLux;
+    double? read(String code) =>
+        _telemetryKeys[code]!.map((k) => t[k]).whereType<double>().firstOrNull;
+    final fresh = <String>{
+      if (t['__hasFreshTelemetry'] == 1.0)
+        for (final code in _telemetryKeys.keys)
+          if (read(code) != null) code,
+    };
+    final temp = read('Temperature') ?? z.currentTemp;
+    final moist = read('SoilMoisture') ?? z.currentSoilMoisture;
+    final humid = read('AirHumidity') ?? z.currentHumidity;
+    final lux = read('LightIntensity') ?? z.currentLux;
     final changed =
         temp != z.currentTemp ||
         moist != z.currentSoilMoisture ||
         humid != z.currentHumidity ||
         lux != z.currentLux ||
-        hasFresh != z.telemetryIsFresh;
+        fresh.isNotEmpty != z.telemetryIsFresh ||
+        !setEquals(fresh, z.freshMetrics);
     if (!changed) return null;
     return z.copyWith(
       currentTemp: temp,
       currentSoilMoisture: moist,
       currentHumidity: humid,
       currentLux: lux,
-      telemetryIsFresh: hasFresh,
+      telemetryIsFresh: fresh.isNotEmpty,
+      freshMetrics: fresh,
     );
+  }
+
+  /// Ghi nhận kết quả một lượt hỏi số đo của Zone ([t] null = không lấy được). Trả true khi Zone thay đổi.
+  /// Hỏi hỏng 3 lần liên tiếp, hoặc đã hơn 1 phút không lấy được gì, thì số đo đang giữ bị coi là cũ.
+  bool _applyTelemetry(String zoneId, Map<String, double>? t) {
+    final idx = _zones.indexWhere((z) => z.zoneId == zoneId);
+    if (idx == -1) return false;
+    final zone = _zones[idx];
+    final ZoneModel? updated;
+    if (t != null) {
+      _telemetryMisses.remove(zoneId);
+      _telemetryOkAt[zoneId] = DateTime.now();
+      updated = _zoneWithTelemetry(zone, t);
+    } else {
+      final misses = (_telemetryMisses[zoneId] ?? 0) + 1;
+      _telemetryMisses[zoneId] = misses;
+      final okAt = _telemetryOkAt[zoneId];
+      final stale =
+          misses >= 3 ||
+          (okAt != null &&
+              DateTime.now().difference(okAt) > const Duration(minutes: 1));
+      updated = stale && zone.telemetryIsFresh
+          ? zone.copyWith(telemetryIsFresh: false, freshMetrics: const {})
+          : null;
+    }
+    if (updated == null) return false;
+    _zones[idx] = updated;
+    return true;
   }
 
   /// Tải số đo mới nhất cho các Zone (trừ [exceptZoneId], thường là Zone đang chọn đã có vòng cập nhật 5 giây riêng).
@@ -383,15 +451,7 @@ extension FarmProviderSync on FarmProvider {
     );
     var any = false;
     for (var i = 0; i < ids.length; i++) {
-      final t = results[i];
-      if (t == null) continue;
-      final idx = _zones.indexWhere((z) => z.zoneId == ids[i]);
-      if (idx == -1) continue;
-      final updated = _zoneWithTelemetry(_zones[idx], t);
-      if (updated != null) {
-        _zones[idx] = updated;
-        any = true;
-      }
+      if (_applyTelemetry(ids[i], results[i])) any = true;
     }
     if (any) _notify();
   }
@@ -404,13 +464,13 @@ extension FarmProviderSync on FarmProvider {
     }
     // Cập nhật vi khí hậu thực tế từ trạm cảm biến LoRa mỗi 5 giây
     _realtimeTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      // Làm mới THÔNG BÁO mỗi ~30 giây để Chủ trang trại (Farmer nộp kết quả...) và KTV (việc mới được giao, cọc,
+      // nghiệm thu) thấy mà không cần mở lại app.
+      if (_pollsNotifications && ++_notificationTick % 6 == 0) {
+        unawaited(fetchNotifications());
+      }
       // KTV không có quyền đọc telemetry của farm (403): không hỏi.
       if (parseAppRole(ApiService.userRole) == AppRole.platformTechnician) {
-        // Chỉ làm mới THÔNG BÁO (mỗi ~30 giây) để KTV thấy việc mới được giao/cọc/nghiệm thu mà không cần mở lại app.
-        _techNotifTick++;
-        if (_techNotifTick % 6 == 0 && ApiService.isAuthenticated) {
-          unawaited(fetchNotifications());
-        }
         return;
       }
       // Lần hỏi trước chưa xong (mạng chậm) thì bỏ lượt này, tránh dồn nhiều yêu cầu chồng nhau.
@@ -429,78 +489,41 @@ extension FarmProviderSync on FarmProvider {
         try {
           final curZ = currentZone;
           final telemetry = await FarmApi.getLatestTelemetry(curZ.zoneId);
+          if (telemetry != null) _lastTelemetryReceivedAt = DateTime.now();
+          // Số đo không đổi thì không dựng lại giao diện; không lấy được nhiều lần thì chuyển sang "cũ".
+          if (_applyTelemetry(curZ.zoneId, telemetry)) _notify();
           if (telemetry != null) {
-            final idx = _zones.indexWhere((z) => z.zoneId == curZ.zoneId);
-            if (idx != -1) {
-              final hasFresh =
-                  telemetry['__hasFreshTelemetry'] == 1.0 &&
-                  telemetry.containsKey('TEMPERATURE') &&
-                  telemetry.containsKey('SOILMOISTURE') &&
-                  telemetry.containsKey('AIRHUMIDITY') &&
-                  (telemetry.containsKey('LIGHTINTENSITY') ||
-                      telemetry.containsKey('LIGHT'));
-              final newTemp = telemetry['TEMPERATURE'] ?? curZ.currentTemp;
-              final newMoist =
-                  telemetry['SOILMOISTURE'] ?? curZ.currentSoilMoisture;
-              final newHumid = telemetry['AIRHUMIDITY'] ?? curZ.currentHumidity;
-              final newLux =
-                  telemetry['LIGHTINTENSITY'] ??
-                  telemetry['LIGHT'] ??
-                  curZ.currentLux;
-
-              final changed =
-                  newTemp != curZ.currentTemp ||
-                  newMoist != curZ.currentSoilMoisture ||
-                  newHumid != curZ.currentHumidity ||
-                  newLux != curZ.currentLux ||
-                  hasFresh != curZ.telemetryIsFresh;
-              _lastTelemetryReceivedAt = DateTime.now();
-              // Số đo không đổi thì không dựng lại giao diện.
-              if (changed) {
-                _zones[idx] = curZ.copyWith(
-                  currentTemp: newTemp,
-                  currentSoilMoisture: newMoist,
-                  currentHumidity: newHumid,
-                  currentLux: newLux,
-                  telemetryIsFresh: hasFresh,
-                );
-                _notify();
-              }
-
-              // Đồng bộ trạng thái rơ-le chấp hành của zone hiện tại: 15 giây/lần (số đo vẫn 5 giây/lần);
-              // lệnh điều khiển của người dùng có luồng làm mới riêng nên không phụ thuộc nhịp này.
-              if (_actuatorPollTick++ % 3 != 0) return;
-              try {
-                final freshActs = await FarmApi.getZoneActuators(curZ.zoneId);
-                final zIdLower = curZ.zoneId.toLowerCase();
-                final oldActs = _actuators
-                    .where((a) => a.zoneId.toLowerCase() == zIdLower)
-                    .toList();
-                bool actsChanged = oldActs.length != freshActs.length;
-                if (!actsChanged) {
-                  for (int j = 0; j < oldActs.length; j++) {
-                    if (oldActs[j].actuatorId != freshActs[j].actuatorId ||
-                        oldActs[j].isRunning != freshActs[j].isRunning ||
-                        oldActs[j].awaitingAck != freshActs[j].awaitingAck ||
-                        oldActs[j].remainingMinutes !=
-                            freshActs[j].remainingMinutes ||
-                        oldActs[j].name != freshActs[j].name) {
-                      actsChanged = true;
-                      break;
-                    }
+            // Đồng bộ trạng thái rơ-le chấp hành của zone hiện tại: 15 giây/lần (số đo vẫn 5 giây/lần);
+            // lệnh điều khiển của người dùng có luồng làm mới riêng nên không phụ thuộc nhịp này.
+            if (_actuatorPollTick++ % 3 != 0) return;
+            try {
+              final freshActs = await FarmApi.getZoneActuators(curZ.zoneId);
+              final zIdLower = curZ.zoneId.toLowerCase();
+              final oldActs = _actuators
+                  .where((a) => a.zoneId.toLowerCase() == zIdLower)
+                  .toList();
+              bool actsChanged = oldActs.length != freshActs.length;
+              if (!actsChanged) {
+                for (int j = 0; j < oldActs.length; j++) {
+                  if (oldActs[j].actuatorId != freshActs[j].actuatorId ||
+                      oldActs[j].isRunning != freshActs[j].isRunning ||
+                      oldActs[j].awaitingAck != freshActs[j].awaitingAck ||
+                      oldActs[j].remainingMinutes !=
+                          freshActs[j].remainingMinutes ||
+                      oldActs[j].name != freshActs[j].name) {
+                    actsChanged = true;
+                    break;
                   }
                 }
-                if (actsChanged) {
-                  _actuators.removeWhere(
-                    (a) => a.zoneId.toLowerCase() == zIdLower,
-                  );
-                  _actuators.addAll(freshActs);
-                  _notify();
-                }
-              } catch (_) {}
-
-              return;
-            }
+              }
+              if (actsChanged) {
+                _actuators.removeWhere(
+                  (a) => a.zoneId.toLowerCase() == zIdLower,
+                );
+                _actuators.addAll(freshActs);
+                _notify();
+              }
+            } catch (_) {}
           }
         } catch (_) {
         } finally {

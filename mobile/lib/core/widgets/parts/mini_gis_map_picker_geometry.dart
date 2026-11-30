@@ -50,6 +50,35 @@ extension _MiniGISMapPickerStateGeometry on _MiniGISMapPickerState {
     final double latDelta = baseLatDelta * scale;
     final double lngDelta = baseLngDelta * scale;
 
+    List<LatLng> boxAt(LatLng c) => [
+      LatLng(c.latitude + latDelta, c.longitude - lngDelta), // #1 Tây Bắc
+      LatLng(c.latitude + latDelta, c.longitude + lngDelta), // #2 Đông Bắc
+      LatLng(c.latitude - latDelta, c.longitude + lngDelta), // #3 Đông Nam
+      LatLng(c.latitude - latDelta, c.longitude - lngDelta), // #4 Tây Nam
+    ];
+    bool free(List<LatLng> box) => _otherPolygons.every((z) {
+      final pts = z['polygon'] as List<LatLng>?;
+      return pts == null || !_doPolygonsOverlap(box, pts);
+    });
+
+    // Thửa đất mới: ô ở tâm trang trại mà đè lên thửa đã có thì dời dần ra quanh đó tới chỗ trống gần nhất.
+    if (widget.level == 'FIELD' && !free(boxAt(center))) {
+      for (var ring = 1; ring <= 12; ring++) {
+        for (var y = -ring; y <= ring; y++) {
+          for (var x = -ring; x <= ring; x++) {
+            if (math.max(x.abs(), y.abs()) != ring) continue;
+            final box = boxAt(
+              LatLng(
+                center.latitude + y * latDelta * 1.2,
+                center.longitude + x * lngDelta * 1.2,
+              ),
+            );
+            if (free(box)) return box;
+          }
+        }
+      }
+    }
+
     return [
       LatLng(
         center.latitude + latDelta,
@@ -68,6 +97,17 @@ extension _MiniGISMapPickerStateGeometry on _MiniGISMapPickerState {
         center.longitude - lngDelta,
       ), // #4 Tây Nam
     ];
+  }
+
+  /// Diện tích Thửa đất mẹ để hiển thị ("25.426 m²"); null khi không có thửa mẹ.
+  String? get _parentAreaText {
+    final parent = widget.parentPolygon;
+    if (parent == null || parent.length < 3) return null;
+    final stored = widget.parentAreaM2;
+    final area = stored != null && stored > 0
+        ? stored
+        : _calculateApproxAreaM2(parent);
+    return '${_formatAreaM2(area)} m²';
   }
 
   /// Diện tích (m²) của polygon; chưa đủ 3 đỉnh thì 0 (không bịa một con số mặc định).
@@ -132,12 +172,13 @@ extension _MiniGISMapPickerStateGeometry on _MiniGISMapPickerState {
     return _MiniGISMapPickerState.polygonsOverlap(polyA, polyB);
   }
 
-  /// Kiểm tra đỉnh có đè lên bất kỳ vùng nào khác đã có
+  /// Đỉnh có nằm hẳn trong một vùng đã có không (Thửa đất khác hoặc Zone khác); đặt trên đường biên để giáp ranh thì được.
   bool _isVertexInsideAnyOtherZone(LatLng vertex) {
+    if (widget.level == 'FARM') return false;
     for (final z in _otherPolygons) {
       final pts = z['polygon'] as List<LatLng>?;
       if (pts != null && pts.length >= 3) {
-        if (_isPointInsidePolygon(vertex, pts)) return true;
+        if (_MiniGISMapPickerState._strictlyInside(vertex, pts)) return true;
       }
     }
     return false;

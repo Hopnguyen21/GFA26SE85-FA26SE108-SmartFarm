@@ -19,18 +19,23 @@ import '../support/field_survey_reports_screen.dart';
 import '../../core/widgets/dispose_later.dart';
 import '../devices/technician_gateway_tools_screen.dart';
 import '../inventory/stock_out_screen.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../core/services/recoverable_photo_picker.dart';
+import '../../core/utils/image_compress.dart';
 import '../../core/utils/user_error.dart';
+import '../../core/utils/haptics.dart';
 import '../reports/reports_screen.dart';
 import '../contracts/contract_packages_sheet.dart';
 
 part 'parts/profile_screen_widgets.dart';
+part 'parts/profile_screen_avatar.dart';
 part 'parts/profile_screen_menu.dart';
 part 'parts/profile_screen_dialogs.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
+
+  static const _avatarPhotoOwner = 'avatar';
 
   static String _formatJoined(String? iso) {
     final d = iso == null ? null : DateTime.tryParse(iso);
@@ -40,70 +45,124 @@ class ProfileScreen extends StatelessWidget {
   }
 
   Future<void> _uploadAvatar(BuildContext context) async {
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
-    );
-    if (picked == null || !context.mounted) return;
-
-    final length = await picked.length();
-    if (!context.mounted) return;
-    if (length == null || length == 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Không đọc được tệp ảnh hoặc tệp rỗng.')),
-      );
-      return;
-    }
-
-    if (length > 20 * 1024 * 1024) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Dung lượng ảnh vượt quá giới hạn 20MB.')),
-      );
-      return;
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Row(
-          children: [
-            SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Colors.white,
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                title: Text(
+                  'Chọn ảnh đại diện',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
-            ),
-            SizedBox(width: 12),
-            Text('Đang tải ảnh lên Cloudinary CDN...'),
-          ],
+              ListTile(
+                leading: const Icon(
+                  Icons.photo_camera_rounded,
+                  color: Color(0xFF047857),
+                ),
+                title: const Text('Chụp ảnh mới'),
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.photo_library_rounded,
+                  color: Color(0xFF047857),
+                ),
+                title: const Text('Chọn từ thư viện'),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+            ],
+          ),
         ),
-        duration: Duration(seconds: 4),
       ),
     );
+    if (source == null || !context.mounted) return;
 
+    await _saveAvatar(
+      context,
+      () => RecoverablePhotoPicker.pick(
+        owner: _avatarPhotoOwner,
+        source: source,
+        maxDimension: 1024,
+      ),
+    );
+  }
+
+  /// Lấy ảnh từ [pickPhoto], tải lên rồi lưu vào hồ sơ.
+  Future<void> _saveAvatar(
+    BuildContext context,
+    Future<XFile?> Function() pickPhoto,
+  ) async {
+    final provider = context.read<FarmProvider>();
     try {
-      final bytes = await picked.readAsBytes();
+      final photo = await pickPhoto();
+      if (photo == null || !context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Row(
+            children: [
+              SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              ),
+              SizedBox(width: 12),
+              Text('Đang tải ảnh đại diện...'),
+            ],
+          ),
+          duration: Duration(seconds: 4),
+        ),
+      );
+
+      final bytes = await photo.readAsBytes();
+      if (bytes.isEmpty) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Không đọc được tệp ảnh hoặc tệp rỗng.'),
+          ),
+        );
+        return;
+      }
+
+      final optimizedBytes = await ImageCompressUtil.optimizeForUpload(
+        bytes,
+        maxDimension: 1024,
+      );
       final result = await MediaApi.uploadFile(
-        fileName: picked.name,
-        bytes: bytes,
+        fileName: ImageCompressUtil.uploadFileName(
+          photo.name,
+          bytes,
+          optimizedBytes,
+        ),
+        bytes: optimizedBytes,
         folder: 'avatars',
       );
+      final saved = await provider.updateAvatar(result.secureUrl);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Đã tải ảnh lên Cloudinary CDN: ${result.format.toUpperCase()} (${(result.bytes / 1024).toStringAsFixed(1)} KB)',
+            saved
+                ? 'Đã cập nhật ảnh đại diện.'
+                : 'Ảnh đã tải lên nhưng chưa lưu được vào hồ sơ. Vui lòng thử lại.',
           ),
-          backgroundColor: const Color(0xFF047857),
-          action: SnackBarAction(
-            label: 'Sao chép link',
-            textColor: Colors.white,
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: result.secureUrl));
-            },
-          ),
+          backgroundColor: saved
+              ? const Color(0xFF047857)
+              : const Color(0xFFDC2626),
         ),
       );
     } catch (e) {
@@ -179,63 +238,65 @@ class ProfileScreen extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        // Avatar (Tải ảnh đại diện qua Cloudinary)
-                        Tooltip(
-                          message: 'Chạm để tải ảnh đại diện lên Cloudinary',
-                          child: InkWell(
-                            onTap: () => _uploadAvatar(context),
-                            borderRadius: BorderRadius.circular(40),
-                            child: Stack(
-                              children: [
-                                Container(
-                                  width: 80,
-                                  height: 80,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: LinearGradient(
-                                      colors: [
-                                        roleColor,
-                                        roleColor.withValues(alpha: 0.7),
-                                      ],
-                                    ),
-                                    border: Border.all(
-                                      color: Colors.white,
-                                      width: 3,
-                                    ),
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      userInitials,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 22,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Positioned(
-                                  bottom: 0,
-                                  right: 0,
-                                  child: Container(
-                                    width: 26,
-                                    height: 26,
+                        // Ảnh đại diện: chạm để đổi
+                        _AvatarRecovery(
+                          onRecover: () => _saveAvatar(
+                            context,
+                            () => RecoverablePhotoPicker.recover(
+                              _avatarPhotoOwner,
+                            ),
+                          ),
+                          child: Tooltip(
+                            message: 'Chạm để đổi ảnh đại diện',
+                            child: InkWell(
+                              onTap: () => _uploadAvatar(context),
+                              borderRadius: BorderRadius.circular(40),
+                              child: Stack(
+                                children: [
+                                  Container(
+                                    width: 80,
+                                    height: 80,
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFF10B981),
                                       shape: BoxShape.circle,
+                                      gradient: LinearGradient(
+                                        colors: [
+                                          roleColor,
+                                          roleColor.withValues(alpha: 0.7),
+                                        ],
+                                      ),
                                       border: Border.all(
                                         color: Colors.white,
-                                        width: 2,
+                                        width: 3,
                                       ),
                                     ),
-                                    child: const Icon(
-                                      Icons.camera_alt_rounded,
-                                      size: 14,
-                                      color: Colors.white,
+                                    child: _AvatarContent(
+                                      url: me?['avatarUrl']?.toString(),
+                                      initials: userInitials,
                                     ),
                                   ),
-                                ),
-                              ],
+                                  Positioned(
+                                    bottom: 0,
+                                    right: 0,
+                                    child: Container(
+                                      width: 26,
+                                      height: 26,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF10B981),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white,
+                                          width: 2,
+                                        ),
+                                      ),
+                                      child: const Icon(
+                                        Icons.camera_alt_rounded,
+                                        size: 14,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -416,27 +477,30 @@ class ProfileScreen extends StatelessWidget {
                             context,
                             provider,
                             'OWNER',
-                            '👑 Chủ Trang Trại',
+                            'Chủ Trang Trại (Owner)',
                             'Toàn quyền: xem, điều khiển, quản lý tổ chức',
                             const Color(0xFF047857),
+                            Icons.admin_panel_settings_outlined,
                           ),
                           const Divider(height: 16),
                           _roleOption(
                             context,
                             provider,
                             'FARMER',
-                            '👤 Nông Dân Thực Địa',
+                            'Nông Dân Thực Địa (Worker)',
                             'Giám sát, nhận thông báo và xem lịch tưới',
                             const Color(0xFFD97706),
+                            Icons.agriculture_outlined,
                           ),
                           const Divider(height: 16),
                           _roleOption(
                             context,
                             provider,
                             'TECHNICIAN',
-                            '🔧 Kỹ Thuật Viên IoT',
+                            'Kỹ Thuật Viên IoT (Technician)',
                             'Cấp phát thiết bị, quét QR, gán node vào zone',
                             const Color(0xFF0284C7),
+                            Icons.engineering_outlined,
                           ),
                         ],
                       ),

@@ -39,16 +39,63 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
   }
 
   CameraFit? _boundaryCameraFit() {
-    // Ô mặc định (Zone/Thửa đất mới, chưa có ranh giới) chỉ rộng ~15 m: ở zoom mặc định nó nhỏ hơn các nút đỉnh (#1…#4)
-    // nên đường nối bị che hết, trông như các đỉnh rời nhau. Căn khung ôm vừa ô (tối đa zoom 20) để thấy rõ cạnh và vùng.
+    // 1. Khi tạo/sửa Zone có Thửa đất mẹ (Field) hoặc có các Zone khác trong cùng Thửa đất:
+    // Căn khung BẮT BUỘC phải ôm trọn toàn bộ: Thửa đất mẹ + Các Zone đã có + Vùng Zone mới!
+    // Tránh zoom quá gần (zoom 20) làm ranh giới Thửa đất và các Zone khác bị văng ra ngoài mép màn hình.
+    if (widget.level == 'ZONE' &&
+        widget.parentPolygon != null &&
+        widget.parentPolygon!.length >= 3) {
+      final allPointsToFrame = <LatLng>[
+        ...widget.parentPolygon!,
+        for (final z in _otherPolygons)
+          if (z['polygon'] is List<LatLng>)
+            ...(z['polygon'] as List<LatLng>),
+        ..._polygonPoints,
+      ];
+      return CameraFit.coordinates(
+        coordinates: allPointsToFrame,
+        padding: const EdgeInsets.fromLTRB(36, 48, 36, 48),
+        maxZoom: 18.0,
+      );
+    }
+
+    // 2. Nếu có ranh giới mẹ ở cấp khác (vd. vẽ Field trong ranh giới Nông trại):
+    if (widget.parentPolygon != null && widget.parentPolygon!.length >= 3) {
+      final allPointsToFrame = <LatLng>[
+        ...widget.parentPolygon!,
+        ..._polygonPoints,
+      ];
+      return CameraFit.coordinates(
+        coordinates: allPointsToFrame,
+        padding: const EdgeInsets.fromLTRB(36, 48, 36, 48),
+        maxZoom: 18.0,
+      );
+    }
+
+    // 3. Nếu có các vùng khác (otherPolygons) cần tránh đè:
+    if (_otherPolygons.isNotEmpty) {
+      final allPointsToFrame = <LatLng>[
+        for (final z in _otherPolygons)
+          if (z['polygon'] is List<LatLng>)
+            ...(z['polygon'] as List<LatLng>),
+        ..._polygonPoints,
+      ];
+      return CameraFit.coordinates(
+        coordinates: allPointsToFrame,
+        padding: const EdgeInsets.fromLTRB(36, 48, 36, 48),
+        maxZoom: 18.0,
+      );
+    }
+
+    // 4. Ô mặc định độc lập:
     if (widget.level != 'FARM' &&
         !widget.isReadOnly &&
         _polygonPoints.length >= 3 &&
         (widget.initialPolygon == null || _isTinyOnScreen())) {
       return CameraFit.coordinates(
         coordinates: _polygonPoints,
-        padding: const EdgeInsets.fromLTRB(60, 70, 70, 70),
-        maxZoom: 20,
+        padding: const EdgeInsets.fromLTRB(50, 60, 50, 60),
+        maxZoom: 19.5,
       );
     }
     if ((!widget.isReadOnly && !widget.fitBoundaryOnOpen) ||
@@ -105,6 +152,7 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
           initialCameraFit: _boundaryCameraFit(),
           minZoom: 9.0,
           maxZoom: 20.0,
+          onMapReady: _fitAllBoundaries,
           interactionOptions: InteractionOptions(
             flags: _isDraggingVertex
                 ? (InteractiveFlag.all &
@@ -122,22 +170,105 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
             userAgentPackageName: 'com.smartfarm.mobile',
             maxZoom: 20,
           ),
-          if (widget.parentPolygon != null && widget.parentPolygon!.length >= 3)
+          if (widget.parentPolygon != null && widget.parentPolygon!.length >= 3) ...[
             PolygonLayer(
+              simplificationTolerance: 0,
+              polygonCulling: false,
               polygons: [
                 Polygon(
                   points: widget.parentPolygon!,
-                  color: const Color(0xFF0284C7).withValues(alpha: 0.12),
-                  borderColor: const Color(0xFF0284C7),
-                  borderStrokeWidth: 2.2,
-                  pattern: StrokePattern.dashed(segments: const [6, 6]),
+                  color: Colors.white.withValues(alpha: 0.12),
+                  borderColor: Colors.white,
+                  borderStrokeWidth: 2.5,
                 ),
               ],
             ),
+            PolylineLayer(
+              simplificationTolerance: 0,
+              polylines: [
+                Polyline(
+                  points: [...widget.parentPolygon!, widget.parentPolygon!.first],
+                  strokeWidth: 4.8,
+                  color: Colors.black.withValues(alpha: 0.35),
+                  strokeJoin: StrokeJoin.round,
+                  strokeCap: StrokeCap.round,
+                ),
+                Polyline(
+                  points: [...widget.parentPolygon!, widget.parentPolygon!.first],
+                  strokeWidth: 2.5,
+                  color: Colors.white,
+                  strokeJoin: StrokeJoin.round,
+                  strokeCap: StrokeCap.round,
+                ),
+              ],
+            ),
+            Builder(
+              builder: (ctx) {
+                final centroid =
+                    _MiniGISMapPickerState._calculateCentroid(widget.parentPolygon!);
+                return MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: centroid,
+                      width: 120,
+                      height: 20,
+                      alignment: Alignment.center,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F172A).withValues(alpha: 0.85),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.9),
+                            width: 0.8,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.25),
+                              blurRadius: 3,
+                            ),
+                          ],
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.terrain_outlined,
+                              size: 11,
+                              color: Colors.white,
+                            ),
+                            SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'Thửa đất (Field)',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9.0,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
 
           // Các Vùng đã có (Zone mẹ hoặc Field khác trên cùng Farm)
-          if (_otherPolygons.isNotEmpty)
+          if (_otherPolygons.isNotEmpty) ...[
             PolygonLayer(
+              simplificationTolerance: 0,
+              polygonCulling: false,
               polygons: _otherPolygons
                   .where((z) {
                     final pts = z['polygon'] as List<LatLng>?;
@@ -147,15 +278,42 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
                     final pts = z['polygon'] as List<LatLng>;
                     return Polygon(
                       points: pts,
-                      // Giống web: các vùng đã có là xám nét đứt để phân biệt với vùng đang vẽ (xanh lá).
-                      color: const Color(0xFF94A3B8).withValues(alpha: 0.2),
-                      borderColor: const Color(0xFF64748B),
-                      borderStrokeWidth: 1.5,
-                      pattern: StrokePattern.dashed(segments: const [3, 3]),
+                      color: const Color(0xFF0284C7).withValues(alpha: 0.18),
+                      borderColor: const Color(0xFF38BDF8),
+                      borderStrokeWidth: 2.2,
                     );
                   })
                   .toList(),
             ),
+            PolylineLayer(
+              simplificationTolerance: 0,
+              polylines: _otherPolygons
+                  .where((z) {
+                    final pts = z['polygon'] as List<LatLng>?;
+                    return pts != null && pts.length >= 3;
+                  })
+                  .expand((z) {
+                    final pts = z['polygon'] as List<LatLng>;
+                    return [
+                      Polyline(
+                        points: [...pts, pts.first],
+                        strokeWidth: 4.0,
+                        color: Colors.black.withValues(alpha: 0.35),
+                        strokeJoin: StrokeJoin.round,
+                        strokeCap: StrokeCap.round,
+                      ),
+                      Polyline(
+                        points: [...pts, pts.first],
+                        strokeWidth: 2.2,
+                        color: const Color(0xFF38BDF8),
+                        strokeJoin: StrokeJoin.round,
+                        strokeCap: StrokeCap.round,
+                      ),
+                    ];
+                  })
+                  .toList(),
+            ),
+          ],
 
           // Nhãn tên các Vùng đã có — chỉ vẽ các nhãn không chồng nhau (tính theo vị trí trên màn hình, cập nhật khi zoom/kéo)
           if (_otherPolygons.isNotEmpty)
@@ -174,13 +332,13 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
                       final isFieldLevel = widget.level == 'FIELD';
                       return Marker(
                         point: centroid,
-                        width: 140,
-                        height: 24,
+                        width: 100,
+                        height: 20,
                         alignment: Alignment.center,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 5,
-                            vertical: 2,
+                            vertical: 1.5,
                           ),
                           decoration: BoxDecoration(
                             color: isFieldLevel
@@ -202,7 +360,7 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
                             name,
                             style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 11,
+                              fontSize: 9.0,
                               fontWeight: FontWeight.w600,
                             ),
                             maxLines: 1,
@@ -268,40 +426,73 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
                 ),
               ],
             ),
-          // Lớp vẽ trực tiếp (Direct Canvas Vector) đảm bảo 100% đường nối các đỉnh #1-#2-#3-#4
-          // luôn hiển thị sắc nét trên cả Flutter Web (HTML/CanvasKit) và Mobile mà không bị culling hay lỗi renderer.
-          if (_polygonPoints.length >= 2)
-            Builder(
-              builder: (boundaryContext) {
-                final camera = MapCamera.of(boundaryContext);
-                if (camera.size.isEmpty ||
-                    !camera.size.width.isFinite ||
-                    !camera.size.height.isFinite ||
-                    camera.size.width <= 0 ||
-                    camera.size.height <= 0) {
-                  return const SizedBox.shrink();
-                }
-                final screenOffsets = _polygonPoints
+          // Lớp vẽ trực tiếp (Direct Canvas Vector) đảm bảo 100% ranh giới Thửa đất mẹ,
+          // các Zone đã có và Zone mới luôn hiển thị sắc nét trên cả Flutter Web và Mobile mà không bị culling hay lỗi renderer.
+          Builder(
+            builder: (boundaryContext) {
+              final camera = MapCamera.of(boundaryContext);
+              if (camera.size.isEmpty ||
+                  !camera.size.width.isFinite ||
+                  !camera.size.height.isFinite ||
+                  camera.size.width <= 0 ||
+                  camera.size.height <= 0) {
+                return const SizedBox.shrink();
+              }
+
+              List<Offset>? parentOffsets;
+              if (widget.parentPolygon != null &&
+                  widget.parentPolygon!.length >= 3) {
+                parentOffsets = widget.parentPolygon!
                     .map(camera.latLngToScreenOffset)
                     .where((o) => o.dx.isFinite && o.dy.isFinite)
                     .toList(growable: false);
-                if (screenOffsets.length < 2) return const SizedBox.shrink();
+              }
 
-                return SizedBox(
-                  width: camera.size.width,
-                  height: camera.size.height,
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      size: camera.size,
-                      painter: _GisBoundaryPainter(
-                        points: screenOffsets,
-                        isInvalid: _isPolygonInvalid,
-                      ),
+              final otherOffsets = <List<Offset>>[];
+              for (final z in _otherPolygons) {
+                final pts = z['polygon'] as List<LatLng>?;
+                if (pts != null && pts.length >= 3) {
+                  final offsets = pts
+                      .map(camera.latLngToScreenOffset)
+                      .where((o) => o.dx.isFinite && o.dy.isFinite)
+                      .toList(growable: false);
+                  if (offsets.length >= 3) {
+                    otherOffsets.add(offsets);
+                  }
+                }
+              }
+
+              List<Offset>? currentOffsets;
+              if (_polygonPoints.length >= 2) {
+                currentOffsets = _polygonPoints
+                    .map(camera.latLngToScreenOffset)
+                    .where((o) => o.dx.isFinite && o.dy.isFinite)
+                    .toList(growable: false);
+              }
+
+              if ((parentOffsets == null || parentOffsets.length < 3) &&
+                  otherOffsets.isEmpty &&
+                  (currentOffsets == null || currentOffsets.length < 2)) {
+                return const SizedBox.shrink();
+              }
+
+              return SizedBox(
+                width: camera.size.width,
+                height: camera.size.height,
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    size: camera.size,
+                    painter: _GisBoundaryPainter(
+                      points: currentOffsets ?? const [],
+                      isInvalid: _isPolygonInvalid,
+                      parentPoints: parentOffsets,
+                      otherPolygonsPoints: otherOffsets,
                     ),
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
+          ),
           // Marker ghim trên bản đồ (Nếu ở FIELD sẽ cố định chính xác tại tọa độ của Farm)
           if (widget.level == 'FIELD')
             MarkerLayer(
@@ -350,57 +541,28 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
               ],
             ),
 
-          // Vùng cảm ứng kéo trực tiếp & Marker tâm ranh giới (Concentric Green Disc chuẩn giống Web)
+          // Vùng cảm ứng kéo trực tiếp ranh giới
           if (!widget.isReadOnly && _polygonPoints.length >= 3)
             MarkerLayer(
               markers: [
-                // Vùng cảm ứng kéo rộng để vuốt ở giữa ô dễ dàng trên mobile
+                // Vùng cảm ứng kéo rộng để vuốt ở giữa ô dễ dàng trên mobile (trong suốt, không hiển thị chấm tròn)
                 Marker(
                   point: _getPolygonCentroid(),
                   width: _bodyHitSize(),
                   height: _bodyHitSize(),
                   alignment: Alignment.center,
-                  child: GestureDetector(
+                  child: RawGestureDetector(
                     behavior: HitTestBehavior.translucent,
-                    onPanStart: (_) => AppHaptics.light(),
-                    onPanUpdate: _onPolygonBodyDragUpdate,
+                    gestures: {
+                      _BodyDragRecognizer:
+                          GestureRecognizerFactoryWithHandlers<
+                            _BodyDragRecognizer
+                          >(_BodyDragRecognizer.new, (r) {
+                            r.onStart = (_) => AppHaptics.light();
+                            r.onUpdate = _onPolygonBodyDragUpdate;
+                          }),
+                    },
                     child: const SizedBox.expand(),
-                  ),
-                ),
-                // Center Pin Marker: Đĩa tròn đồng tâm xanh lá + viền trắng (chuẩn GISLocationPicker web)
-                Marker(
-                  point: _getPolygonCentroid(),
-                  width: 32,
-                  height: 32,
-                  alignment: Alignment.center,
-                  child: IgnorePointer(
-                    child: Center(
-                      child: Container(
-                        width: 26,
-                        height: 26,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF119653),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 3),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.35),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        alignment: Alignment.center,
-                        child: Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF10B981),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                    ),
                   ),
                 ),
               ],
@@ -420,18 +582,19 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
                   width: 72,
                   height: 72,
                   alignment: Alignment.center,
-                  child: GestureDetector(
+                  child: RawGestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      AppHaptics.selection();
-                      _rebuild(() {
-                        _selectedVertexIndex = isSelected ? null : idx;
-                      });
+                    gestures: {
+                      _VertexDragRecognizer:
+                          GestureRecognizerFactoryWithHandlers<
+                            _VertexDragRecognizer
+                          >(_VertexDragRecognizer.new, (r) {
+                            r.onStart = (d) => _onVertexDragStart(idx, d);
+                            r.onUpdate = (d) => _onVertexDragUpdate(idx, d);
+                            r.onEnd = (_) => _onVertexDragEnd();
+                            r.onCancel = _onVertexDragEnd;
+                          }),
                     },
-                    onPanStart: (details) => _onVertexDragStart(idx, details),
-                    onPanUpdate: (details) => _onVertexDragUpdate(idx, details),
-                    onPanEnd: (_) => _onVertexDragEnd(),
-                    onPanCancel: () => _onVertexDragEnd(),
                     child: Stack(
                       alignment: Alignment.center,
                       clipBehavior: Clip.none,
@@ -602,55 +765,136 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
 }
 
 class _GisBoundaryPainter extends CustomPainter {
-  const _GisBoundaryPainter({required this.points, required this.isInvalid});
+  const _GisBoundaryPainter({
+    required this.points,
+    required this.isInvalid,
+    this.parentPoints,
+    this.otherPolygonsPoints = const [],
+  });
 
   final List<Offset> points;
   final bool isInvalid;
+  final List<Offset>? parentPoints;
+  final List<List<Offset>> otherPolygonsPoints;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (points.length < 2) return;
-    final closed = points.length >= 3;
-
-    // Xây dựng path bằng moveTo/lineTo thủ công thay vì addPolygon
-    // để tương thích 100% với HTML5 Canvas2D, WebGL và Impeller mà không bị rụng nét trên Web.
-    final path = Path();
-    path.moveTo(points.first.dx, points.first.dy);
-    for (int i = 1; i < points.length; i++) {
-      path.lineTo(points[i].dx, points[i].dy);
-    }
-    if (closed) {
+    // 1. Vẽ Ranh giới Thửa đất mẹ (Field) — Màu TRẮNG nổi bật với halo đen tương phản cao
+    if (parentPoints != null && parentPoints!.length >= 3) {
+      final path = Path()
+        ..moveTo(parentPoints!.first.dx, parentPoints!.first.dy);
+      for (int i = 1; i < parentPoints!.length; i++) {
+        path.lineTo(parentPoints![i].dx, parentPoints![i].dy);
+      }
       path.close();
-    }
 
-    final color = isInvalid ? const Color(0xFFDC2626) : const Color(0xFF10B981);
-
-    // 1. Tô nền polygon bán trong suốt
-    if (closed) {
+      // Tô nền trắng mờ
       final fillPaint = Paint()
         ..style = PaintingStyle.fill
-        ..color = (isInvalid ? const Color(0xFFEF4444) : const Color(0xFF10B981))
-            .withValues(alpha: 0.35);
+        ..color = Colors.white.withValues(alpha: 0.12);
       canvas.drawPath(path, fillPaint);
+
+      // Halo bóng đen ngoài viền trắng
+      final haloStroke = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = Colors.black.withValues(alpha: 0.45)
+        ..strokeWidth = 4.8;
+      canvas.drawPath(path, haloStroke);
+
+      // Viền trắng sắc nét
+      final strokePaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = Colors.white
+        ..strokeWidth = 2.5;
+      canvas.drawPath(path, strokePaint);
     }
 
-    // 2. Viền trắng phát sáng lót ngoài (Halo Casing 6.0px) giúp đường viền nổi bật trên mọi nền
-    final haloStroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..color = Colors.white
-      ..strokeWidth = 6.0;
-    canvas.drawPath(path, haloStroke);
+    // 2. Vẽ Các Zone đã có trong cùng Thửa đất — Màu XANH DƯƠNG / CYAN nổi bật
+    for (final poly in otherPolygonsPoints) {
+      if (poly.length >= 3) {
+        final path = Path()..moveTo(poly.first.dx, poly.first.dy);
+        for (int i = 1; i < poly.length; i++) {
+          path.lineTo(poly[i].dx, poly[i].dy);
+        }
+        path.close();
 
-    // 3. Viền màu chính nối từng cặp đỉnh (#1 -> #2 -> #3 -> #4 -> #1)
-    final mainStroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..color = color
-      ..strokeWidth = isInvalid ? 3.8 : 3.5;
-    canvas.drawPath(path, mainStroke);
+        // Tô nền xanh dương mờ
+        final fillPaint = Paint()
+          ..style = PaintingStyle.fill
+          ..color = const Color(0xFF0284C7).withValues(alpha: 0.18);
+        canvas.drawPath(path, fillPaint);
+
+        // Halo bóng đen
+        final haloStroke = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..color = Colors.black.withValues(alpha: 0.40)
+          ..strokeWidth = 4.0;
+        canvas.drawPath(path, haloStroke);
+
+        // Viền xanh cyan
+        final strokePaint = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..color = const Color(0xFF38BDF8)
+          ..strokeWidth = 2.2;
+        canvas.drawPath(path, strokePaint);
+      }
+    }
+
+    // 3. Vẽ Ranh giới Zone hiện tại đang chỉnh/vẽ — Màu XANH LÁ (hoặc ĐỎ khi vi phạm)
+    if (points.length >= 2) {
+      final closed = points.length >= 3;
+
+      // Xây dựng path bằng moveTo/lineTo thủ công thay vì addPolygon
+      // để tương thích 100% với HTML5 Canvas2D, WebGL và Impeller mà không bị rụng nét trên Web.
+      final path = Path();
+      path.moveTo(points.first.dx, points.first.dy);
+      for (int i = 1; i < points.length; i++) {
+        path.lineTo(points[i].dx, points[i].dy);
+      }
+      if (closed) {
+        path.close();
+      }
+
+      final color =
+          isInvalid ? const Color(0xFFDC2626) : const Color(0xFF10B981);
+
+      // Tô nền polygon bán trong suốt
+      if (closed) {
+        final fillPaint = Paint()
+          ..style = PaintingStyle.fill
+          ..color = (isInvalid
+                  ? const Color(0xFFEF4444)
+                  : const Color(0xFF10B981))
+              .withValues(alpha: 0.35);
+        canvas.drawPath(path, fillPaint);
+      }
+
+      // Viền trắng phát sáng lót ngoài (Halo Casing 6.0px) giúp đường viền nổi bật trên mọi nền
+      final haloStroke = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = Colors.white
+        ..strokeWidth = 6.0;
+      canvas.drawPath(path, haloStroke);
+
+      // Viền màu chính nối từng cặp đỉnh (#1 -> #2 -> #3 -> #4 -> #1)
+      final mainStroke = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = color
+        ..strokeWidth = isInvalid ? 3.8 : 3.5;
+      canvas.drawPath(path, mainStroke);
+    }
   }
 
   @override

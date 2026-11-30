@@ -133,12 +133,15 @@ class EmergencyStopResult {
   factory EmergencyStopResult.fromJson(Map<String, dynamic> json) {
     final count = (json['stoppedCount'] as num?)?.toInt() ?? 0;
     final msg = json['message']?.toString();
+    final success = json['success'] == true;
     return EmergencyStopResult(
-      success: json['success'] == true,
+      success: success,
       stoppedCount: count,
-      message: (msg == null || msg.isEmpty)
+      message: (msg != null && msg.isNotEmpty)
+          ? msg
+          : success
           ? 'Đã phát lệnh dừng khẩn cấp $count rơ-le.'
-          : msg,
+          : 'Dừng khẩn cấp KHÔNG thành công. Hãy ngắt nguồn thủ công rồi thử lại.',
     );
   }
 }

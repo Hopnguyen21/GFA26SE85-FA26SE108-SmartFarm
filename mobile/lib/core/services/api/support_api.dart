@@ -57,8 +57,8 @@ abstract final class SupportApi {
         as Map<String, dynamic>,
   );
 
-  /// Backend chỉ ghi nhận khoản thanh toán do người ký khai báo (chưa có cổng thanh toán);
-  /// tên người ký và mã giao dịch do người dùng nhập, không tự sinh.
+  /// Backend chỉ ghi nhận khoản thanh toán do người ký khai báo, CHƯA đối chiếu với ngân hàng hay PayOS.
+  /// Tên người ký và mã giao dịch do người dùng nhập, không tự sinh.
   static Future<ServicePayment> signContractAndPayDeposit(
     String serviceRequestId, {
     required String signerFullName,

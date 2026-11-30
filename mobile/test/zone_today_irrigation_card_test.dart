@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:smartfarm_mobile/core/models/models.dart';
 import 'package:smartfarm_mobile/core/providers/farm_provider.dart';
+import 'package:smartfarm_mobile/core/services/api_service.dart';
 import 'package:smartfarm_mobile/core/theme/app_theme.dart';
 import 'package:smartfarm_mobile/features/home/widgets/zone_today_irrigation_card.dart';
 
@@ -68,6 +71,11 @@ void main() {
   testWidgets(
     'ZoneTodayIrrigationCard renders empty state with zone without crop',
     (tester) async {
+      // Máy chủ trả danh sách rỗng thật; lỗi tải có thông báo riêng, không hiện trạng thái rỗng.
+      ApiService.setClientForTesting(
+        MockClient((_) async => http.Response('[]', 200)),
+      );
+      addTearDown(() => ApiService.setClientForTesting(null));
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(),
@@ -144,7 +152,7 @@ void main() {
       expect(find.text('06:30'), findsOneWidget);
       expect(find.text('20 phút'), findsOneWidget);
       expect(find.text('Bơm tưới nhỏ giọt A1'), findsOneWidget);
-      expect(find.textContaining('Hoãn khi mưa >70%'), findsOneWidget);
+      expect(find.textContaining('Hoãn khi mưa ≥70%'), findsOneWidget);
 
       expect(find.text('Ca chiều giữ ẩm'), findsOneWidget);
       expect(find.text('16:00'), findsOneWidget);

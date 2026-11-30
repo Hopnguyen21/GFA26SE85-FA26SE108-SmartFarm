@@ -158,6 +158,17 @@ extension FarmProviderStructure on FarmProvider {
   }) async {
     if (polygon == null || polygon.length < 3)
       return 'Cần vẽ ranh giới thửa đất trên bản đồ (tối thiểu 3 điểm).';
+    // Chặn thửa đè lên thửa đã có của cùng trang trại ở mọi đường tạo (backend không kiểm tra việc này).
+    final overlapError = MiniGISMapPicker.validateBoundary(
+      polygon,
+      existingPolygons: [
+        for (final f in _fields)
+          if (f.farmId == farmId && f.polygon != null)
+            {'name': f.name, 'polygon': f.polygon},
+      ],
+      level: 'FIELD',
+    );
+    if (overlapError != null) return overlapError;
     try {
       // KHÔNG tự sửa diện tích trang trại: nếu thửa đất vượt diện tích còn lại,
       // backend từ chối và người dùng thấy lỗi để tự quyết định.

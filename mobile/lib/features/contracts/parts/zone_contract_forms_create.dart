@@ -712,7 +712,7 @@ class _ZoneContractCreateScreenState extends State<ZoneContractCreateScreen> {
         body: const AppEmptyState(
           icon: Icons.lock_outline,
           message:
-              'Owner không tự lập hợp đồng. Hãy gửi yêu cầu hỗ trợ kỹ thuật; kỹ thuật viên lập báo giá và hợp đồng để Owner xem, ký xác nhận.',
+              'Chủ trang trại không tự lập hợp đồng. Hãy gửi yêu cầu hỗ trợ kỹ thuật; kỹ thuật viên lập báo giá và hợp đồng để Chủ trang trại xem, ký xác nhận.',
         ),
       );
     }

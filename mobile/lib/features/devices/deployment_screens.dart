@@ -5,6 +5,7 @@ import '../../core/services/api_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/paging.dart';
 import '../../core/widgets/paged_list.dart';
+import '../../core/widgets/photo_strip.dart';
 import '../../core/widgets/section_card.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/summary_tile.dart';

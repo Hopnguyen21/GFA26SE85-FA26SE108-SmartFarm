@@ -506,5 +506,8 @@ class BillModel {
 
   /// Backend chỉ cho sửa khi chưa thanh toán đủ; chỉ xóa hóa đơn nháp hoặc đã hủy.
   bool get canEdit => status != 'Paid' && !isCancelled;
+
+  /// Hóa đơn nháp chưa phát hành thì chưa mời thanh toán.
+  bool get canPayOnline => canCollect && status != 'Draft';
   bool get canDelete => status == 'Draft' || status == 'Cancelled';
 }

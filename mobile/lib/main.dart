@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'core/providers/farm_provider.dart';
 import 'core/services/api_service.dart';
@@ -80,9 +81,19 @@ class SmartFarmApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'SmartFarm Mobile',
+      title: 'SmartFarm Nông Nghiệp Thông Minh',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
+      locale: const Locale('vi', 'VN'),
+      supportedLocales: const [
+        Locale('vi', 'VN'),
+        Locale('en', 'US'),
+      ],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       builder: (context, child) {
         // Cho phép người dùng phóng chữ theo cài đặt hệ thống nhưng giới hạn để bố cục không vỡ.
         final media = MediaQuery.of(context);
@@ -152,7 +163,7 @@ class _AppEntryPointState extends State<AppEntryPoint> {
   void initState() {
     super.initState();
     ApiService.sessionVersion.addListener(_onSessionChanged);
-    _checkSavedAuth();
+    _restoreSession();
   }
 
   @override
@@ -161,22 +172,27 @@ class _AppEntryPointState extends State<AppEntryPoint> {
     super.dispose();
   }
 
-  Future<void> _checkSavedAuth() async {
-    // Xóa sạch token cũ mỗi lần khởi động ứng dụng để luôn bắt đầu từ Trang chủ (Home Page)
-    await ApiService.clearTokens();
-    if (mounted) {
-      setState(() => _isCheckingAuth = false);
-    }
+  /// Giữ đăng nhập: khôi phục phiên lưu trong kho an toàn. Access token hết hạn thì lệnh gọi API đầu tiên tự làm mới;
+  /// máy chủ từ chối làm mới thì ApiService xoá phiên và màn đăng nhập hiện lại. Mất mạng thì vẫn giữ phiên.
+  Future<void> _restoreSession() async {
+    final restored = await ApiService.loadSavedTokens();
+    if (!mounted) return;
+    if (restored) _startSession(); // đặt vai trò trước khi dựng thanh điều hướng
+    setState(() => _isCheckingAuth = false);
   }
 
   void _onLoginSuccess() {
     setState(() {});
-    final provider = Provider.of<FarmProvider>(context, listen: false);
+    _startSession();
+  }
+
+  void _startSession() {
     final role = parseAppRole(ApiService.userRole);
     if (role == null) {
       ApiService.clearTokens();
       return;
     }
+    final provider = Provider.of<FarmProvider>(context, listen: false);
     provider.switchRole(providerRoleName(role));
     provider.fetchFromApi();
   }
@@ -240,7 +256,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     ),
     const CropProfilesScreen(),
     const GISMapScreen(),
-    const AlertsTasksScreen(),
+    const AlertsTasksScreen(initialTab: 2),
     const ProfileScreen(),
   ];
 

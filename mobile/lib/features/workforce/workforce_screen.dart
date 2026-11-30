@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/models/models.dart';
 import '../../core/providers/farm_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/haptics.dart';
 import 'zone_access_logic.dart';
 import '../../core/utils/user_error.dart';
 
@@ -73,31 +74,70 @@ class _WorkforceScreenState extends State<WorkforceScreen> {
     }
   }
 
+  Widget _invitationStatusBadge(String status) {
+    final (label, bg, fg) = switch (status) {
+      'Pending' => ('Chờ xác nhận', const Color(0xFFFEF3C7), const Color(0xFFB45309)),
+      'Accepted' => ('Đã nhận việc', const Color(0xFFD1FAE5), const Color(0xFF047857)),
+      'Cancelled' => ('Đã hủy', const Color(0xFFF1F5F9), const Color(0xFF64748B)),
+      'Expired' => ('Hết hạn', const Color(0xFFFFE4E6), const Color(0xFFBE123C)),
+      _ => (status.isEmpty ? 'Không rõ' : status, const Color(0xFFF1F5F9), const Color(0xFF475569)),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.bold,
+          color: fg,
+        ),
+      ),
+    );
+  }
+
   Future<void> _invite(String farmId) async {
+    AppHaptics.light();
     final ctrl = TextEditingController();
     final email = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
-          'Mời Farmer vào trang trại',
-          style: TextStyle(fontSize: 15),
+          'Mời Nông dân vào trang trại',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         content: TextField(
           controller: ctrl,
           autofocus: true,
           keyboardType: TextInputType.emailAddress,
           decoration: const InputDecoration(
-            labelText: 'Email tài khoản Farmer',
+            labelText: 'Email tài khoản Nông dân',
+            hintText: 'nongdan@example.com',
             border: OutlineInputBorder(),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFF64748B),
+            ),
             child: const Text('Hủy'),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            onPressed: () {
+              AppHaptics.light();
+              Navigator.pop(ctx, ctrl.text.trim());
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF047857),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
             child: const Text('Gửi lời mời'),
           ),
         ],
@@ -396,11 +436,11 @@ class _WorkforceScreenState extends State<WorkforceScreen> {
                       color: Color(0xFF0F172A),
                     ),
                   ),
-                  subtitle: Text(
-                    inv['status']?.toString() ?? '',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF64748B),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _invitationStatusBadge(inv['status']?.toString() ?? ''),
                     ),
                   ),
                   trailing: inv['status'] == 'Pending'

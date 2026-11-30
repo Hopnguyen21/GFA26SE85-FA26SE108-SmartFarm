@@ -149,7 +149,7 @@ class _ZoneTemperatureGaugeState extends State<ZoneTemperatureGauge> {
   @override
   Widget build(BuildContext context) {
     final z = widget.zone;
-    if (!z.telemetryIsFresh) {
+    if (!z.isFresh('Temperature')) {
       return _box(
         const Text(
           'Chưa có telemetry nhiệt độ mới từ DB để đánh giá vùng an toàn.',

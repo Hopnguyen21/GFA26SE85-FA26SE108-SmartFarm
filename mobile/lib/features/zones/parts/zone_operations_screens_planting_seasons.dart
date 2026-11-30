@@ -166,8 +166,8 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
                       style: const TextStyle(fontSize: 12, color: _ink),
                     ),
                     Text(
-                      '${s['startDate']} → ${s['actualEndDate'] ?? s['expectedEndDate']}'
-                      ' · Giai đoạn: ${s['currentGrowthStageName'] ?? '—'}',
+                      '${formatDate(s['startDate'])} → ${formatDate(s['actualEndDate'] ?? s['expectedEndDate'])}'
+                      ' · Giai đoạn: ${displayStageName(s['currentGrowthStageName']?.toString())}',
                       style: const TextStyle(fontSize: 11, color: _muted),
                     ),
                     if (yieldKg != null)

@@ -392,7 +392,9 @@ class _SeasonIrrigationCalendarScreenState
       );
       return;
     }
-    final stageName = selectedDay.stageName ?? 'giai đoạn này';
+    final stageName = selectedDay.stageName != null
+        ? displayStageName(selectedDay.stageName)
+        : 'giai đoạn này';
     final days = targetDays(c, selectedDay, wholeSeason: false);
     final currentStage = (name: stageName);
     final ok = await _confirm(

@@ -461,9 +461,9 @@ extension _HomeScreenSensorCards on HomeScreen {
                                   if (idx >= 0 && idx < points.length) {
                                     final start = points[idx]['bucketStartUtc']
                                         ?.toString();
-                                    if (start != null && start.length >= 16) {
+                                    if (start != null && start.isNotEmpty) {
                                       return Text(
-                                        start.substring(11, 16),
+                                        formatTimeOnly(start),
                                         style: const TextStyle(
                                           fontSize: 11,
                                           color: Color(0xFF94A3B8),

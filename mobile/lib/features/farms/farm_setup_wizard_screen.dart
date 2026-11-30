@@ -680,6 +680,7 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
                     initialCenter: _farmCenter!,
                     initialPolygon: _zoneBoundary,
                     parentPolygon: _fieldBoundary,
+                    parentAreaM2: _num(_fieldArea),
                     level: 'ZONE',
                     height: 280,
                     emitInitialPolygon: true,

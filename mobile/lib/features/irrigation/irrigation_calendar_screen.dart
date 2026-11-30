@@ -124,7 +124,7 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
     final color = _getStageColor(stageIdx);
     final sessions = _getSessionsForDay(dayNum);
     final saved = _isStageSavedInProfile(dayNum);
-    final stageName = profile.growthStages[stageIdx].name;
+    final stageName = displayStageName(profile.growthStages[stageIdx].name);
     return InkWell(
       key: ValueKey('profile_day_$dayNum'),
       onTap: () => setState(() => _selectedCalendarDay = dayNum),

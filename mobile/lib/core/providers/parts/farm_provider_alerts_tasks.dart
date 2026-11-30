@@ -13,17 +13,66 @@ extension FarmProviderAlertsTasks on FarmProvider {
     return true;
   }
 
+  bool get _pollsNotifications {
+    final role = ApiService.appRole;
+    return ApiService.isAuthenticated &&
+        (role == AppRole.farmOwner || role == AppRole.platformTechnician);
+  }
+
   Future<void> fetchNotifications() async {
+    final revision = _notificationRevision;
+    // Người dùng đã (hoặc đang) đọc/xoá thông báo trong lúc chờ: kết quả này có thể đã cũ.
+    bool outdated() =>
+        revision != _notificationRevision || _notificationWrites > 0;
     try {
       // 100 = tối đa backend cho phép mỗi trang; mặc định 20 làm thông báo cũ hơn không xem được.
       final apiNotifs = await TaskApi.getNotifications(pageSize: 100);
+      if (outdated()) return;
+      // Được gọi định kỳ: dữ liệu không đổi thì không dựng lại giao diện.
+      if (_notificationsError == null &&
+          _notificationFingerprint(apiNotifs) ==
+              _notificationFingerprint(_notifications)) {
+        return;
+      }
       // Gán cả khi rỗng: thông báo đã xóa trên máy chủ không được giữ lại trên máy.
       _notifications
         ..clear()
         ..addAll(apiNotifs);
+      _notificationsError = null;
       _notify();
-    } catch (_) {
+    } catch (e) {
       // Giữ danh sách hiện có khi không tải được.
+      final message = 'Không tải được thông báo: ${userFacingError(e)}';
+      if (message == _notificationsError) return;
+      _notificationsError = message;
+      _notify();
+    }
+  }
+
+  String _notificationFingerprint(List<AppNotificationModel> list) =>
+      jsonEncode([
+        for (final n in list)
+          [
+            n.notificationId,
+            n.title,
+            n.message,
+            n.type,
+            n.severity,
+            n.isRead,
+            n.targetUrl,
+            n.referenceId,
+            n.createdAt,
+          ],
+      ]);
+
+  Future<T> _writeNotifications<T>(Future<T> Function() write) async {
+    _notificationRevision++;
+    _notificationWrites++;
+    try {
+      return await write();
+    } finally {
+      _notificationWrites--;
+      _notificationRevision++;
     }
   }
 
@@ -33,7 +82,10 @@ extension FarmProviderAlertsTasks on FarmProvider {
       _notifications[idx] = _notifications[idx].copyWith(isRead: true);
       _notify();
       // Cập nhật lạc quan; máy chủ từ chối thì tải lại để không lệch trạng thái với backend.
-      if (!await TaskApi.markNotificationAsRead(id)) await fetchNotifications();
+      final ok = await _writeNotifications(
+        () => TaskApi.markNotificationAsRead(id),
+      );
+      if (!ok) await fetchNotifications();
     }
   }
 
@@ -42,21 +94,24 @@ extension FarmProviderAlertsTasks on FarmProvider {
       _notifications[i] = _notifications[i].copyWith(isRead: true);
     }
     _notify();
-    if (!await TaskApi.markAllNotificationsAsRead()) await fetchNotifications();
+    final ok = await _writeNotifications(TaskApi.markAllNotificationsAsRead);
+    if (!ok) await fetchNotifications();
   }
 
   Future<void> deleteNotification(String id) async {
     _notifications.removeWhere((n) => n.notificationId == id);
     _notify();
-    if (!await TaskApi.deleteNotification(id)) await fetchNotifications();
+    final ok = await _writeNotifications(() => TaskApi.deleteNotification(id));
+    if (!ok) await fetchNotifications();
   }
 
   Future<void> deleteAllReadNotifications() async {
     _notifications.removeWhere((n) => n.isRead);
     _notify();
-    if (await TaskApi.deleteAllReadNotifications() < 0) {
-      await fetchNotifications();
-    }
+    final deleted = await _writeNotifications(
+      TaskApi.deleteAllReadNotifications,
+    );
+    if (deleted < 0) await fetchNotifications();
   }
 
   TaskModel _withZoneName(TaskModel t) {
@@ -82,6 +137,97 @@ extension FarmProviderAlertsTasks on FarmProvider {
           );
   }
 
+  bool get _canReadTasks {
+    final role = ApiService.appRole;
+    return ApiService.isAuthenticated &&
+        _selectedFarmId.isNotEmpty &&
+        (role == AppRole.farmOwner || role == AppRole.farmer);
+  }
+
+  /// Tải lại công việc của trang trại đang chọn. Lỗi thì giữ danh sách đang có và trả về thông báo.
+  Future<String?> refreshTasks() async {
+    if (!_canReadTasks) return null;
+    final farmId = _selectedFarmId;
+    final revision = _taskRevision;
+    try {
+      final fresh = await TaskApi.getTasks(farmId);
+      // Đã đổi trang trại hoặc vừa thao tác trên công việc trong lúc chờ: bỏ kết quả cũ.
+      if (farmId == _selectedFarmId && revision == _taskRevision) {
+        _applyTasks(fresh);
+      }
+      return null;
+    } catch (e) {
+      return userFacingError(e);
+    }
+  }
+
+  /// Chỉ dựng lại giao diện khi dữ liệu thật sự đổi (hàm này được gọi định kỳ).
+  void _applyTasks(List<TaskModel> fresh) {
+    final next = [for (final t in fresh) _withZoneName(t)];
+    if (_taskFingerprint(next) == _taskFingerprint(_tasks)) return;
+    _tasks
+      ..clear()
+      ..addAll(next);
+    _notify();
+  }
+
+  String _taskFingerprint(List<TaskModel> list) => jsonEncode([
+    for (final t in list)
+      [
+        t.taskId,
+        t.title,
+        t.zoneName,
+        t.status,
+        t.description,
+        t.requirements,
+        t.dueAtUtc?.toIso8601String(),
+        for (final a in t.assignments)
+          [
+            a.farmerId,
+            a.farmerName,
+            a.status,
+            a.progressPercent,
+            a.progressNote,
+            a.result,
+            a.failureReason,
+            a.imageUrls,
+          ],
+      ],
+  ]);
+
+  /// Tìm công việc theo mã (mở từ thông báo) với dữ liệu mới nhất.
+  ///
+  /// Công việc thuộc trang trại khác thì chuyển sang trang trại đó, vì mọi thao tác (duyệt, nộp...) đi theo
+  /// trang trại đang chọn; `switchedToFarm` là tên trang trại vừa chuyển sang.
+  Future<({bool found, String? switchedToFarm, String? error})> openTask(
+    String taskId,
+  ) async {
+    final wanted = taskId.toLowerCase();
+    bool has(List<TaskModel> list) =>
+        list.any((t) => t.taskId.toLowerCase() == wanted);
+
+    var error = await refreshTasks();
+    if (has(_tasks) || !_canReadTasks) {
+      return (found: has(_tasks), switchedToFarm: null, error: error);
+    }
+    final current = _selectedFarmId;
+    for (final farm in List.of(_farms)) {
+      if (farm.farmId == current) continue;
+      try {
+        final list = await TaskApi.getTasks(farm.farmId);
+        if (!has(list)) continue;
+        _fetchStartedAt =
+            null; // đồng bộ lại cho trang trại mới, kể cả khi vừa đồng bộ xong
+        selectFarm(farm.farmId);
+        _applyTasks(list);
+        return (found: true, switchedToFarm: farm.name, error: null);
+      } catch (e) {
+        error ??= userFacingError(e);
+      }
+    }
+    return (found: false, switchedToFarm: null, error: error);
+  }
+
   /// Thao tác thật trên công việc. Trả về thông báo lỗi, hoặc null khi thành công.
   Future<String?> performTaskAction(
     String taskId,
@@ -105,6 +251,7 @@ extension FarmProviderAlertsTasks on FarmProvider {
       });
       final idx = _tasks.indexWhere((t) => t.taskId == taskId);
       if (idx != -1) _tasks[idx] = _withZoneName(updated);
+      _taskRevision++;
       _notify();
       return null;
     } catch (e) {
@@ -120,6 +267,7 @@ extension FarmProviderAlertsTasks on FarmProvider {
       final updated = await call();
       final idx = _tasks.indexWhere((t) => t.taskId == taskId);
       if (idx != -1) _tasks[idx] = _withZoneName(updated);
+      _taskRevision++;
       _notify();
       return null;
     } catch (e) {
@@ -152,6 +300,7 @@ extension FarmProviderAlertsTasks on FarmProvider {
         'farmerIds': [assignedFarmerId],
       });
       _tasks.insert(0, _withZoneName(created));
+      _taskRevision++;
       _notify();
       return null;
     } catch (e) {

@@ -292,12 +292,13 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
                               ),
                               level: 'ZONE',
                               parentPolygon: fieldPolygon,
+                              parentAreaM2: selectedField.areaM2,
                               existingZones: existingZonesInField,
                               maxDefaultAreaM2: fieldFreeAreaM2 > 0
                                   ? fieldFreeAreaM2
                                   : null,
                               emitInitialPolygon: true,
-                              height: 250,
+                              height: 320,
                               onPolygonChanged: (pts) {
                                 currentZonePolygon = pts;
                               },
@@ -449,296 +450,339 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
                         const SizedBox(width: 12),
                         Expanded(
                           flex: 2,
-                          child: ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF10B981),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              elevation: 0,
-                            ),
-                            onPressed: submitting
-                                ? null
-                                : () async {
-                                    // Hồ sơ cây không hợp lệ thì dừng NGAY, trước khi tạo Zone (tránh Zone mồ côi).
-                                    final planError = cropPlan.validate();
-                                    if (planError != null) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text(planError),
-                                          backgroundColor: const Color(
-                                            0xFFB45309,
-                                          ),
-                                        ),
-                                      );
-                                      return;
-                                    }
-                                    // Kiểm tra tính hợp lệ toàn diện của ranh giới Zone (số đỉnh, tự cắt, lòi ra ngoài Thửa đất mẹ, đè lên Zone khác)
-                                    if (currentZonePolygon != null &&
-                                        currentZonePolygon!.length >= 3) {
-                                      final selectedField = fields.firstWhere(
-                                        (f) => f.fieldId == selectedFieldId,
-                                        orElse: () => fields.first,
-                                      );
-
-                                      final otherZones = provider.allZones
-                                          .where(
-                                            (z) =>
-                                                z.fieldId ==
-                                                    selectedField.fieldId &&
-                                                z.polygon != null &&
-                                                z.polygon!.length >= 3,
-                                          )
-                                          .map(
-                                            (z) => {
-                                              'name': z.name.split(' - ').first,
-                                              'polygon': z.polygon!,
-                                            },
-                                          )
-                                          .toList();
-
-                                      final boundaryErr =
-                                          MiniGISMapPicker.validateBoundary(
-                                            currentZonePolygon,
-                                            parentPolygon:
-                                                selectedField.polygon,
-                                            existingPolygons: otherZones,
-                                            level: 'ZONE',
+                          child: ListenableBuilder(
+                            listenable: cropPlan,
+                            builder: (buttonContext, _) {
+                              final selection = cropPlan.selection;
+                              final canCreateZone =
+                                  createSeason &&
+                                  selection.active &&
+                                  selection.cropId != null &&
+                                  selection.profileId != null &&
+                                  !seasonEnd.isBefore(
+                                    minSeasonEnd(seasonStart),
+                                  ) &&
+                                  cropPlan.validate() == null;
+                              return ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF10B981),
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                  elevation: 0,
+                                ),
+                                onPressed: submitting || !canCreateZone
+                                    ? null
+                                    : () async {
+                                        // Hồ sơ cây không hợp lệ thì dừng NGAY, trước khi tạo Zone (tránh Zone mồ côi).
+                                        final planError = cropPlan.validate();
+                                        if (planError != null) {
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            SnackBar(
+                                              content: Text(planError),
+                                              backgroundColor: const Color(
+                                                0xFFB45309,
+                                              ),
+                                            ),
                                           );
-                                      if (boundaryErr != null) {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          SnackBar(
-                                            content: Text('⚠️ $boundaryErr'),
-                                            backgroundColor: const Color(
-                                              0xFFEF4444,
-                                            ),
-                                            behavior: SnackBarBehavior.floating,
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                            ),
-                                          ),
-                                        );
-                                        return;
-                                      }
-                                    }
+                                          return;
+                                        }
+                                        // Kiểm tra tính hợp lệ toàn diện của ranh giới Zone (số đỉnh, tự cắt, lòi ra ngoài Thửa đất mẹ, đè lên Zone khác)
+                                        if (currentZonePolygon != null &&
+                                            currentZonePolygon!.length >= 3) {
+                                          final selectedField = fields
+                                              .firstWhere(
+                                                (f) =>
+                                                    f.fieldId ==
+                                                    selectedFieldId,
+                                                orElse: () => fields.first,
+                                              );
 
-                                    final zoneName =
-                                        nameController.text.trim().isEmpty
-                                        ? 'Nhà màng 0$nextZoneNum'
-                                        : nameController.text.trim();
-                                    final area =
-                                        double.tryParse(areaController.text) ??
-                                        0.0;
-                                    final messenger = ScaffoldMessenger.of(
-                                      context,
-                                    );
-                                    // Đã bật tạo vụ thì phải chọn đủ cây và hồ sơ: không tạo Zone rồi âm thầm bỏ qua vụ.
-                                    if (createSeason &&
-                                        (!cropPlan.selection.active ||
-                                            cropPlan.selection.cropId == null ||
-                                            cropPlan.selection.profileId ==
-                                                null)) {
-                                      messenger.showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Bạn đã bật "Tạo vụ trồng": hãy chọn cây và hồ sơ canh tác cho vụ, hoặc tắt mục tạo vụ.',
-                                          ),
-                                          backgroundColor: Color(0xFFD97706),
-                                        ),
-                                      );
-                                      return;
-                                    }
-                                    // Hồ sơ được chọn: nhắc lại và xác nhận TRƯỚC khi tạo bản sao/Zone.
-                                    if (createSeason &&
-                                        cropPlan.selection.active &&
-                                        cropPlan.selection.profileId != null) {
-                                      final sel = cropPlan.selection;
-                                      final p = cropPlan.currentProfile;
-                                      final ok = await confirmApplyProfile(
-                                        ctx,
-                                        zoneName: zoneName,
-                                        profileName:
-                                            sel.mode == ZoneProfileMode.custom
-                                            ? sel.customName.trim()
-                                            : '${p?['name'] ?? 'hồ sơ đã chọn'}',
-                                        cropName:
-                                            '${cropPlan.currentCrop?['name'] ?? p?['cropName'] ?? ''}',
-                                        varietyName: p == null
-                                            ? null
-                                            : cropPlan.varietyNameOf(p),
-                                        isSystem: p?['isSystemDefined'] == true,
-                                        willClone:
-                                            sel.mode == ZoneProfileMode.custom,
-                                        stageCount: sel.stages.length,
-                                      );
-                                      if (!ok || !ctx.mounted) return;
-                                    }
-                                    setModalState(() => submitting = true);
-
-                                    // 1) Chuẩn bị hồ sơ (sao chép + chỉnh nếu "Tùy chỉnh bản sao") TRƯỚC khi tạo Zone. Không tạo vụ mùa.
-                                    String? profileId;
-                                    var profileName = '';
-                                    if (createSeason &&
-                                        cropPlan.selection.active) {
-                                      final sel = cropPlan.selection;
-                                      final key =
-                                          '${sel.profileId}|${sel.customName}|${sel.customDescription}|'
-                                          '${[
-                                            for (final st in sel.stages) '${st.durationDays}:${[for (final r in st.requirements) '${r.min},${r.max},${r.target}'].join(';')}',
-                                          ].join('/')}';
-                                      final prep = await prepareZoneProfile(
-                                        selection: sel,
-                                        reuseCloneId: preparedKey == key
-                                            ? preparedCloneId
-                                            : null,
-                                      );
-                                      if (prep.cloned &&
-                                          prep.profileId != null) {
-                                        preparedCloneId = prep.profileId;
-                                        preparedKey = key;
-                                      }
-                                      if (!prep.ok) {
-                                        if (ctx.mounted)
-                                          setModalState(
-                                            () => submitting = false,
-                                          );
-                                        messenger.showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              '${prep.error ?? 'Không chuẩn bị được hồ sơ.'} Dữ liệu bạn nhập được giữ nguyên, bấm "Tạo Zone" để thử lại.',
-                                            ),
-                                            backgroundColor: const Color(
-                                              0xFFD97706,
-                                            ),
-                                          ),
-                                        );
-                                        return;
-                                      }
-                                      profileId = prep.profileId;
-                                      profileName =
-                                          sel.mode == ZoneProfileMode.custom
-                                          ? sel.customName.trim()
-                                          : '${cropPlan.currentProfile?['name'] ?? 'hồ sơ đã chọn'}';
-                                    }
-
-                                    // 2) Tạo Zone kèm hồ sơ gắn trực tiếp (backend lưu Zone.GrowthProfileId, không tạo PlantingSeason).
-                                    final result = await provider.addNewZone(
-                                      name: zoneName,
-                                      areaM2: area,
-                                      assignFarmerId: selectedFarmerId,
-                                      customFieldId: selectedFieldId,
-                                      polygon: currentZonePolygon,
-                                      growthProfileId: profileId,
-                                    );
-                                    if (result.error != null) {
-                                      if (ctx.mounted)
-                                        setModalState(() => submitting = false);
-                                      messenger.showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            preparedCloneId != null &&
-                                                    profileId == preparedCloneId
-                                                ? '${result.error} (Hồ sơ riêng "$profileName" đã được tạo và sẽ được dùng lại khi bạn thử lại.)'
-                                                : result.error!,
-                                          ),
-                                          backgroundColor: const Color(
-                                            0xFFEF4444,
-                                          ),
-                                        ),
-                                      );
-                                      return;
-                                    }
-                                    // 3) Có hồ sơ thì tự tạo vụ trồng mặc định cho Zone (giống web). Lỗi tạo vụ không hủy Zone, nhưng phải báo rõ.
-                                    AutoSeasonResult? season;
-                                    final seasonCropId =
-                                        cropPlan.selection.cropId;
-                                    final newZoneId = result.zoneId;
-                                    if (createSeason &&
-                                        profileId != null &&
-                                        seasonCropId != null &&
-                                        newZoneId != null) {
-                                      final p = cropPlan.currentProfile;
-                                      final v = p?['varietyId'];
-                                      season = await autoCreateSeasonForNewZone(
-                                        zoneId: newZoneId,
-                                        cropId: seasonCropId,
-                                        cropName:
-                                            '${cropPlan.currentCrop?['name'] ?? p?['cropName'] ?? ''}',
-                                        // Giống lấy theo hồ sơ đã gắn (hồ sơ chung thì không có giống), để vụ khớp với cây của Zone.
-                                        varietyId: v == null ? null : '$v',
-                                        growthProfileId: profileId,
-                                        name: seasonNameController.text,
-                                        startDate: seasonStart,
-                                        expectedEndDate: seasonEnd,
-                                      );
-                                      if (season.created)
-                                        await provider.fetchFromApi();
-                                    }
-                                    if (!ctx.mounted) return;
-                                    Navigator.pop(ctx);
-
-                                    final warning = result.warning;
-                                    final seasonCreated =
-                                        season?.created == true;
-                                    // Zone chưa có vụ trồng: cho Owner tạo vụ ngay từ thông báo (giống nút trên web).
-                                    final createdZone = seasonCreated
-                                        ? null
-                                        : provider.allZones
+                                          final otherZones = provider.allZones
                                               .where(
                                                 (z) =>
-                                                    z.zoneId == result.zoneId,
+                                                    z.fieldId ==
+                                                        selectedField.fieldId &&
+                                                    z.polygon != null &&
+                                                    z.polygon!.length >= 3,
                                               )
-                                              .firstOrNull;
-                                    messenger.showSnackBar(
-                                      SnackBar(
-                                        showCloseIcon: true,
-                                        action: createdZone == null
-                                            ? null
-                                            : SnackBarAction(
-                                                label: 'Tạo vụ trồng',
-                                                textColor: Colors.white,
-                                                onPressed: () {
-                                                  if (!context.mounted) return;
-                                                  showCreateSeasonSheet(
-                                                    context,
-                                                    createdZone,
-                                                  ).then((created) {
-                                                    if (created == true)
-                                                      provider.fetchFromApi();
-                                                  });
+                                              .map(
+                                                (z) => {
+                                                  'name': z.name
+                                                      .split(' - ')
+                                                      .first,
+                                                  'polygon': z.polygon!,
                                                 },
+                                              )
+                                              .toList();
+
+                                          final boundaryErr =
+                                              MiniGISMapPicker.validateBoundary(
+                                                currentZonePolygon,
+                                                parentPolygon:
+                                                    selectedField.polygon,
+                                                existingPolygons: otherZones,
+                                                level: 'ZONE',
+                                              );
+                                          if (boundaryErr != null) {
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  '⚠️ $boundaryErr',
+                                                ),
+                                                backgroundColor: const Color(
+                                                  0xFFEF4444,
+                                                ),
+                                                behavior:
+                                                    SnackBarBehavior.floating,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                ),
                                               ),
-                                        content: Text(
-                                          [
-                                            profileId != null
-                                                ? 'Đã tạo Zone "$zoneName" và gắn hồ sơ "$profileName".'
-                                                : 'Đã tạo Zone "$zoneName" (chưa tạo vụ trồng nên Zone chưa gán cây).',
-                                            ?season?.message,
-                                            ?warning,
-                                          ].join(' '),
-                                        ),
-                                        backgroundColor:
-                                            warning == null &&
-                                                season?.created != false
-                                            ? const Color(0xFF047857)
-                                            : const Color(0xFFD97706),
-                                        behavior: SnackBarBehavior.floating,
-                                        duration: const Duration(seconds: 7),
-                                      ),
-                                    );
-                                  },
-                            icon: const Icon(Icons.check, size: 18),
-                            label: const Text(
-                              'Tạo Zone',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
+                                            );
+                                            return;
+                                          }
+                                        }
+
+                                        final zoneName =
+                                            nameController.text.trim().isEmpty
+                                            ? 'Nhà màng 0$nextZoneNum'
+                                            : nameController.text.trim();
+                                        final area =
+                                            double.tryParse(
+                                              areaController.text,
+                                            ) ??
+                                            0.0;
+                                        final messenger = ScaffoldMessenger.of(
+                                          context,
+                                        );
+                                        // Đã bật tạo vụ thì phải chọn đủ cây và hồ sơ: không tạo Zone rồi âm thầm bỏ qua vụ.
+                                        if (createSeason &&
+                                            (!cropPlan.selection.active ||
+                                                cropPlan.selection.cropId ==
+                                                    null ||
+                                                cropPlan.selection.profileId ==
+                                                    null)) {
+                                          messenger.showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Bạn đã bật "Tạo vụ trồng": hãy chọn cây và hồ sơ canh tác cho vụ, hoặc tắt mục tạo vụ.',
+                                              ),
+                                              backgroundColor: Color(
+                                                0xFFD97706,
+                                              ),
+                                            ),
+                                          );
+                                          return;
+                                        }
+                                        // Hồ sơ được chọn: nhắc lại và xác nhận TRƯỚC khi tạo bản sao/Zone.
+                                        if (createSeason &&
+                                            cropPlan.selection.active &&
+                                            cropPlan.selection.profileId !=
+                                                null) {
+                                          final sel = cropPlan.selection;
+                                          final p = cropPlan.currentProfile;
+                                          final ok = await confirmApplyProfile(
+                                            ctx,
+                                            zoneName: zoneName,
+                                            profileName:
+                                                sel.mode ==
+                                                    ZoneProfileMode.custom
+                                                ? sel.customName.trim()
+                                                : '${p?['name'] ?? 'hồ sơ đã chọn'}',
+                                            cropName:
+                                                '${cropPlan.currentCrop?['name'] ?? p?['cropName'] ?? ''}',
+                                            varietyName: p == null
+                                                ? null
+                                                : cropPlan.varietyNameOf(p),
+                                            isSystem:
+                                                p?['isSystemDefined'] == true,
+                                            willClone:
+                                                sel.mode ==
+                                                ZoneProfileMode.custom,
+                                            stageCount: sel.stages.length,
+                                          );
+                                          if (!ok || !ctx.mounted) return;
+                                        }
+                                        setModalState(() => submitting = true);
+
+                                        // 1) Chuẩn bị hồ sơ (sao chép + chỉnh nếu "Tùy chỉnh bản sao") TRƯỚC khi tạo Zone. Không tạo vụ mùa.
+                                        String? profileId;
+                                        var profileName = '';
+                                        if (createSeason &&
+                                            cropPlan.selection.active) {
+                                          final sel = cropPlan.selection;
+                                          final key =
+                                              '${sel.profileId}|${sel.customName}|${sel.customDescription}|'
+                                              '${[
+                                                for (final st in sel.stages) '${st.durationDays}:${[for (final r in st.requirements) '${r.min},${r.max},${r.target}'].join(';')}',
+                                              ].join('/')}';
+                                          final prep = await prepareZoneProfile(
+                                            selection: sel,
+                                            reuseCloneId: preparedKey == key
+                                                ? preparedCloneId
+                                                : null,
+                                          );
+                                          if (prep.cloned &&
+                                              prep.profileId != null) {
+                                            preparedCloneId = prep.profileId;
+                                            preparedKey = key;
+                                          }
+                                          if (!prep.ok) {
+                                            if (ctx.mounted)
+                                              setModalState(
+                                                () => submitting = false,
+                                              );
+                                            messenger.showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  '${prep.error ?? 'Không chuẩn bị được hồ sơ.'} Dữ liệu bạn nhập được giữ nguyên, bấm "Tạo Zone" để thử lại.',
+                                                ),
+                                                backgroundColor: const Color(
+                                                  0xFFD97706,
+                                                ),
+                                              ),
+                                            );
+                                            return;
+                                          }
+                                          profileId = prep.profileId;
+                                          profileName =
+                                              sel.mode == ZoneProfileMode.custom
+                                              ? sel.customName.trim()
+                                              : '${cropPlan.currentProfile?['name'] ?? 'hồ sơ đã chọn'}';
+                                        }
+
+                                        // 2) Tạo Zone kèm hồ sơ gắn trực tiếp (backend lưu Zone.GrowthProfileId, không tạo PlantingSeason).
+                                        final result = await provider
+                                            .addNewZone(
+                                              name: zoneName,
+                                              areaM2: area,
+                                              assignFarmerId: selectedFarmerId,
+                                              customFieldId: selectedFieldId,
+                                              polygon: currentZonePolygon,
+                                              growthProfileId: profileId,
+                                            );
+                                        if (result.error != null) {
+                                          if (ctx.mounted)
+                                            setModalState(
+                                              () => submitting = false,
+                                            );
+                                          messenger.showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                preparedCloneId != null &&
+                                                        profileId ==
+                                                            preparedCloneId
+                                                    ? '${result.error} (Hồ sơ riêng "$profileName" đã được tạo và sẽ được dùng lại khi bạn thử lại.)'
+                                                    : result.error!,
+                                              ),
+                                              backgroundColor: const Color(
+                                                0xFFEF4444,
+                                              ),
+                                            ),
+                                          );
+                                          return;
+                                        }
+                                        // 3) Có hồ sơ thì tự tạo vụ trồng mặc định cho Zone (giống web). Lỗi tạo vụ không hủy Zone, nhưng phải báo rõ.
+                                        AutoSeasonResult? season;
+                                        final seasonCropId =
+                                            cropPlan.selection.cropId;
+                                        final newZoneId = result.zoneId;
+                                        if (createSeason &&
+                                            profileId != null &&
+                                            seasonCropId != null &&
+                                            newZoneId != null) {
+                                          final p = cropPlan.currentProfile;
+                                          final v = p?['varietyId'];
+                                          season = await autoCreateSeasonForNewZone(
+                                            zoneId: newZoneId,
+                                            cropId: seasonCropId,
+                                            cropName:
+                                                '${cropPlan.currentCrop?['name'] ?? p?['cropName'] ?? ''}',
+                                            // Giống lấy theo hồ sơ đã gắn (hồ sơ chung thì không có giống), để vụ khớp với cây của Zone.
+                                            varietyId: v == null ? null : '$v',
+                                            growthProfileId: profileId,
+                                            name: seasonNameController.text,
+                                            startDate: seasonStart,
+                                            expectedEndDate: seasonEnd,
+                                          );
+                                          if (season.created)
+                                            await provider.fetchFromApi();
+                                        }
+                                        if (!ctx.mounted) return;
+                                        Navigator.pop(ctx);
+
+                                        final warning = result.warning;
+                                        final seasonCreated =
+                                            season?.created == true;
+                                        // Zone chưa có vụ trồng: cho Owner tạo vụ ngay từ thông báo (giống nút trên web).
+                                        final createdZone = seasonCreated
+                                            ? null
+                                            : provider.allZones
+                                                  .where(
+                                                    (z) =>
+                                                        z.zoneId ==
+                                                        result.zoneId,
+                                                  )
+                                                  .firstOrNull;
+                                        messenger.showSnackBar(
+                                          SnackBar(
+                                            showCloseIcon: true,
+                                            action: createdZone == null
+                                                ? null
+                                                : SnackBarAction(
+                                                    label: 'Tạo vụ trồng',
+                                                    textColor: Colors.white,
+                                                    onPressed: () {
+                                                      if (!context.mounted)
+                                                        return;
+                                                      showCreateSeasonSheet(
+                                                        context,
+                                                        createdZone,
+                                                      ).then((created) {
+                                                        if (created == true)
+                                                          provider
+                                                              .fetchFromApi();
+                                                      });
+                                                    },
+                                                  ),
+                                            content: Text(
+                                              [
+                                                profileId != null
+                                                    ? 'Đã tạo Zone "$zoneName" và gắn hồ sơ "$profileName".'
+                                                    : 'Đã tạo Zone "$zoneName" (chưa tạo vụ trồng nên Zone chưa gán cây).',
+                                                ?season?.message,
+                                                ?warning,
+                                              ].join(' '),
+                                            ),
+                                            backgroundColor:
+                                                warning == null &&
+                                                    season?.created != false
+                                                ? const Color(0xFF047857)
+                                                : const Color(0xFFD97706),
+                                            behavior: SnackBarBehavior.floating,
+                                            duration: const Duration(
+                                              seconds: 7,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                icon: const Icon(Icons.check, size: 18),
+                                label: const Text(
+                                  'Tạo Zone',
+                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                              );
+                            },
                           ),
                         ),
                       ],

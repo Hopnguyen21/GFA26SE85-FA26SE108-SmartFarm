@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/utils/crop_emoji.dart';
 import '../../../core/utils/export_utils.dart';
+import '../../../core/utils/profile_name.dart';
 import '../../../core/utils/user_error.dart';
 
 /// Modal BottomSheet hiển thị báo cáo tóm tắt mùa vụ của một Phân khu (Zone).
@@ -275,9 +276,9 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
   Widget _buildReportContent(ScrollController scrollController) {
     final d = _data!;
     final seasonName = '${d['seasonName'] ?? '—'}';
-    final cropName = '${d['cropName'] ?? widget.cropLabel ?? 'Cây trồng'}';
+    final cropName = displayCropName('${d['cropName'] ?? widget.cropLabel ?? 'Cây trồng'}');
     final varietyName = d['varietyName'] as String?;
-    final growthStageName = '${d['growthStageName'] ?? '—'}';
+    final growthStageName = displayStageName('${d['growthStageName'] ?? '—'}');
     final status = '${d['status'] ?? '—'}';
     final startDate = _fmtDate(d['startDate']);
     final endDate = _fmtDate(d['endDate']);

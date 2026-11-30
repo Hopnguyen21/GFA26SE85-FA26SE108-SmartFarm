@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import '../../../core/models/models.dart';
 import '../../../core/services/api_service.dart';
 import '../../zones/profile_irrigation_logic.dart';
-import '../../zones/zone_auto_season.dart' show autoSeasonDays, minSeasonDays;
+import '../../zones/zone_auto_season.dart'
+    show autoSeasonDays, minSeasonDays, autoSeasonName;
 import '../../zones/zone_operations_screens.dart'
     show ZonePlantingSeasonsScreen;
 import 'season_profile_preview.dart';
@@ -83,7 +84,7 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
   String? _profileId;
   final _nameCtrl = TextEditingController();
   DateTime _start = DateTime.now();
-  DateTime? _end;
+  late DateTime _end = DateTime(_start.year, _start.month, _start.day + autoSeasonDays);
   // Người dùng đã tự chọn ngày kết thúc: không ghi đè bằng ngày tự tính theo hồ sơ.
   bool _endPicked = false;
   // Mùa vụ chung (không bắt buộc): gom nhiều vụ trồng của nhiều Zone cùng một mùa.
@@ -179,6 +180,7 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
       if (!mounted) return;
       setState(() {
         _farmingSeasons = farming;
+        _end = DateTime(_start.year, _start.month, _start.day + autoSeasonDays);
         if (preset != null) {
           _cropId = '${preset['cropId']}';
           _varietyId = preset['varietyId']?.toString();
@@ -186,6 +188,10 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
           _varieties = presetVarieties;
           _applyDefaultEnd();
           _fetchProfileSchedule('${preset['profileId']}');
+          final cropName = '${crops.where((c) => '${c['cropId']}' == _cropId).firstOrNull?['name'] ?? preset['cropName'] ?? ''}';
+          if (_nameCtrl.text.isEmpty) {
+            _nameCtrl.text = autoSeasonName(cropName, _start);
+          }
         }
         _running = seasons
             .where((x) => '${x['status']}' == 'InProgress')
@@ -260,7 +266,22 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
     if (id == null) return;
     try {
       final v = await CropApi.getVarieties(cropId: id);
-      if (mounted && _cropId == id) setState(() => _varieties = v);
+      if (mounted && _cropId == id) {
+        setState(() {
+          _varieties = v;
+          final cropName = _crops.where((c) => '${c['cropId']}' == id).firstOrNull?['name']?.toString() ?? '';
+          if (_nameCtrl.text.isEmpty || _nameCtrl.text.startsWith('Vụ ')) {
+            _nameCtrl.text = autoSeasonName(cropName, _start);
+          }
+          final matching = _matchingProfiles;
+          if (matching.length == 1) {
+            final firstP = matching.first;
+            _profileId = '${firstP['profileId'] ?? firstP['growthProfileId'] ?? firstP['id']}';
+            _applyDefaultEnd();
+            _fetchProfileSchedule(_profileId!);
+          }
+        });
+      }
     } catch (e) {
       if (mounted)
         setState(() => _error = 'Không tải được giống: ${userFacingError(e)}');
@@ -318,9 +339,7 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
   }
 
   Future<void> _pick(bool isStart) async {
-    final initial = isStart
-        ? _start
-        : (_end ?? _start.add(const Duration(days: 90)));
+    final initial = isStart ? _start : _end;
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
@@ -351,8 +370,7 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
       return;
     }
     // So theo NGÀY (bỏ giờ): ngày bắt đầu mặc định là "bây giờ" còn ngày chọn từ lịch chỉ có ngày.
-    if (end != null &&
-        DateUtils.dateOnly(end).isBefore(
+    if (DateUtils.dateOnly(end).isBefore(
           DateTime(_start.year, _start.month, _start.day + minSeasonDays),
         )) {
       setState(
@@ -361,22 +379,24 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
       );
       return;
     }
-    if (_cropId == null ||
-        _profileId == null ||
-        _nameCtrl.text.trim().isEmpty ||
-        end == null) {
+    if (_cropId == null || _profileId == null) {
       setState(
         () => _error =
             'Hãy chọn cây, hồ sơ sinh trưởng, đặt tên và chọn ngày kết thúc dự kiến.',
       );
       return;
     }
-    // Xác nhận trước khi tạo vụ cho Zone (một vụ riêng của Zone này; không tự đóng vụ khác).
+    // Tự sinh tên vụ nếu người dùng để trống (đồng bộ với khi tạo Zone)
     final cropName =
         _crops
             .where((c) => c['cropId']?.toString() == _cropId)
             .firstOrNull?['name'] ??
         '—';
+    final seasonName = _nameCtrl.text.trim().isNotEmpty
+        ? _nameCtrl.text.trim()
+        : autoSeasonName(cropName, _start);
+
+    // Xác nhận trước khi tạo vụ cho Zone (một vụ riêng của Zone này; không tự đóng vụ khác).
     final varietyName = _varieties
         .where((v) => '${v['varietyId']}' == _varietyId)
         .firstOrNull?['name'];
@@ -399,7 +419,7 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
           'Zone: ${widget.zone.name}\n'
           'Cây: $cropName${varietyName == null ? '' : ' · giống $varietyName'}\n'
           'Hồ sơ: $profileName\n'
-          'Vụ: ${_nameCtrl.text.trim()}\n'
+          'Vụ: $seasonName\n'
           '${farmingName == null ? '' : 'Mùa vụ chung: $farmingName\n'}'
           'Từ ${_fmt(_start)} đến ${_fmt(end)} (dự kiến)\n'
           '${_confirmChange ? '\nBạn đã xác nhận đổi/gán cây của Zone theo cây của vụ này.\n' : ''}'
@@ -425,7 +445,7 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
     });
     try {
       await CropApi.createPlantingSeason(widget.zone.zoneId, {
-        'name': _nameCtrl.text.trim(),
+        'name': seasonName,
         'cropId': _cropId,
         if (_varietyId != null) 'varietyId': _varietyId,
         'growthProfileId': _profileId,
@@ -479,43 +499,6 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  ...[
-                    DropdownButtonFormField<String?>(
-                      key: ValueKey('farming-${_farmingSeasons.length}'),
-                      initialValue: _farmingSeasonId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Mùa vụ chung (không bắt buộc)',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text('Không gắn mùa vụ chung (vụ độc lập)'),
-                        ),
-                        for (final s in _farmingSeasons)
-                          DropdownMenuItem<String?>(
-                            value: _farmingId(s),
-                            child: Text(
-                              _farmingLabel(s),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        const DropdownMenuItem<String?>(
-                          value: _newFarmingValue,
-                          child: Text('➕ Thêm mùa vụ chung mới…'),
-                        ),
-                      ],
-                      onChanged: (v) {
-                        if (v == _newFarmingValue) {
-                          _addFarmingSeason();
-                        } else {
-                          setState(() => _farmingSeasonId = v);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 10),
-                  ],
                   DropdownButtonFormField<String>(
                     initialValue: _cropId,
                     isExpanded: true,
@@ -616,14 +599,15 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
                     ),
                   _buildProfileIrrigationCard(),
                   const SizedBox(height: 10),
-                  const SizedBox(height: 10),
                   TextField(
                     controller: _nameCtrl,
+                    maxLength: 200,
                     textCapitalization: TextCapitalization.sentences,
                     textInputAction: TextInputAction.done,
                     decoration: const InputDecoration(
-                      labelText: 'Tên vụ *',
-                      hintText: 'Ví dụ: Vụ cà chua đông xuân 2026',
+                      labelText: 'Tên vụ (không bắt buộc)',
+                      hintText: 'Để trống: tự đặt "Vụ <tên cây> <năm>"',
+                      prefixIcon: Icon(Icons.label_outline, size: 20),
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -631,23 +615,60 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
                   Row(
                     children: [
                       Expanded(
-                        child: OutlinedButton(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.event, size: 18),
                           onPressed: () => _pick(true),
-                          child: Text('Bắt đầu: ${_fmt(_start)}'),
+                          label: Text('Bắt đầu: ${_fmt(_start)}'),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: OutlinedButton(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.event_available, size: 18),
                           onPressed: () => _pick(false),
-                          child: Text(
-                            _end == null
-                                ? 'Kết thúc dự kiến *'
-                                : 'Kết thúc: ${_fmt(_end!)}',
+                          label: Text(
+                            _endPicked || _profileId != null
+                                ? 'Kết thúc: ${_fmt(_end)}'
+                                : 'Kết thúc dự kiến *',
                           ),
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String?>(
+                    key: ValueKey('farming-${_farmingSeasons.length}'),
+                    initialValue: _farmingSeasonId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Mùa vụ chung (không bắt buộc)',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('Không gắn mùa vụ chung (vụ độc lập)'),
+                      ),
+                      for (final s in _farmingSeasons)
+                        DropdownMenuItem<String?>(
+                          value: _farmingId(s),
+                          child: Text(
+                            _farmingLabel(s),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      const DropdownMenuItem<String?>(
+                        value: _newFarmingValue,
+                        child: Text('➕ Thêm mùa vụ chung mới…'),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v == _newFarmingValue) {
+                        _addFarmingSeason();
+                      } else {
+                        setState(() => _farmingSeasonId = v);
+                      }
+                    },
                   ),
                   if (_zoneHasCrop)
                     CheckboxListTile(
@@ -938,6 +959,7 @@ class _NewFarmingSeasonDialog extends StatefulWidget {
 
 class _NewFarmingSeasonDialogState extends State<_NewFarmingSeasonDialog> {
   final _name = TextEditingController();
+  final _code = TextEditingController();
   final _year = TextEditingController();
   late DateTime _start = DateTime.now();
   late DateTime _end = DateTime.now().add(const Duration(days: 120));
@@ -953,6 +975,7 @@ class _NewFarmingSeasonDialogState extends State<_NewFarmingSeasonDialog> {
   @override
   void dispose() {
     _name.dispose();
+    _code.dispose();
     _year.dispose();
     super.dispose();
   }
@@ -983,6 +1006,7 @@ class _NewFarmingSeasonDialogState extends State<_NewFarmingSeasonDialog> {
 
   Future<void> _save() async {
     final name = _name.text.trim();
+    final code = _code.text.trim();
     final year = int.tryParse(_year.text.trim());
     if (name.isEmpty) {
       setState(() => _error = 'Hãy nhập tên mùa vụ.');
@@ -1006,6 +1030,7 @@ class _NewFarmingSeasonDialogState extends State<_NewFarmingSeasonDialog> {
         year: year,
         startDate: _start,
         endDate: _end,
+        code: code.isEmpty ? null : code,
       );
       if (mounted) Navigator.pop(context, created);
     } catch (e) {
@@ -1037,6 +1062,16 @@ class _NewFarmingSeasonDialogState extends State<_NewFarmingSeasonDialog> {
               decoration: const InputDecoration(
                 labelText: 'Tên mùa vụ *',
                 hintText: 'Ví dụ: Đông Xuân 2027',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _code,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'Mã vụ mùa (Code, không bắt buộc)',
+                hintText: 'Để trống hệ thống tự sinh mã (VD: VU-2027-XXXX)',
                 border: OutlineInputBorder(),
               ),
             ),

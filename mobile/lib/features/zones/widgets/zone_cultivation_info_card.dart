@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../../core/models/models.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/utils/json_utils.dart';
-import '../../../core/utils/profile_name.dart';
 import '../../../core/utils/user_error.dart';
 
 const _ink = Color(0xFF0F172A);
@@ -260,7 +259,7 @@ class _ZoneCultivationInfoCardState extends State<ZoneCultivationInfoCard> {
             'Diện tích',
             zone.areaM2 > 0 ? '${zone.areaM2.toInt()} m²' : null,
           ),
-          _row('Cây của Zone', zoneCrop),
+          _row('Cây của Zone', displayCropName(zoneCrop)),
         ]),
         _section(
           'HỒ SƠ CANH TÁC (gắn trực tiếp cho Zone)',
@@ -297,7 +296,7 @@ class _ZoneCultivationInfoCardState extends State<ZoneCultivationInfoCard> {
                 'Cây / giống',
                 _profile == null
                     ? null
-                    : '${_profile!['cropName'] ?? '—'} · ${_profile!['varietyName'] ?? 'dùng chung'}',
+                    : '${displayCropName(_profile!['cropName'])} · ${_profile!['varietyName'] ?? 'dùng chung'}',
               ),
               _row(
                 'Số giai đoạn',
@@ -330,10 +329,10 @@ class _ZoneCultivationInfoCardState extends State<ZoneCultivationInfoCard> {
             _row(
               'Cây / giống',
               _val(season['varietyName']) == '—'
-                  ? season['cropName']
-                  : '${_val(season['cropName'])} · ${season['varietyName']}',
+                  ? displayCropName(season['cropName'])
+                  : '${displayCropName(_val(season['cropName']))} · ${season['varietyName']}',
             ),
-            _row('Giai đoạn hiện tại', season['currentGrowthStageName']),
+            _row('Giai đoạn hiện tại', displayStageName(season['currentGrowthStageName']?.toString())),
             _row('Bắt đầu', season['startDate']),
             _row('Dự kiến kết thúc', season['expectedEndDate']),
           ],

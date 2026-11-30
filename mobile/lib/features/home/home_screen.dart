@@ -22,6 +22,7 @@ import '../reports/reports_screen.dart';
 import '../farms/farms_management_screen.dart';
 import '../../core/widgets/dispose_later.dart';
 import '../../core/widgets/shimmer_loading.dart';
+import '../../core/utils/haptics.dart';
 import '../zones/widgets/emergency_stop_button.dart';
 import 'widgets/zone_ai_advice_card.dart';
 import 'widgets/zone_stage_progress.dart';
@@ -108,19 +109,52 @@ class HomeScreen extends StatelessWidget {
             PopupMenuButton<String>(
               icon: const Icon(Icons.swap_horiz, color: Colors.white),
               tooltip: 'Đổi Vai trò',
-              onSelected: (role) => farmProvider.switchRole(role),
+              onSelected: (role) {
+                AppHaptics.selection();
+                farmProvider.switchRole(role);
+              },
               itemBuilder: (context) => [
                 const PopupMenuItem(
                   value: 'OWNER',
-                  child: Text('👑 Chủ trại (Owner)'),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.workspace_premium_outlined,
+                        color: Color(0xFF10B981),
+                        size: 18,
+                      ),
+                      SizedBox(width: 8),
+                      Text('Chủ trang trại'),
+                    ],
+                  ),
                 ),
                 const PopupMenuItem(
                   value: 'FARMER',
-                  child: Text('👤 Nông dân (Worker)'),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.agriculture_outlined,
+                        color: Color(0xFF0284C7),
+                        size: 18,
+                      ),
+                      SizedBox(width: 8),
+                      Text('Nông dân'),
+                    ],
+                  ),
                 ),
                 const PopupMenuItem(
                   value: 'TECHNICIAN',
-                  child: Text('🔧 Kỹ thuật viên (Technician)'),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.engineering_outlined,
+                        color: Color(0xFFEA580C),
+                        size: 18,
+                      ),
+                      SizedBox(width: 8),
+                      Text('Kỹ thuật viên'),
+                    ],
+                  ),
                 ),
               ],
             ),

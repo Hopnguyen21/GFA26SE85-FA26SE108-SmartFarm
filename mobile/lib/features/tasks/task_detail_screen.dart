@@ -1,0 +1,146 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/models/models.dart';
+import '../../core/providers/farm_provider.dart';
+import '../../core/utils/due_label.dart';
+import 'widgets/task_actions.dart';
+import 'widgets/task_auto_refresh.dart';
+
+/// Một công việc cùng kết quả, ảnh minh chứng và thao tác. Mở khi chạm thông báo công việc.
+class TaskDetailScreen extends StatefulWidget {
+  final String taskId;
+  const TaskDetailScreen({super.key, required this.taskId});
+
+  @override
+  State<TaskDetailScreen> createState() => _TaskDetailScreenState();
+}
+
+class _TaskDetailScreenState extends State<TaskDetailScreen> {
+  bool _loading = true;
+  String? _error;
+  String? _switchedToFarm;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final result = await context.read<FarmProvider>().openTask(widget.taskId);
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _error = result.error;
+      _switchedToFarm = result.switchedToFarm ?? _switchedToFarm;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<FarmProvider>();
+    final wanted = widget.taskId.toLowerCase();
+    final task = provider.tasks
+        .where((t) => t.taskId.toLowerCase() == wanted)
+        .firstOrNull;
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF062326),
+        foregroundColor: Colors.white,
+        title: const Text(
+          'Chi tiết công việc',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+      ),
+      body: TaskAutoRefresh(
+        child: RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (_loading) const LinearProgressIndicator(),
+              if (_switchedToFarm != null)
+                _notice(
+                  'Công việc thuộc trang trại "$_switchedToFarm". Ứng dụng đã chuyển sang trang trại này.',
+                ),
+              if (task != null) ...[
+                if (_error != null && !_loading)
+                  _notice('Chưa tải được dữ liệu mới: $_error'),
+                _card(task, isOwner: provider.currentRole != 'FARMER'),
+              ] else if (!_loading) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  child: Text(
+                    _error != null
+                        ? 'Không tải được công việc: $_error'
+                        : 'Không tìm thấy công việc này. Có thể công việc đã bị huỷ hoặc bạn không còn được giao.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                Center(
+                  child: OutlinedButton.icon(
+                    onPressed: _load,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Thử lại'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _notice(String text) => Container(
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFEF3C7),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 13, color: Color(0xFF92400E)),
+    ),
+  );
+
+  Widget _card(TaskModel task, {required bool isOwner}) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: const Color(0xFFE2E8F0)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          task.title,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '${task.zoneName} · ${dueLabel(task.dueAtUtc).text}',
+          style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
+        ),
+        if ((task.description ?? '').isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(task.description!, style: const TextStyle(fontSize: 13)),
+        ],
+        if ((task.requirements ?? '').isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            'Yêu cầu: ${task.requirements!}',
+            style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
+          ),
+        ],
+        TaskActions(task: task, isOwner: isOwner),
+      ],
+    ),
+  );
+}

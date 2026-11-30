@@ -212,8 +212,10 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                         return Padding(
                           padding: const EdgeInsets.only(right: 6),
                           child: InkWell(
-                            onTap: () =>
-                                setModalState(() => titleCtrl.text = preset),
+                            onTap: () {
+                              AppHaptics.selection();
+                              setModalState(() => titleCtrl.text = preset);
+                            },
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 8,
@@ -279,11 +281,17 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                             const SizedBox(height: 6),
                             InkWell(
                               onTap: () async {
+                                final now = DateTime.now();
+                                final firstDate =
+                                    DateTime(now.year, now.month, now.day);
+                                final initial = dueDate.isBefore(firstDate)
+                                    ? firstDate
+                                    : dueDate;
                                 final picked = await showDatePicker(
                                   context: modalCtx,
-                                  initialDate: dueDate,
-                                  firstDate: DateTime.now(),
-                                  lastDate: DateTime.now().add(
+                                  initialDate: initial,
+                                  firstDate: firstDate,
+                                  lastDate: firstDate.add(
                                     const Duration(days: 90),
                                   ),
                                 );
@@ -306,7 +314,7 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                                       MainAxisAlignment.spaceBetween,
                                   children: [
                                     Text(
-                                      '${dueDate.day}/${dueDate.month}/${dueDate.year}',
+                                      '${dueDate.day.toString().padLeft(2, '0')}/${dueDate.month.toString().padLeft(2, '0')}/${dueDate.year}',
                                       style: const TextStyle(fontSize: 12),
                                     ),
                                     const Icon(
@@ -371,6 +379,7 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                           onPressed: submitting
                               ? null
                               : () async {
+                                  AppHaptics.light();
                                   if (titleCtrl.text.trim().isEmpty) {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(
@@ -382,7 +391,7 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                                     return;
                                   }
                                   final dueStr =
-                                      'Ngày ${dueDate.day}/${dueDate.month}, 17:00';
+                                      'Ngày ${dueDate.day.toString().padLeft(2, '0')}/${dueDate.month.toString().padLeft(2, '0')}, 17:00';
                                   final messenger = ScaffoldMessenger.of(
                                     context,
                                   );
@@ -424,7 +433,7 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                                   messenger.showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                        '📋 Đã giao việc cho ${targetFarmer.name}!',
+                                        'Đã giao việc cho ${targetFarmer.name} thành công!',
                                       ),
                                       backgroundColor: const Color(0xFF047857),
                                     ),

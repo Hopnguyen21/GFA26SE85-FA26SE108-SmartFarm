@@ -575,28 +575,12 @@ class _ZoneHoneycombEstimateCardState extends State<ZoneHoneycombEstimateCard> {
                 ),
             ],
           ),
-          if (full && !est.nothingToAdd)
-            Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text(
-                'Biên độ dao động (−12% / +18%): ${formatVnd(est.minTotal!)} – ${formatVnd(est.maxTotal!)}',
-                style: const TextStyle(fontSize: 10, color: _muted),
-              ),
-            ),
           if (full && est.nothingToAdd)
             const Padding(
               padding: EdgeInsets.only(top: 3),
               child: Text(
                 'Zone đã đủ số lượng và đủ thông số đo nên không cần bổ sung thiết bị.',
                 style: TextStyle(fontSize: 11, color: Color(0xFF047857)),
-              ),
-            ),
-          if (full && !est.nothingToAdd)
-            const Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                'Đã bao gồm vật tư & công lắp đặt',
-                style: TextStyle(fontSize: 10, color: Color(0xFF047857)),
               ),
             ),
           if (!full)
@@ -732,7 +716,7 @@ class _ZoneHoneycombEstimateCardState extends State<ZoneHoneycombEstimateCard> {
                           soft: const Color(0xFFD1FAE5),
                           border: const Color(0xFFA7F3D0),
                           n: '${est.sensors}',
-                          title: 'Sensor Node Tổ ong',
+                          title: 'Nút cảm biến Tổ ong',
                           sub: 'Mỗi node quản lý ~${est.cellAreaM2.round()} m²',
                           cost: est.sensorCost,
                         ),
@@ -743,7 +727,7 @@ class _ZoneHoneycombEstimateCardState extends State<ZoneHoneycombEstimateCard> {
                           soft: const Color(0xFFFEF3C7),
                           border: const Color(0xFFFDE68A),
                           n: '${est.actuators}',
-                          title: 'Actuator Van/Bơm',
+                          title: 'Thiết bị điều khiển Van/Bơm',
                           sub: 'Điều khiển tưới theo cụm ô',
                           cost: est.actuatorCost,
                         ),

@@ -24,6 +24,8 @@ import 'install_flow_stepper.dart';
 import 'support_requests_screen.dart' show QuotationPanel;
 import 'service_board_logic.dart';
 import '../../core/utils/user_error.dart';
+import '../../core/utils/description_photos.dart';
+import '../../core/widgets/photo_strip.dart';
 
 const Map<String, String> serviceStatusLabels = {
   'Open': 'Mới tạo',
@@ -611,10 +613,10 @@ class _TechnicianMaintenanceScreenState
   String? _createdDate(Map<String, dynamic> r) {
     final h = r['history'];
     if (h is! List || h.isEmpty || h.first is! Map) return null;
-    final t = '${(h.first as Map)['createdAtUtc'] ?? ''}';
-    if (t.length < 10) return null;
-    final p = t.substring(0, 10).split('-');
-    return p.length == 3 ? '${p[2]}/${p[1]}/${p[0]}' : null;
+    final t = (h.first as Map)['createdAtUtc'];
+    final dt = parseTime(t)?.toLocal();
+    if (dt == null) return null;
+    return formatDate(dt);
   }
 
   Widget _card(Map<String, dynamic> r) {
@@ -622,7 +624,7 @@ class _TechnicianMaintenanceScreenState
     final kind = serviceKindOf(r);
     final installation = kind == ServiceKind.installation;
     final title = serviceTitle(r);
-    final desc = '${r['description'] ?? ''}'.trim();
+    final desc = descriptionSummary('${r['description'] ?? ''}');
     final where = _whereOf(r);
     final id = '${r['id'] ?? ''}';
     final nodes = _nodesByZone['${r['zoneId'] ?? ''}'];
@@ -1883,7 +1885,10 @@ class _ServiceRequestDetailScreenState
     final created = history.isEmpty
         ? ''
         : '${(history.first as Map)['createdAtUtc'] ?? ''}';
-    final createdDate = created.length >= 10 ? created.substring(0, 10) : '';
+    final createdDt = parseTime(created)?.toLocal();
+    final createdDate = createdDt != null
+        ? formatDate(createdDt)
+        : (created.length >= 10 ? created.substring(0, 10) : '');
     final id = '${r['id'] ?? widget.requestId}';
     Widget meta(IconData icon, String text) => Padding(
       padding: const EdgeInsets.only(top: 6),
@@ -1977,7 +1982,7 @@ class _ServiceRequestDetailScreenState
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
-                child: Text(
+                child: DescriptionWithPhotos(
                   description,
                   style: const TextStyle(
                     fontSize: 13.5,

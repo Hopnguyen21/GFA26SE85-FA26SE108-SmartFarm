@@ -437,39 +437,20 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                 itemBuilder: (ctx, idx) {
                   final url = mine.imageUrls[idx];
                   return GestureDetector(
-                    onTap: () {
-                      showDialog(
-                        context: context,
-                        builder: (_) => Dialog(
-                          backgroundColor: Colors.transparent,
-                          child: Stack(
-                            alignment: Alignment.topRight,
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Image.network(url, fit: BoxFit.contain),
-                              ),
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.close_rounded,
-                                  color: Colors.white,
-                                  size: 28,
-                                ),
-                                onPressed: () => Navigator.pop(context),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
+                    onTap: () => showPhotoGallery(
+                      context,
+                      mine.imageUrls,
+                      initialIndex: idx,
+                      title: 'Ảnh minh chứng thực địa',
+                    ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: Image.network(
                         url,
                         width: 52,
                         height: 52,
-                        cacheWidth: 104,
-                        cacheHeight: 104,
+                        // Chỉ giới hạn một chiều khi giải mã để ảnh không bị méo.
+                        cacheWidth: 256,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => Container(
                           width: 52,
@@ -722,10 +703,7 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
     );
     if (submitted == true && mounted) {
       _rebuild(
-        () => _feedback = (
-          ok: true,
-          message: 'Đã cập nhật tiến độ công việc!',
-        ),
+        () => _feedback = (ok: true, message: 'Đã cập nhật tiến độ công việc!'),
       );
     }
   }
@@ -743,6 +721,7 @@ class _DeclineTaskDialog extends StatefulWidget {
 class _DeclineTaskDialogState extends State<_DeclineTaskDialog> {
   late final TextEditingController _ctrl;
   bool _submitting = false;
+  String? _localError;
 
   @override
   void initState() {
@@ -757,7 +736,10 @@ class _DeclineTaskDialogState extends State<_DeclineTaskDialog> {
   }
 
   Future<void> _submit() async {
-    setState(() => _submitting = true);
+    setState(() {
+      _submitting = true;
+      _localError = null;
+    });
     final reason = _ctrl.text.trim();
     final error = await widget.provider.performTaskAction(
       widget.task.taskId,
@@ -768,8 +750,10 @@ class _DeclineTaskDialogState extends State<_DeclineTaskDialog> {
     if (error == null) {
       Navigator.pop(context, true);
     } else {
-      setState(() => _submitting = false);
-      Navigator.pop(context, false);
+      setState(() {
+        _submitting = false;
+        _localError = error;
+      });
     }
   }
 
@@ -803,6 +787,13 @@ class _DeclineTaskDialogState extends State<_DeclineTaskDialog> {
               border: OutlineInputBorder(),
             ),
           ),
+          if (_localError != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              _localError!,
+              style: const TextStyle(fontSize: 11, color: Color(0xFFDC2626)),
+            ),
+          ],
         ],
       ),
       actions: [
@@ -867,8 +858,10 @@ class _FailTaskDialogState extends State<_FailTaskDialog> {
     if (error == null) {
       Navigator.pop(context, true);
     } else {
-      setState(() => _submitting = false);
-      Navigator.pop(context, false);
+      setState(() {
+        _submitting = false;
+        _localError = error;
+      });
     }
   }
 

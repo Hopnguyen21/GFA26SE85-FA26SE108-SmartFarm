@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/utils/profile_name.dart';
 import '../../../core/utils/user_error.dart';
 
 const _muted = Color(0xFF64748B);
@@ -206,7 +207,7 @@ class _ChangeStageDialogState extends State<_ChangeStageDialog> {
         size: 20,
       ),
       title: Text(
-        '${st['stageOrder']}. ${st['name']}${isCurrent ? ' (hiện tại)' : ''}',
+        '${st['stageOrder']}. ${displayStageName(st['name']?.toString())}${isCurrent ? ' (hiện tại)' : ''}',
         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
       subtitle: Text(

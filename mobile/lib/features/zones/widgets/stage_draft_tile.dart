@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/utils/profile_name.dart';
 import '../zone_crop_plan_logic.dart';
 
 String requirementLabel(String code) => switch (code) {
@@ -116,7 +117,7 @@ class StageDraftTile extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '${st.order}. ${st.name}',
+                  '${st.order}. ${displayStageName(st.name)}',
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,

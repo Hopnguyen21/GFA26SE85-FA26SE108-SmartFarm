@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers/farm_provider.dart';
+import '../../../core/widgets/photo_strip.dart';
 import 'task_result_dialog.dart';
 import 'task_progress_dialog.dart';
 
@@ -80,35 +81,120 @@ class _TaskActionsState extends State<TaskActions> {
     );
   }
 
-  Widget _reportPhotos(List<String> urls) => Wrap(
-    spacing: 8,
-    children: [
-      for (final (index, url) in urls.indexed)
-        OutlinedButton.icon(
-          onPressed: () => showDialog<void>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: Text('Ảnh minh chứng ${index + 1}'),
-              content: InteractiveViewer(
-                child: Image.network(
-                  url,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => const Text('Không tải được ảnh.'),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Đóng'),
-                ),
-              ],
+  Widget _reportPhotos(List<String> urls) {
+    if (urls.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            const Icon(
+              Icons.photo_library_outlined,
+              size: 13,
+              color: Color(0xFF047857),
             ),
-          ),
-          icon: const Icon(Icons.image_outlined),
-          label: Text('Ảnh ${index + 1}'),
+            const SizedBox(width: 4),
+            Text(
+              'Ảnh minh chứng (${urls.length} ảnh):',
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF047857),
+              ),
+            ),
+          ],
         ),
-    ],
-  );
+        const SizedBox(height: 4),
+        SizedBox(
+          height: 56,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: urls.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (ctx, idx) {
+              final url = urls[idx];
+              return GestureDetector(
+                onTap: () => showPhotoGallery(
+                  context,
+                  urls,
+                  initialIndex: idx,
+                  title: 'Ảnh minh chứng thực địa',
+                ),
+                child: Stack(
+                  children: [
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFCBD5E1)),
+                        color: const Color(0xFFF1F5F9),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Image.network(
+                        url,
+                        width: 56,
+                        height: 56,
+                        // Chỉ giới hạn một chiều khi giải mã để ảnh không bị méo.
+                        cacheWidth: 256,
+                        fit: BoxFit.cover,
+                        loadingBuilder: (context, child, progress) {
+                          if (progress == null) return child;
+                          return const Center(
+                            child: SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Color(0xFF047857),
+                              ),
+                            ),
+                          );
+                        },
+                        errorBuilder: (_, _, _) => Container(
+                          width: 56,
+                          height: 56,
+                          color: const Color(0xFFE2E8F0),
+                          child: const Icon(
+                            Icons.broken_image_rounded,
+                            size: 22,
+                            color: Color(0xFF94A3B8),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 2,
+                      right: 2,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          '${idx + 1}',
+                          style: const TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _button(
     String label,
@@ -321,6 +407,8 @@ class _TaskActionsState extends State<TaskActions> {
               ),
             ),
           ],
+          if (!widget.isOwner && mine != null && mine.imageUrls.isNotEmpty)
+            _reportPhotos(mine.imageUrls),
           if (!widget.isOwner && (mine?.failureReason ?? '').isNotEmpty) ...[
             const SizedBox(height: 3),
             Container(

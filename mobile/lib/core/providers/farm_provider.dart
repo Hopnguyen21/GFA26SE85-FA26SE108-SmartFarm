@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart'
     show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
@@ -7,6 +8,7 @@ import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/app_role.dart';
 import '../utils/user_error.dart';
+import '../widgets/mini_gis_map_picker.dart' show MiniGISMapPicker;
 
 part 'parts/farm_provider_sync.dart';
 part 'parts/farm_provider_structure.dart';
@@ -180,7 +182,10 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
   int _actuatorPollTick = 0;
   Future<void>? _fetchInFlight; // lượt đồng bộ đang chạy (xem fetchFromApi)
   DateTime? _fetchStartedAt;
-  int _techNotifTick = 0;
+  int _notificationTick = 0;
+  // Theo zoneId: số lần liên tiếp không lấy được số đo và lần gần nhất lấy được.
+  final Map<String, int> _telemetryMisses = {};
+  final Map<String, DateTime> _telemetryOkAt = {};
   DateTime?
   _lastAllZonesTelemetryAt; // lần gần nhất tải số đo cho MỌI Zone (không chỉ Zone đang chọn)
   bool _lifecycleObserverAdded = false;
@@ -191,6 +196,8 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       if (_isApiConnected && _realtimeTimer == null)
         _startRealtimeSensorTimer();
+      // Quay lại ứng dụng thì lấy thông báo ngay, không chờ hết chu kỳ.
+      if (_pollsNotifications) unawaited(fetchNotifications());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _realtimeTimer?.cancel();
@@ -210,6 +217,10 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
   void dispose() {
     _isDisposed = true;
     _realtimeTimer?.cancel();
+    for (final t in _actuatorWatchers.values) {
+      t.cancel();
+    }
+    _actuatorWatchers.clear();
     if (_lifecycleObserverAdded) WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -411,6 +422,14 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
 
   // ── Thông báo Hệ Thống (Notifications) ──
   final List<AppNotificationModel> _notifications = [];
+  String? _notificationsError;
+
+  // Thao tác đọc/xoá trên máy: lần tải chạy chen ngang không được ghi đè (xem fetchNotifications).
+  int _notificationRevision = 0;
+  int _notificationWrites = 0;
+
+  /// Lý do lần tải thông báo gần nhất thất bại; null khi tải được.
+  String? get notificationsError => _notificationsError;
 
   List<AppNotificationModel> get notifications => _notifications;
   int get unreadNotificationCount =>
@@ -418,6 +437,9 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
 
   final List<TaskModel> _tasks = [];
   List<TaskModel> get tasks => _tasks;
+
+  /// Tăng mỗi khi công việc được đổi ngay trên máy, để lần tải nền cũ hơn không ghi đè.
+  int _taskRevision = 0;
 
   /// Owner giao thêm Farmer cho task (POST .../assignees). Trả về lỗi hoặc null.
   Future<String?> addTaskAssignees(String taskId, List<String> farmerIds) =>

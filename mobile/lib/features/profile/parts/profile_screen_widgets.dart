@@ -127,29 +127,41 @@ extension _ProfileScreenWidgets on ProfileScreen {
     String title,
     String desc,
     Color color,
+    IconData icon,
   ) {
     final isSelected = provider.currentRole == role;
     return InkWell(
-      onTap: () => provider.switchRole(role),
-      borderRadius: BorderRadius.circular(8),
+      onTap: () {
+        AppHaptics.selection();
+        provider.switchRole(role);
+      },
+      borderRadius: BorderRadius.circular(10),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           children: [
-            Text(title.substring(0, 2), style: const TextStyle(fontSize: 20)),
-            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: isSelected ? 0.15 : 0.08),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: color, size: 20),
+            ),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    title.substring(3),
+                    title,
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
                       color: isSelected ? color : const Color(0xFF374151),
                     ),
                   ),
+                  const SizedBox(height: 2),
                   Text(
                     desc,
                     style: const TextStyle(
@@ -168,6 +180,7 @@ extension _ProfileScreenWidgets on ProfileScreen {
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: color.withValues(alpha: 0.3)),
                 ),
                 child: Text(
                   'Đang dùng',
@@ -179,10 +192,10 @@ extension _ProfileScreenWidgets on ProfileScreen {
                 ),
               )
             else
-              Icon(
+              const Icon(
                 Icons.radio_button_unchecked,
                 size: 18,
-                color: const Color(0xFFCBD5E1),
+                color: Color(0xFFCBD5E1),
               ),
           ],
         ),

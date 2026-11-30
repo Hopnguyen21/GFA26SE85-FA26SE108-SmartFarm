@@ -183,8 +183,10 @@ extension _InventoryScreenStateCard on _InventoryScreenState {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 TextButton.icon(
-                  onPressed: () =>
-                      _showAdjustStockModal(context, provider, item),
+                  onPressed: () {
+                    AppHaptics.light();
+                    _showAdjustStockModal(context, provider, item);
+                  },
                   icon: const Icon(
                     Icons.edit_note,
                     size: 16,
@@ -199,9 +201,10 @@ extension _InventoryScreenStateCard on _InventoryScreenState {
                     ),
                   ),
                   style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 44),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+                      horizontal: 12,
+                      vertical: 8,
                     ),
                     backgroundColor: const Color(0xFFF0F9FF),
                     shape: RoundedRectangleBorder(

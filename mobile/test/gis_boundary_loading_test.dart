@@ -271,7 +271,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('không có node nào được chấm toạ độ: chú giải nói rõ', (
+    testWidgets('không có node nào được chấm toạ độ: ẩn chú giải node', (
       tester,
     ) async {
       await pump(
@@ -280,7 +280,9 @@ void main() {
           _zone({'boundaryGeoJson': _square}),
         ],
       );
-      expect(find.textContaining('Chưa có node nào được chấm'), findsOneWidget);
+      expect(find.textContaining('node trên bản đồ'), findsNothing);
+      expect(find.textContaining('Chưa tải được vị trí node'), findsNothing);
+      expect(find.byIcon(Icons.sensors), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 

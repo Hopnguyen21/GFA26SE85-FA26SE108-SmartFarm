@@ -48,65 +48,71 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
       // Top-Left Realtime HUD Info Badge (4 đỉnh | Diện tích m² chuẩn web - chỉ cho FIELD/ZONE)
       if (widget.level != 'FARM')
         Positioned(
-          top: 8,
+          // Nằm dưới hàng nút chọn loại bản đồ: cùng hàng thì ô diện tích bị che mất trên màn hẹp.
+          top: 42,
           left: 8,
-          child: Container(
-            key: const ValueKey('gis-area-chip'),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: _isPolygonInvalid
-                  ? const Color(0xFFDC2626)
-                  : Colors.white.withValues(alpha: 0.95),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
+          // Ô chỉ để đọc: chạm/kéo xuyên qua để đỉnh nằm dưới ô vẫn thao tác được.
+          child: IgnorePointer(
+            child: Container(
+              key: const ValueKey('gis-area-chip'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
                 color: _isPolygonInvalid
-                    ? const Color(0xFFB91C1C)
-                    : const Color(0xFFCBD5E1),
-                width: 1,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
+                    ? const Color(0xFFDC2626)
+                    : Colors.white.withValues(alpha: 0.95),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: _isPolygonInvalid
+                      ? const Color(0xFFB91C1C)
+                      : const Color(0xFFCBD5E1),
+                  width: 1,
                 ),
-              ],
-            ),
-            child: _polygonPoints.length >= 3
-                ? Text(
-                    '${_polygonPoints.length} đỉnh · Diện tích: ${_formatAreaM2(_calculateApproxAreaM2(_polygonPoints))} m²',
-                    style: TextStyle(
-                      color: _isPolygonInvalid
-                          ? Colors.white
-                          : const Color(0xFF047857),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.grid_view_rounded,
-                        size: 13,
-                        color: Color(0xFF119653),
-                      ),
-                      const SizedBox(width: 5),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 160),
-                        child: Text(
-                          'Cần ít nhất 3 đỉnh (đang có ${_polygonPoints.length})',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.08),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
                   ),
+                ],
+              ),
+              child: _areaChipContent(
+                _polygonPoints.length >= 3
+                    ? Text(
+                        '${_polygonPoints.length} đỉnh · Diện tích: ${_formatAreaM2(_calculateApproxAreaM2(_polygonPoints))} m²',
+                        style: TextStyle(
+                          color: _isPolygonInvalid
+                              ? Colors.white
+                              : const Color(0xFF047857),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      )
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.grid_view_rounded,
+                            size: 13,
+                            color: Color(0xFF119653),
+                          ),
+                          const SizedBox(width: 5),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 160),
+                            child: Text(
+                              'Cần ít nhất 3 đỉnh (đang có ${_polygonPoints.length})',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF0F172A),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
           ),
         ),
 
@@ -188,6 +194,29 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
     ];
   }
 
+  /// Ô số liệu góc trên: vùng đang vẽ, và dòng diện tích Thửa đất mẹ khi vẽ Zone.
+  Widget _areaChipContent(Widget current) {
+    final parentArea = _parentAreaText;
+    if (parentArea == null) return current;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        current,
+        const SizedBox(height: 2),
+        Text(
+          'Thửa đất: $parentArea',
+          key: const ValueKey('gis-parent-area'),
+          style: TextStyle(
+            color: _isPolygonInvalid ? Colors.white : const Color(0xFF0369A1),
+            fontWeight: FontWeight.w700,
+            fontSize: 11,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildMapTypeTab(String type, String label) {
     final isActive = _mapType == type;
     return GestureDetector(
@@ -223,10 +252,13 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
     BuildContext context,
     double currentHeight,
   ) {
+    // Đè lên vùng khác (Thửa đất / Zone) hoặc, ở cấp ZONE, đỉnh ra ngoài Thửa đất: hiện thanh cảnh báo đỏ.
+    final overlapName = widget.isReadOnly ? null : _validity().overlap;
     final showOutsideWarning =
-        !widget.isReadOnly &&
-        widget.level == 'ZONE' &&
-        _hasPointOutsideParent;
+        overlapName != null ||
+        (!widget.isReadOnly &&
+            widget.level == 'ZONE' &&
+            _hasPointOutsideParent);
     return [
       // Floating Controls (Bottom-Right): Nút zoom, GPS & Nút "Mở rộng Map" xanh lá chuẩn Web
       Positioned(
@@ -243,33 +275,33 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                 if (!_isLockedCenter && !widget.isReadOnly) ...[
                   Material(
                     color: Colors.white.withValues(alpha: 0.95),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(8),
                     elevation: 2,
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(8),
                       onTap: () {
                         AppHaptics.light();
                         _openLocationSearch();
                       },
                       child: const SizedBox(
-                        width: 30,
-                        height: 30,
+                        width: 36,
+                        height: 36,
                         child: Icon(
                           Icons.search,
-                          size: 16,
+                          size: 18,
                           color: Color(0xFF0F172A),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 5),
                 ],
                 Material(
                   color: Colors.white.withValues(alpha: 0.95),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(8),
                   elevation: 2,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(8),
                     onTap: () {
                       AppHaptics.selection();
                       final fit = _boundaryCameraFit();
@@ -280,27 +312,27 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                       }
                     },
                     child: const SizedBox(
-                      width: 30,
-                      height: 30,
+                      width: 36,
+                      height: 36,
                       child: Icon(
                         Icons.gps_fixed_rounded,
-                        size: 16,
+                        size: 18,
                         color: Color(0xFF1A73E8),
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 5),
                 Material(
                   color: Colors.white.withValues(alpha: 0.95),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(8),
                   elevation: 2,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       InkWell(
                         borderRadius: const BorderRadius.horizontal(
-                          left: Radius.circular(6),
+                          left: Radius.circular(8),
                         ),
                         onTap: () {
                           AppHaptics.light();
@@ -314,23 +346,23 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                           } catch (_) {}
                         },
                         child: const SizedBox(
-                          width: 28,
-                          height: 30,
+                          width: 32,
+                          height: 36,
                           child: Icon(
                             Icons.add,
-                            size: 16,
+                            size: 18,
                             color: Colors.black87,
                           ),
                         ),
                       ),
                       Container(
                         width: 1,
-                        height: 16,
+                        height: 20,
                         color: const Color(0xFFE2E8F0),
                       ),
                       InkWell(
                         borderRadius: const BorderRadius.horizontal(
-                          right: Radius.circular(6),
+                          right: Radius.circular(8),
                         ),
                         onTap: () {
                           AppHaptics.light();
@@ -344,11 +376,11 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                           } catch (_) {}
                         },
                         child: const SizedBox(
-                          width: 28,
-                          height: 30,
+                          width: 32,
+                          height: 36,
                           child: Icon(
                             Icons.remove,
-                            size: 16,
+                            size: 18,
                             color: Colors.black87,
                           ),
                         ),
@@ -358,19 +390,23 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             // Nút "Mở rộng Map" xanh lá chuẩn Web Image 3
             GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: () {
                 AppHaptics.light();
                 _rebuild(() {
                   _isExpanded = !_isExpanded;
                 });
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _fitAllBoundaries();
+                });
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
+                  horizontal: 12,
+                  vertical: 7.5,
                 ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF119653),
@@ -394,7 +430,7 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                       _isExpanded
                           ? Icons.close_fullscreen_rounded
                           : Icons.open_in_full_rounded,
-                      size: 13,
+                      size: 14,
                       color: Colors.white,
                     ),
                     const SizedBox(width: 5),
@@ -402,7 +438,7 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                       _isExpanded ? 'Thu nhỏ' : 'Mở rộng Map',
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 11.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -450,17 +486,47 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                       width: 14,
                       height: 14,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0284C7).withValues(alpha: 0.15),
+                        color: Colors.white.withValues(alpha: 0.35),
                         borderRadius: BorderRadius.circular(3),
                         border: Border.all(
-                          color: const Color(0xFF0284C7),
+                          color: const Color(0xFF64748B),
+                          width: 1.5,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.15),
+                            blurRadius: 2,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    const Text(
+                      'Thửa đất mẹ',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: Color(0xFF334155),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  if (_otherPolygons.isNotEmpty) ...[
+                    Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0284C7).withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(3),
+                        border: Border.all(
+                          color: const Color(0xFF38BDF8),
                           width: 1.5,
                         ),
                       ),
                     ),
                     const SizedBox(width: 5),
                     const Text(
-                      'Phân khu mẹ',
+                      'Zone khác',
                       style: TextStyle(
                         fontSize: 10.5,
                         color: Color(0xFF334155),
@@ -565,11 +631,13 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                   child: Text(
                     widget.isReadOnly
                         ? 'Ranh giới GIS đang khóa cố định • Bấm "Sửa GIS" để điều chỉnh'
-                        : (showOutsideWarning
+                        : (overlapName != null
+                              ? 'CẢNH BÁO: Đang chồng đè lên "$overlapName"! Vui lòng điều chỉnh lại.'
+                              : showOutsideWarning
                               ? 'CẢNH BÁO: Đỉnh đang nằm ngoài Thửa đất! Vui lòng kéo lại vào trong.'
                               : (_selectedVertexIndex != null
-                                    ? 'Đang chọn đỉnh #${_selectedVertexIndex! + 1}: Chạm vị trí mới hoặc kéo để di chuyển'
-                                    : 'Chạm đỉnh để chọn • Chạm ngoài để thêm đỉnh')),
+                                    ? 'Đang chọn đỉnh #${_selectedVertexIndex! + 1}: Chạm điểm mới hoặc dùng 4 mũi tên vi chỉnh ➔'
+                                    : 'Chạm 1 đỉnh để chọn • Chạm điểm mới để dời • Kéo đĩa giữa để di chuyển ô')),
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 11,
@@ -640,88 +708,6 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
             ),
           ),
         ),
-
-      // Bảng phím vi chỉnh (Nudge D-pad) khi đang chọn 1 đỉnh cụ thể (chỉ khi được phép sửa)
-      if (!widget.isReadOnly && _selectedVertexIndex != null)
-        Positioned(
-          bottom: 42,
-          left: 8,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0F172A).withValues(alpha: 0.95),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFF38BDF8), width: 1.2),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.4),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0284C7).withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    'Đỉnh #${_selectedVertexIndex! + 1}',
-                    style: const TextStyle(
-                      color: Color(0xFF38BDF8),
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                _nudgeBtn(
-                  Icons.arrow_upward,
-                  () => _nudgeSelectedVertex(1.5, 0.0),
-                ),
-                _nudgeBtn(
-                  Icons.arrow_downward,
-                  () => _nudgeSelectedVertex(-1.5, 0.0),
-                ),
-                _nudgeBtn(
-                  Icons.arrow_back,
-                  () => _nudgeSelectedVertex(0.0, -1.5),
-                ),
-                _nudgeBtn(
-                  Icons.arrow_forward,
-                  () => _nudgeSelectedVertex(0.0, 1.5),
-                ),
-              ],
-            ),
-          ),
-        ),
     ];
-  }
-
-  Widget _nudgeBtn(IconData icon, VoidCallback onTap) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2.5),
-      child: Material(
-        color: const Color(0xFF1E293B),
-        borderRadius: BorderRadius.circular(6),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(6),
-          onTap: onTap,
-          child: Container(
-            width: 32,
-            height: 32,
-            alignment: Alignment.center,
-            child: Icon(icon, size: 16, color: Colors.white),
-          ),
-        ),
-      ),
-    );
   }
 }

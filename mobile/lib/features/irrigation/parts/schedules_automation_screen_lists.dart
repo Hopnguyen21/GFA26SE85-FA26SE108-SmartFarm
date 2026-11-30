@@ -350,6 +350,7 @@ extension _SchedulesAutomationScreenStateLists
                   final ok = await provider.toggleScheduleEnabled(
                     sch.scheduleId,
                     val,
+                    zoneId: sch.zoneId,
                   );
                   if (!ok) {
                     messenger.showSnackBar(
@@ -366,7 +367,10 @@ extension _SchedulesAutomationScreenStateLists
             ],
           ),
           Text(
-            '${sch.zoneName} • ${sch.actuatorName}',
+            [
+              sch.zoneName,
+              sch.actuatorName,
+            ].where((x) => x.isNotEmpty).join(' • '),
             style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
           ),
           _scheduleChips(sch, conflict),

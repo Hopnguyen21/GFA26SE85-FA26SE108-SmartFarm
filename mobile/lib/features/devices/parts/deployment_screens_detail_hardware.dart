@@ -145,7 +145,7 @@ extension _DeploymentRequestDetailScreenStateHardware
               TextField(
                 controller: addr,
                 decoration: const InputDecoration(
-                  labelText: 'Hardware address (trên nhãn Node)',
+                  labelText: 'Địa chỉ phần cứng (trên nhãn Node)',
                 ),
               ),
             ],
@@ -215,12 +215,12 @@ extension _DeploymentRequestDetailScreenStateHardware
                 TextField(
                   controller: rssi,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'RSSI (dBm)'),
+                  decoration: const InputDecoration(labelText: 'Cường độ sóng RSSI (dBm)'),
                 ),
                 TextField(
                   controller: snr,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'SNR (dB)'),
+                  decoration: const InputDecoration(labelText: 'Tỷ số tín hiệu SNR (dB)'),
                 ),
                 TextField(
                   controller: latency,

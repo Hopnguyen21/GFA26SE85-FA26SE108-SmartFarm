@@ -14,7 +14,9 @@ import '../models/field_survey_report.dart';
 import '../models/payos_payment_model.dart';
 import 'app_role.dart';
 import 'geocode_result.dart';
-import '../utils/profile_name.dart';
+import 'pending_photo_store.dart';
+import 'recoverable_photo_picker.dart';
+import '../utils/image_metadata.dart';
 import '../utils/user_error.dart';
 export 'geocode_result.dart';
 export '../models/payos_payment_model.dart';
@@ -242,7 +244,10 @@ class ApiService {
         return false;
       }
 
-      final savedUrl = prefs.getString('base_url');
+      // Bản debug: địa chỉ máy chủ người dùng đã lưu ở màn đăng nhập được ưu tiên, không bị trả về mặc định.
+      final savedUrl =
+          (kReleaseMode ? null : prefs.getString(_debugBaseUrlKey)) ??
+          prefs.getString('base_url');
       if (savedUrl != null && savedUrl.isNotEmpty) {
         try {
           setBaseUrl(savedUrl);
@@ -479,7 +484,7 @@ class ApiService {
         'detail': ?_loginDetail(response),
       };
     } catch (e) {
-      return {'error': 'network', 'message': e.toString()};
+      return {'error': 'network', 'message': _viMessage(e.toString())};
     }
   }
 
@@ -529,7 +534,7 @@ class ApiService {
       }
       return {'error': response.statusCode, 'body': response.body};
     } catch (e) {
-      return {'error': 'network', 'message': e.toString()};
+      return {'error': 'network', 'message': _viMessage(e.toString())};
     }
   }
 
@@ -560,6 +565,7 @@ class ApiService {
   static const List<String> _userLocalDataPrefixes = [
     'smartfarm_task_draft_',
     'smartfarm_gis_',
+    RecoverablePhotoPicker.prefsKey,
   ];
   static const String _localDataOwnerKey = 'local_data_owner';
 
@@ -574,6 +580,8 @@ class ApiService {
       }
       await prefs.remove(_localDataOwnerKey);
     } catch (_) {}
+    // Xoá tệp ảnh chờ tải; không chờ để đăng xuất không phụ thuộc vào bộ nhớ thiết bị.
+    PendingPhotoStore.clearAll().ignore();
   }
 
   /// Đăng nhập bằng tài khoản khác chủ dữ liệu cục bộ hiện có → xoá dữ liệu cũ trước.
@@ -653,7 +661,9 @@ class ApiService {
     if (resp == null || !ok.contains(resp.statusCode)) {
       throw Exception(_apiErrorMessage(resp));
     }
-    return resp.body.isEmpty ? null : jsonDecode(resp.body);
+    return resp.bodyBytes.isEmpty
+        ? null
+        : jsonDecode(utf8.decode(resp.bodyBytes));
   }
 
   // ─── Lời mời & quyền Zone của nhân công ──────────
@@ -723,6 +733,24 @@ class ApiService {
         'Zone đang ở trạng thái Vận hành nên không đổi được ranh giới/diện tích. Chuyển Zone về Ngừng hoạt động (Inactive) rồi sửa lại.',
     'exceeds the farm area':
         'Diện tích thửa đất vượt diện tích còn lại của trang trại. Hãy thu nhỏ thửa đất hoặc cập nhật diện tích trang trại trước.',
+    'connection refused':
+        'Không thể kết nối máy chủ backend (kết nối bị từ chối). Vui lòng kiểm tra lại URL máy chủ.',
+    'failed host lookup':
+        'Không tìm thấy địa chỉ máy chủ. Vui lòng kiểm tra lại URL backend hoặc kết nối mạng.',
+    'network is unreachable':
+        'Mạng không khả dụng. Vui lòng kiểm tra kết nối Wi-Fi hoặc 4G/5G.',
+    'connection was aborted':
+        'Kết nối tới máy chủ đã bị ngắt quãng. Vui lòng thử lại.',
+    'timed out':
+        'Kết nối tới máy chủ quá thời gian chờ (timeout). Vui lòng thử lại.',
+    'hóa đơn đã có giao dịch payos đang chờ xử lý':
+        'Hóa đơn đã có giao dịch PayOS đang chờ xử lý. Vui lòng hoàn tất hoặc kiểm tra lại giao dịch hiện có.',
+    'cổng thanh toán payos chưa được cấu hình':
+        'Cổng thanh toán PayOS chưa được cấu hình trên hệ thống. Quản trị viên vui lòng kiểm tra thiết lập PayOS.',
+    'hóa đơn này đã hoàn tất thanh toán':
+        'Hóa đơn này đã được thanh toán đầy đủ.',
+    'hóa đơn đã bị hủy, không thể tạo liên kết thanh toán':
+        'Hóa đơn đã bị hủy, không thể tạo liên kết thanh toán.',
   };
 
   static String _viMessage(String text) {

@@ -51,12 +51,31 @@ extension FarmProviderInventoryProfile on FarmProvider {
     _alerts.clear();
     _tasks.clear();
     _notifications.clear();
+    _notificationsError = null;
+    _telemetryMisses.clear();
+    _telemetryOkAt.clear();
     _clearSeedData();
     _selectedFarmId = '';
     _syncError = null;
     _selectedFieldId = null;
     _selectedZoneIndex = 0;
     _notify();
+  }
+
+  /// Gắn ảnh đã tải lên vào hồ sơ. Chỉ trả true khi máy chủ trả về đúng ảnh đó.
+  Future<bool> updateAvatar(String avatarUrl) async {
+    // Đọc hồ sơ mới nhất để không ghi đè họ tên/số điện thoại bằng dữ liệu cũ trên máy.
+    final current = await AccountApi.getMe();
+    if (current == null) return false;
+    final updated = await AccountApi.updateProfile(
+      '${current['fullName'] ?? ''}',
+      current['phone']?.toString(),
+      avatarUrl: avatarUrl,
+    );
+    if (updated == null || updated['avatarUrl'] != avatarUrl) return false;
+    _me = updated;
+    _notify();
+    return true;
   }
 
   Future<bool> updateProfile({required String fullName, String? phone}) async {

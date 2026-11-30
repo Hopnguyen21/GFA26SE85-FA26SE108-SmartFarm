@@ -89,6 +89,7 @@ class _Line {
 
   /// Dòng dựng từ dự toán chỉ có LOẠI + số lượng: chưa chọn thiết bị cụ thể từ kho (gửi hợp đồng phải chọn xong).
   bool pendingDevice = false;
+  QuotationItem? sourceEstimate;
 
   _Line([QuotationItem? item]) {
     if (item == null) return;
@@ -148,7 +149,7 @@ const _deviceRoleLabels = <String, String>{
 /// Dòng dựng từ dự toán (Owner đã lưu hoặc tính trên máy): thiết bị dự toán chỉ là gợi ý nên bỏ mã/tên cụ thể, giữ loại,
 /// số lượng và đơn giá tham khảo; kỹ thuật viên chọn thiết bị thật từ kho bằng dropdown (đổi giá theo thiết bị đã chọn).
 _Line _lineFromEstimate(QuotationItem i) {
-  final line = _Line(i);
+  final line = _Line(i)..sourceEstimate = i;
   final label = _deviceRoleLabels[i.category];
   if (label != null) {
     line.code.clear();
@@ -294,6 +295,15 @@ class _QuotationEditorState extends State<QuotationEditor> {
     });
   }
 
+  bool _hasEstimateLine(QuotationItem item) => _lines.any(
+    (line) =>
+        identical(line.sourceEstimate, item) ||
+        (item.code.trim().isNotEmpty &&
+            line.category == item.category &&
+            line.code.text.trim().toUpperCase() ==
+                item.code.trim().toUpperCase()),
+  );
+
   Widget _buildProposalReferenceCard() {
     final items = widget.estimateItems ?? const <QuotationItem>[];
     final hasSnapshot =
@@ -424,23 +434,26 @@ class _QuotationEditorState extends State<QuotationEditor> {
                             visualDensity: VisualDensity.compact,
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                           ),
-                          onPressed: () {
-                            setState(() {
-                              _lines.add(_lineFromEstimate(it));
-                            });
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Đã thêm "${it.name}" vào bảng hợp đồng. Vui lòng chọn thiết bị cụ thể từ kho.',
-                                ),
-                                duration: const Duration(seconds: 2),
-                              ),
-                            );
-                          },
+                          onPressed: _hasEstimateLine(it)
+                              ? null
+                              : () {
+                                  if (_hasEstimateLine(it)) return;
+                                  setState(() {
+                                    _lines.add(_lineFromEstimate(it));
+                                  });
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Đã thêm "${it.name}" vào bảng hợp đồng. Vui lòng chọn thiết bị cụ thể từ kho.',
+                                      ),
+                                      duration: const Duration(seconds: 2),
+                                    ),
+                                  );
+                                },
                           icon: const Icon(Icons.add_circle_outline, size: 15),
-                          label: const Text(
-                            'Đưa vào HĐ',
-                            style: TextStyle(fontSize: 12),
+                          label: Text(
+                            _hasEstimateLine(it) ? 'Đã thêm' : 'Đưa vào HĐ',
+                            style: const TextStyle(fontSize: 12),
                           ),
                         ),
                     ],

@@ -41,7 +41,7 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        stage.name.split(' ').first,
+                        displayStageName(stage.name),
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
@@ -90,20 +90,21 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  selectedStage.name,
+                                  displayStageName(selectedStage.name),
                                   style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
                                     color: Colors.white,
                                   ),
                                 ),
-                                Text(
-                                  selectedStage.nameEn,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: Color(0xFF94A3B8),
+                                if (selectedStage.nameEn.trim().isNotEmpty)
+                                  Text(
+                                    selectedStage.nameEn,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xFF94A3B8),
+                                    ),
                                   ),
-                                ),
                               ],
                             ),
                           ),

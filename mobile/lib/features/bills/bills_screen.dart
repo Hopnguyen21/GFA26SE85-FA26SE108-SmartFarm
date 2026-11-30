@@ -638,9 +638,7 @@ class _BillsScreenState extends State<BillsScreen> {
                       ),
                     ),
                   ),
-                  if (b.remainingAmount > 0 &&
-                      b.status != 'Cancelled' &&
-                      b.status != 'Paid')
+                  if (b.canPayOnline)
                     Padding(
                       padding: const EdgeInsets.only(left: 6),
                       child: FilledButton.icon(
@@ -808,9 +806,8 @@ class _BillDetailSheet extends StatelessWidget {
             if (bill.createdByName.isNotEmpty)
               row('Người lập', bill.createdByName),
             if ((bill.notes ?? '').isNotEmpty) row('Ghi chú', bill.notes!),
-            if (bill.remainingAmount > 0 &&
-                bill.status != 'Cancelled' &&
-                bill.status != 'Paid') ...[
+            _buildPayOSTransactions(bill.id),
+            if (bill.canPayOnline) ...[
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
@@ -874,6 +871,133 @@ class _BillDetailSheet extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildPayOSTransactions(String billId) {
+    if (billId.isEmpty) return const SizedBox.shrink();
+    return FutureBuilder<List<PayOSTransactionModel>>(
+      future: PaymentApi.getTransactions(billId),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData ||
+            snapshot.data == null ||
+            snapshot.data!.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        final txs = snapshot.data!;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 10),
+            const Divider(),
+            const SizedBox(height: 4),
+            const Row(
+              children: [
+                Icon(Icons.history_rounded, size: 16, color: Color(0xFF047857)),
+                SizedBox(width: 6),
+                Text(
+                  'Lịch sử giao dịch PayOS',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ...txs.map((tx) {
+              final isPaid = tx.isPaid;
+              final isPending = tx.isPending;
+              final badgeBg = isPaid
+                  ? const Color(0xFFECFDF5)
+                  : (isPending
+                      ? const Color(0xFFFEF3C7)
+                      : const Color(0xFFF1F5F9));
+              final badgeFg = isPaid
+                  ? const Color(0xFF047857)
+                  : (isPending
+                      ? const Color(0xFFB45309)
+                      : const Color(0xFF64748B));
+              final statusText = payOSStatusLabel(tx.status);
+              final timeStr = tx.createdAtUtc != null
+                  ? '${tx.createdAtUtc!.toLocal().hour.toString().padLeft(2, '0')}:${tx.createdAtUtc!.toLocal().minute.toString().padLeft(2, '0')} ${tx.createdAtUtc!.toLocal().day}/${tx.createdAtUtc!.toLocal().month}/${tx.createdAtUtc!.toLocal().year}'
+                  : '—';
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                'Mã GD #${tx.orderCode}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: badgeBg,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  statusText,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: badgeFg,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            timeStr,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF94A3B8),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      formatMoney(tx.amount),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        );
+      },
     );
   }
 }

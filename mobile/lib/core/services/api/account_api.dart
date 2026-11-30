@@ -83,23 +83,24 @@ abstract final class AccountApi {
         '${ApiService.baseUrl}/api/v1/users/me',
       );
       if (resp == null || resp.statusCode != 200) return null;
-      final decoded = jsonDecode(resp.body);
+      final decoded = jsonDecode(utf8.decode(resp.bodyBytes));
       if (decoded is Map<String, dynamic>) return decoded;
     } catch (_) {}
     return null;
   }
 
-  /// Cập nhật họ tên và số điện thoại của tài khoản đang đăng nhập (PUT /users/me).
+  /// Cập nhật hồ sơ của tài khoản đang đăng nhập (PUT /users/me). Bỏ trống [avatarUrl] thì giữ ảnh hiện tại.
   static Future<Map<String, dynamic>?> updateProfile(
     String fullName,
-    String? phone,
-  ) async {
+    String? phone, {
+    String? avatarUrl,
+  }) async {
     final resp = await ApiService._putWithAuth(
       '${ApiService.baseUrl}/api/v1/users/me',
-      {'fullName': fullName, 'phone': phone},
+      {'fullName': fullName, 'phone': phone, 'avatarUrl': ?avatarUrl},
     );
     if (resp == null || resp.statusCode != 200) return null;
-    return jsonDecode(resp.body) as Map<String, dynamic>;
+    return jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
   }
 
   // ─── Mật khẩu tài khoản ─────────────────────────────────────────────

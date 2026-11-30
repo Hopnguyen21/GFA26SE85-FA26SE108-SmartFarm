@@ -291,7 +291,7 @@ void main() {
       expect(find.text('Chi tiết lắp đặt'), findsOneWidget);
       expect(find.text('Lắp đặt thiết bị mới'), findsOneWidget);
       expect(find.text('Dịch vụ: Đang xử lý'), findsOneWidget);
-      expect(find.text('Hợp đồng: Đã thanh toán 30% cọc'), findsOneWidget);
+      expect(find.text('Hợp đồng: Đã khai báo cọc 30%'), findsOneWidget);
       expect(find.text('Lắp đặt IoT'), findsOneWidget);
       expect(find.text('NEW_INSTALL'), findsNothing);
       expect(find.text('3 node đã chấm trên bản đồ'), findsOneWidget);
@@ -705,7 +705,7 @@ void main() {
       expect(find.text('✓ Đã Ký & Thanh toán 30%'), findsOneWidget);
       expect(find.textContaining('Tổng cộng (gồm VAT'), findsOneWidget);
       expect(find.text('13.500.000 đ'), findsWidgets);
-      expect(find.text('SỐ TIỀN TẠM ỨNG 30% ĐÃ THANH TOÁN:'), findsOneWidget);
+      expect(find.text('SỐ TIỀN TẠM ỨNG 30% ĐÃ KHAI BÁO:'), findsOneWidget);
       expect(find.text('4.050.000 đ'), findsWidgets);
       expect(find.text('Soạn báo giá & hợp đồng'), findsNothing);
       await tester.tap(find.text('Xem hợp đồng (đã khóa)'));
@@ -726,7 +726,7 @@ void main() {
     (tester) async {
       quote = 'SentToOwner';
       await pump(tester);
-      expect(find.text('Cần Owner Ký tên & Cọc 30%'), findsOneWidget);
+      expect(find.text('Cần Chủ trang trại Ký tên & Cọc 30%'), findsOneWidget);
       expect(find.text('Xem / sửa báo giá & hợp đồng'), findsOneWidget);
       expect(find.text('Xem hợp đồng (đã khóa)'), findsNothing);
     },
@@ -1033,9 +1033,8 @@ Future<void> _addProposals(WidgetTester tester) async {
   await tester.ensureVisible(title);
   await tester.tap(title);
   await tester.pumpAndSettle();
-  final count = find.text('Đưa vào HĐ').evaluate().length;
-  for (var i = 0; i < count; i++) {
-    final btn = find.text('Đưa vào HĐ').at(i);
+  while (find.text('Đưa vào HĐ').evaluate().isNotEmpty) {
+    final btn = find.text('Đưa vào HĐ').first;
     await tester.ensureVisible(btn);
     await tester.tap(btn);
     await tester.pumpAndSettle();

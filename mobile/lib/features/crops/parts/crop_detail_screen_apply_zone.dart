@@ -84,7 +84,7 @@ extension _CropDetailScreenStateApplyZone on _CropDetailScreenState {
                       initialValue: selectedZoneId,
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'Zone',
+                        labelText: 'Chọn Khu vực (Zone)',
                         border: OutlineInputBorder(),
                       ),
                       items: [

@@ -433,7 +433,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
     final sev = '${r['severity']}';
     final current = currentValueOf(
       code,
-      telemetryFresh: zone.telemetryIsFresh,
+      telemetryFresh: zone.isFresh(canonicalParameter(code) ?? code),
       temp: zone.currentTemp.toDouble(),
       soil: zone.currentSoilMoisture.toDouble(),
       humidity: zone.currentHumidity.toDouble(),

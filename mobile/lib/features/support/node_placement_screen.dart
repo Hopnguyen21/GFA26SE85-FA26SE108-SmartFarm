@@ -7,6 +7,7 @@ import '../../core/models/models.dart' show BusinessParameters, ZoneModel;
 import '../../core/services/api_service.dart';
 import '../../core/services/gps_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/description_photos.dart';
 import '../../core/widgets/state_views.dart';
 import 'acceptance_report.dart';
 import 'gateway_activation_flow.dart';
@@ -947,7 +948,7 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
     try {
       parts = await DeploymentApi.getTechnicianSpareParts();
     } catch (e) {
-      _snack('Không tải được kho Technician: ${friendlyError(e)}', error: true);
+      _snack('Không tải được kho kỹ thuật viên: ${friendlyError(e)}', error: true);
       return;
     }
     final re = RegExp(r'SENSOR|CẢM BIẾN|DHT|SHT|CO2|RS485|NHIỆT|ẨM|VI KHÍ HẬU');
@@ -986,7 +987,7 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
       ]);
       await _load();
       _snack(
-        'Đã lưu ${picked.length} cảm biến cho Node ${d.hardwareAddress}; kho Technician do backend trừ.',
+        'Đã lưu ${picked.length} cảm biến cho Node ${d.hardwareAddress}; kho kỹ thuật viên do backend trừ.',
       );
     } catch (e) {
       _snack(
@@ -1128,7 +1129,9 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
     final slots = contractSlots(_quotation?.items ?? const []);
     final total = matchNodeSlots(slots, _devices).slots.length;
     final placed = _devices.where(_isPlaced).length;
-    final note = '${_sr['inspectionNotes'] ?? _sr['description'] ?? ''}'.trim();
+    final note = descriptionSummary(
+      '${_sr['inspectionNotes'] ?? _sr['description'] ?? ''}',
+    );
     Widget fact(String k, String v) => Text.rich(
       TextSpan(
         children: [
@@ -3134,7 +3137,7 @@ class _SensorConfigDialogState extends State<_SensorConfigDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Chọn cảm biến từ kho Technician để gán vào đúng Node. Không cần cấp phát cảm biến riêng.',
+                'Chọn cảm biến từ kho kỹ thuật viên để gán vào đúng Node. Không cần cấp phát cảm biến riêng.',
                 style: TextStyle(fontSize: 12, color: AppColors.textMuted),
               ),
               const SizedBox(height: 8),

@@ -63,7 +63,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.textContaining('Owner không tự lập hợp đồng'), findsOneWidget);
+    expect(find.textContaining('không tự lập hợp đồng'), findsOneWidget);
     expect(find.text('Ký & lưu hợp đồng'), findsNothing);
     expect(find.byType(TextField), findsNothing);
     expect(tester.takeException(), isNull);

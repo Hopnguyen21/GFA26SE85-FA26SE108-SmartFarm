@@ -1,4 +1,5 @@
 import '../../core/services/api_service.dart';
+import '../../core/utils/profile_name.dart' show displayCropName;
 import '../../core/utils/user_error.dart';
 
 /// Số ngày dự kiến mặc định của vụ tạo kèm Zone (giống web).
@@ -115,8 +116,8 @@ Future<StartSeasonResult> startSeasonForZone(
 /// Chỉ là hiển thị phía app, không ghi ngược lên backend.
 String seasonCropLabel(Map<String, dynamic> season, String zoneCurrentCrop) {
   final own = '${season['cropName'] ?? ''}'.trim();
-  if (own.isNotEmpty && own != 'null') return own;
+  if (own.isNotEmpty && own != 'null') return displayCropName(own);
   final zoneCrop = zoneCurrentCrop.trim();
   if (zoneCrop.isEmpty || zoneCrop.startsWith('Chưa gán cây')) return '—';
-  return zoneCrop;
+  return displayCropName(zoneCrop);
 }

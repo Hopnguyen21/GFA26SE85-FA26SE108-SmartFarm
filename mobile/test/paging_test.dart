@@ -34,4 +34,41 @@ void main() {
     expect(parseTime(''), isNull);
     expect(parseTime(null), isNull);
   });
+
+  test('formatDate, formatDateTime, formatTimeOnly xử lý chuẩn định dạng địa phương', () {
+    final dt = DateTime(2026, 11, 28, 8, 5);
+    expect(formatDate(dt), '28/11/2026');
+    expect(formatDate('2026-11-28'), '28/11/2026');
+    expect(formatDate(null), '—');
+
+    expect(formatDateTime(dt), '28/11/2026 08:05');
+    expect(formatDateTime(null), '—');
+
+    expect(formatTimeOnly(dt), '08:05');
+    expect(formatTimeOnly('07:30:00'), '07:30');
+    expect(formatTimeOnly('7:5'), '07:05');
+    expect(formatTimeOnly(null), '—');
+  });
+
+  test('formatRelativeTime xử lý lệch giờ, vừa xong, phút, giờ, hôm qua, cũ hơn', () {
+    final now = DateTime(2026, 11, 28, 14, 0);
+
+    // Vừa xong và lệch đồng hồ tương lai
+    expect(formatRelativeTime(now.add(const Duration(minutes: 2)), now: now), 'Vừa xong');
+    expect(formatRelativeTime(now.subtract(const Duration(seconds: 30)), now: now), 'Vừa xong');
+
+    // Phút trước
+    expect(formatRelativeTime(now.subtract(const Duration(minutes: 15)), now: now), '15 phút trước');
+
+    // Giờ trước trong ngày
+    expect(formatRelativeTime(now.subtract(const Duration(hours: 3)), now: now), '3 giờ trước');
+
+    // Hôm qua
+    final yesterday = DateTime(2026, 11, 27, 9, 15);
+    expect(formatRelativeTime(yesterday, now: now), 'Hôm qua 09:15');
+
+    // Ngày cũ hơn
+    final old = DateTime(2026, 11, 20, 16, 45);
+    expect(formatRelativeTime(old, now: now), '20/11/2026 16:45');
+  });
 }

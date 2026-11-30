@@ -20,6 +20,11 @@ abstract final class MediaApi {
       throw Exception('Dung lượng tệp vượt quá giới hạn cho phép (20 MB).');
     }
 
+    // Link ảnh là công khai: gỡ toạ độ GPS và siêu dữ liệu ở đây để mọi luồng tải lên đều được áp dụng.
+    final payload = stripImageMetadata(
+      bytes is Uint8List ? bytes : Uint8List.fromList(bytes),
+    );
+
     Future<http.Response> send() async {
       final uploadUri = Uri.parse('${ApiService.baseUrl}/api/v1/media/upload');
       ApiService._assertSecureRequest(uploadUri);
@@ -34,7 +39,7 @@ abstract final class MediaApi {
 
       final multipartFile = http.MultipartFile.fromBytes(
         'File',
-        bytes,
+        payload,
         filename: fileName,
       );
       request.files.add(multipartFile);

@@ -670,14 +670,13 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
             const SizedBox(width: 8),
             Expanded(
               child: _quickTile(
-                Icons.assignment_outlined,
-                const Color(0xFFE0F2FE),
-                const Color(0xFF0369A1),
-                'Công việc của tôi',
-                '$todoCount việc đang chờ',
-                () => _openAlertsTasks(2),
-                badgeText: todoCount > 0 ? '$todoCount' : null,
-                badgeColor: const Color(0xFF0284C7),
+                Icons.emergency,
+                const Color(0xFFFEE2E2),
+                const Color(0xFFDC2626),
+                'Dừng khẩn cấp',
+                'Ngắt toàn bộ máy bơm',
+                () => _confirmEmergencyStop(provider),
+                border: const Color(0xFFFECACA),
               ),
             ),
           ],
@@ -687,12 +686,14 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
           children: [
             Expanded(
               child: _quickTile(
-                Icons.place_outlined,
-                const Color(0xFFFEF3C7),
-                const Color(0xFFB45309),
-                'Bản đồ GIS & Node',
-                'Xem vị trí cảm biến thực địa',
-                () => _goTab(2),
+                Icons.assignment_outlined,
+                const Color(0xFFE0F2FE),
+                const Color(0xFF0369A1),
+                'Công việc của tôi',
+                '$todoCount việc đang chờ',
+                () => _openAlertsTasks(2),
+                badgeText: todoCount > 0 ? '$todoCount' : null,
+                badgeColor: const Color(0xFF0284C7),
               ),
             ),
             const SizedBox(width: 8),
@@ -713,7 +714,202 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: _quickTile(
+                Icons.place_outlined,
+                const Color(0xFFFEF3C7),
+                const Color(0xFFB45309),
+                'Bản đồ GIS & Node',
+                'Xem vị trí cảm biến thực địa',
+                () => _goTab(2),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _quickTile(
+                Icons.analytics_outlined,
+                const Color(0xFFF3E8FF),
+                const Color(0xFF7E22CE),
+                'Lịch sử cảm biến',
+                'Biểu đồ & số đo vi khí hậu',
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const MonitoringHistoryScreen(),
+                  ),
+                ),
+                border: const Color(0xFFE9D5FF),
+              ),
+            ),
+          ],
+        ),
       ],
+    );
+  }
+
+  /// Banner lời mời tham gia Farm từ Chủ trang trại gửi tới Farmer
+  Widget _buildInvitationBanner(
+    FarmProvider provider,
+    List<Map<String, dynamic>> invitations,
+  ) {
+    if (invitations.isEmpty) return const SizedBox.shrink();
+    final first = invitations.first;
+    final farmName = '${first['farmName'] ?? 'Trang trại mới'}';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFFEFF6FF), Color(0xFFDBEAFE)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF93C5FD), width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF3B82F6).withValues(alpha: 0.08),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0284C7),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.mail_outline,
+                  size: 20,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text(
+                          'LỜI MỜI THAM GIA NÔNG TRẠI',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF0369A1),
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        if (invitations.length > 1) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0284C7),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '+${invitations.length - 1}',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Chủ trang trại mời bạn làm Nông dân phụ trách tại "$farmName".',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF0F172A),
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              OutlinedButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const FarmInvitationsScreen(),
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF0369A1),
+                  side: const BorderSide(color: Color(0xFF93C5FD)),
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text(
+                  'Xem tất cả',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                onPressed: _loadingInvitations
+                    ? null
+                    : () => _acceptInvitation(first, provider),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _kGreen,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: _loadingInvitations
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.check_circle_outline, size: 16),
+                label: Text(
+                  _loadingInvitations ? 'Đang tham gia...' : 'Chấp nhận ngay',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

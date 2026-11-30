@@ -41,22 +41,17 @@ abstract final class AiApi {
   }
 
   // ─── 13. AI History ──────────────────────────────────────────────────
-  /// Lấy lịch sử hội thoại và khuyến nghị AI của một Zone
+  /// Lấy lịch sử hội thoại và khuyến nghị AI của một Zone. NÉM lỗi khi không tải được.
   static Future<List<Map<String, dynamic>>> getAiHistory(String zoneId) async {
-    try {
-      final resp = await ApiService._getWithAuth(
+    final data = ApiService._decodeUtf8OrThrow(
+      await ApiService._getWithAuth(
         '${ApiService.baseUrl}/api/v1/zones/$zoneId/ai/history',
-      );
-      if (resp != null && resp.statusCode == 200) {
-        final data = jsonDecode(resp.body);
-        if (data is Map<String, dynamic> && data['recommendations'] is List) {
-          return List<Map<String, dynamic>>.from(data['recommendations']);
-        } else if (data is List) {
-          return List<Map<String, dynamic>>.from(data);
-        }
-      }
-    } catch (_) {}
-    return [];
+      ),
+    );
+    final list = data is Map ? data['recommendations'] : data;
+    return list is List
+        ? ApiService._asMapList(list)
+        : <Map<String, dynamic>>[];
   }
 
   // ─── 14. Apply AI Recommendation ───────────────────────────────────────

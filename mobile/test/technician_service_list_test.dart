@@ -220,7 +220,7 @@ void main() {
     (tester) async {
       route(quotation: {'status': 'SignedByOwner'}, nodes: 3);
       await pumpList(tester);
-      expect(find.text('Đã thanh toán 30% cọc'), findsWidgets);
+      expect(find.text('Đã khai báo cọc 30%'), findsWidgets);
       expect(find.text('3 node đã chấm trên bản đồ'), findsWidgets);
 
       // Không tải được bản đồ: không hiện số node (web điền sẵn 4, mobile không).

@@ -376,7 +376,7 @@ class _GatewayCardState extends State<_GatewayCard> {
                                 });
                               },
                               icon: const Icon(Icons.refresh, size: 16),
-                              label: const Text('Thử lại (Retry OTA)'),
+                              label: const Text('Thử lại cập nhật OTA'),
                             ),
                           ],
                         ],
@@ -647,7 +647,7 @@ class _GatewayCardState extends State<_GatewayCard> {
               ],
             ),
             Text(
-              'MAC ${b.gateway.macAddress} · ${b.devices.length} node · Yêu cầu ${b.request.status}',
+              'MAC ${b.gateway.macAddress} · ${b.devices.length} node · Yêu cầu: ${deploymentStatusLabels[b.request.status] ?? b.request.status}',
               style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
             ),
             if (_busy) const LinearProgressIndicator(minHeight: 2),
@@ -662,7 +662,7 @@ class _GatewayCardState extends State<_GatewayCard> {
                 TextButton.icon(
                   onPressed: _busy ? null : _firmware,
                   icon: const Icon(Icons.memory, size: 16),
-                  label: const Text('Firmware'),
+                  label: const Text('Phần sụn (Firmware)'),
                 ),
                 TextButton.icon(
                   onPressed: _busy ? null : _checkMqtt,

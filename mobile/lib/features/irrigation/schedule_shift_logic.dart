@@ -27,6 +27,29 @@ int? minutesOfDay(String startTime) {
   return h * 60 + min;
 }
 
+/// Điền tên Zone và tên thiết bị cho lịch từ dữ liệu đã tải (API lịch chỉ trả mã). Không tìm thấy thì để trống.
+List<ScheduleModel> nameSchedules(
+  Iterable<ScheduleModel> list,
+  Iterable<ZoneModel> zones,
+  Iterable<ActuatorModel> actuators,
+) {
+  final zoneNames = {for (final z in zones) z.zoneId.toLowerCase(): z.name};
+  final actuatorNames = {
+    for (final a in actuators) a.actuatorId.toLowerCase(): a.name,
+  };
+  return [
+    for (final s in list)
+      s.copyWith(
+        zoneName: s.zoneName.isNotEmpty
+            ? s.zoneName
+            : zoneNames[s.zoneId.toLowerCase()],
+        actuatorName: s.actuatorName.isNotEmpty
+            ? s.actuatorName
+            : actuatorNames[s.actuatorId.toLowerCase()],
+      ),
+  ];
+}
+
 /// Sắp xếp theo tên Zone rồi theo giờ bắt đầu (lịch sai giờ xếp cuối); không đổi danh sách gốc.
 List<ScheduleModel> sortedSchedules(Iterable<ScheduleModel> list) {
   final out = list.toList();

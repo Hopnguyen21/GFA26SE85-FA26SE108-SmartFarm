@@ -351,7 +351,7 @@ extension _FarmsManagementScreenCards on FarmsManagementScreen {
                     children: [
                       _buildZoneMiniMetric(
                         Icons.water_drop,
-                        zone.telemetryIsFresh
+                        zone.isFresh('SoilMoisture')
                             ? '${zone.currentSoilMoisture}%'
                             : '—',
                         const Color(0xFF10B981),
@@ -359,7 +359,9 @@ extension _FarmsManagementScreenCards on FarmsManagementScreen {
                       const SizedBox(width: 8),
                       _buildZoneMiniMetric(
                         Icons.thermostat,
-                        zone.telemetryIsFresh ? '${zone.currentTemp}°C' : '—',
+                        zone.isFresh('Temperature')
+                            ? '${zone.currentTemp}°C'
+                            : '—',
                         const Color(0xFFD97706),
                       ),
                       const SizedBox(width: 8),

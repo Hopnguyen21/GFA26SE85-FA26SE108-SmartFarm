@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../core/services/photo_upload.dart';
+import '../../core/services/recoverable_photo_picker.dart';
+import '../../core/utils/description_photos.dart';
+import '../../core/widgets/photo_strip.dart';
 import 'quotation_editor.dart';
 import 'acceptance_report.dart';
 import 'acceptance_report_flow.dart';
@@ -11,13 +15,36 @@ import '../../core/providers/farm_provider.dart';
 import '../../core/models/iot_deployment.dart';
 import '../../core/services/api_service.dart';
 import '../../core/services/app_role.dart';
-import '../../core/utils/paging.dart';
 import '../../core/widgets/paged_list.dart';
 import '../../core/widgets/state_views.dart';
 import 'service_board_logic.dart';
 import '../../core/utils/user_error.dart';
 import 'technician_maintenance_screen.dart'
     show serviceStatusLabels, serviceStatusColor, serviceStatusOf;
+
+/// Nội dung form đang soạn: giữ lại khi chưa gửi được (chạm ra ngoài, lỗi mạng, bị chặn...). Bấm "Huỷ" thì bỏ.
+class _SupportDraft {
+  final String zoneId;
+  final String? deploymentId;
+  final String type;
+  final String code;
+  final String title;
+  final String description;
+  final List<String> photos;
+
+  /// Ảnh chưa tải lên được.
+  final List<PreparedPhoto> pending;
+  const _SupportDraft({
+    required this.zoneId,
+    required this.deploymentId,
+    required this.type,
+    required this.code,
+    required this.title,
+    required this.description,
+    required this.photos,
+    required this.pending,
+  });
+}
 
 /// Hỗ trợ kỹ thuật cho Farm Owner: danh sách và tạo yêu cầu bảo trì thiết bị
 /// (GET /api/v1/service-requests, POST /api/v1/farms/{farmId}/service-requests).
@@ -37,6 +64,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
   int _gen = 0; // đổi sau mỗi lần tải để thẻ đọc lại báo giá/triển khai
   bool _loading = true;
   String? _error;
+  _SupportDraft? _draft;
 
   static const _failureCodes = kServiceFailureCodes;
 
@@ -104,7 +132,8 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
       );
       return;
     }
-    var zoneId = zones.first.zoneId;
+    final saved = zones.any((z) => z.zoneId == _draft?.zoneId) ? _draft : null;
+    var zoneId = saved?.zoneId ?? zones.first.zoneId;
     String? deploymentId;
     List<DeploymentRequest> deployments = [];
     try {
@@ -113,21 +142,104 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
       // Không tải được danh sách: vẫn tạo được yêu cầu không liên kết.
     }
     if (!mounted) return;
-    var type = 'INSTALLATION';
-    var code = _incidentCodes.first;
+    if (deployments.any(
+      (d) => d.zoneId == zoneId && d.requestId == saved?.deploymentId,
+    )) {
+      deploymentId = saved!.deploymentId;
+    }
+    var type = saved?.type ?? 'INSTALLATION';
+    var code = saved?.code ?? _incidentCodes.first;
     final zoneName0 = zones.first.name;
     final title = TextEditingController(
-      text: 'Khảo sát & báo giá thiết bị IoT cho $zoneName0',
+      text: saved?.title ?? 'Khảo sát & báo giá thiết bị IoT cho $zoneName0',
     );
     final description = TextEditingController(
       text:
+          saved?.description ??
           'Đề nghị khảo sát và thống nhất thiết bị cần lắp đặt/bổ sung cho $zoneName0.',
     );
+    // Dùng chung với bản nháp: ảnh tải xong sau khi hộp thoại đã đóng vẫn không mất.
+    final photos = saved?.photos ?? <String>[];
+    final pending = saved?.pending ?? <PreparedPhoto>[];
+    // Backend chỉ có failureCode + description: tiêu đề đưa vào đầu mô tả để kỹ thuật viên thấy, link ảnh ở cuối.
+    String composed() => composeWithPhotos(
+      '${title.text.trim()}\n\n${description.text.trim()}',
+      photos,
+    );
+    String? photoError;
     var isUploadingImage = false;
+    var recoveryChecked = false;
+    final photoOwner = 'support:${locked?.zoneId ?? 'all'}';
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setLocal) => AlertDialog(
+        builder: (context, setLocal) {
+          // Khoá nút "Gửi" khi đang xử lý ảnh, để ảnh không bị gửi thiếu.
+          Future<void> runPhotoTask(Future<void> Function() task) async {
+            if (isUploadingImage) return;
+            setLocal(() {
+              isUploadingImage = true;
+              photoError = null;
+            });
+            try {
+              await task();
+            } catch (e) {
+              photoError = 'Tải ảnh thất bại: ${userFacingError(e)}';
+            } finally {
+              if (context.mounted) {
+                setLocal(() => isUploadingImage = false);
+              }
+            }
+          }
+
+          Future<void> attachPhoto(Future<XFile?> Function() source) =>
+              runPhotoTask(() async {
+                final file = await source();
+                if (file == null) return;
+                final photo = await PreparedPhoto.fromFile(file);
+                try {
+                  photos.add(await photo.upload('service_requests'));
+                } catch (_) {
+                  pending.add(photo);
+                  rethrow;
+                }
+              });
+
+          Future<void> retryPending() => runPhotoTask(() async {
+            while (pending.isNotEmpty) {
+              final photo = pending.first;
+              photos.add(await photo.upload('service_requests'));
+              pending.remove(photo);
+            }
+          });
+
+          Future<void> pickOrCapturePhoto(bool isCamera) => attachPhoto(
+            () => RecoverablePhotoPicker.pick(
+              owner: photoOwner,
+              source: isCamera ? ImageSource.camera : ImageSource.gallery,
+            ),
+          );
+
+          if (!recoveryChecked) {
+            recoveryChecked = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (context.mounted) {
+                attachPhoto(() => RecoverablePhotoPicker.recover(photoOwner));
+              }
+            });
+          }
+
+          // Yêu cầu lắp đặt mới lưu vào ghi chú triển khai (1000 ký tự); còn lại là mô tả phiếu (2000).
+          final limit = type == 'INSTALLATION' && deploymentId == null
+              ? 1000
+              : 2000;
+          final length = composed().length;
+          final tooLong = length > limit;
+
+          // Đang tải ảnh thì không đóng bằng cách chạm ra ngoài/nút Back, tránh mở lại và gửi khi ảnh chưa tới.
+          return PopScope(
+          canPop: !isUploadingImage,
+          child: AlertDialog(
           title: const Text('Tạo yêu cầu hỗ trợ'),
           content: SingleChildScrollView(
             child: Column(
@@ -230,6 +342,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
                   ),
                 TextField(
                   controller: title,
+                  onChanged: (_) => setLocal(() {}),
                   maxLength: 150,
                   decoration: const InputDecoration(
                     labelText: 'Tiêu đề yêu cầu *',
@@ -237,79 +350,111 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
                 ),
                 TextField(
                   controller: description,
+                  onChanged: (_) => setLocal(() {}),
                   maxLines: 3,
                   decoration: const InputDecoration(
                     labelText: 'Mô tả chi tiết *',
                   ),
                 ),
                 const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF0F766E),
-                      side: const BorderSide(color: Color(0xFF0F766E)),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF0F766E),
+                        side: const BorderSide(color: Color(0xFF0F766E)),
+                      ),
+                      onPressed: isUploadingImage
+                          ? null
+                          : () => pickOrCapturePhoto(true),
+                      icon: isUploadingImage
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(
+                              Icons.photo_camera_outlined,
+                              size: 16,
+                            ),
+                      label: const Text(
+                        'Chụp ảnh',
+                        style: TextStyle(fontSize: 12),
+                      ),
                     ),
-                    onPressed: isUploadingImage
-                        ? null
-                        : () async {
-                            final picked = await FilePicker.pickFile(
-                              type: FileType.custom,
-                              allowedExtensions: const [
-                                'jpg',
-                                'jpeg',
-                                'png',
-                                'webp',
-                              ],
-                            );
-                            if (picked == null) return;
-                            final bytes = await picked.readAsBytes();
-                            if (bytes.isEmpty) return;
-                            setLocal(() => isUploadingImage = true);
-                            try {
-                              final upload = await MediaApi.uploadFile(
-                                bytes: bytes,
-                                fileName: picked.name,
-                                folder: 'service_requests',
-                              );
-                              if (upload.secureUrl.isNotEmpty) {
-                                final current = description.text.trim();
-                                description.text = current.isEmpty
-                                    ? 'Ảnh hiện trường: ${upload.secureUrl}'
-                                    : '$current\n\nẢnh hiện trường: ${upload.secureUrl}';
-                              }
-                            } catch (e) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'Tải ảnh thất bại: ${userFacingError(e)}',
-                                    ),
-                                  ),
-                                );
-                              }
-                            } finally {
-                              setLocal(() => isUploadingImage = false);
-                            }
-                          },
-                    icon: isUploadingImage
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(
-                            Icons.add_photo_alternate_outlined,
-                            size: 16,
-                          ),
-                    label: Text(
-                      isUploadingImage
-                          ? 'Đang tải ảnh...'
-                          : 'Đính kèm ảnh hiện trường (Cloudinary)',
-                      style: const TextStyle(fontSize: 12),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF0F766E),
+                        side: const BorderSide(color: Color(0xFF0F766E)),
+                      ),
+                      onPressed: isUploadingImage
+                          ? null
+                          : () => pickOrCapturePhoto(false),
+                      icon: const Icon(
+                        Icons.add_photo_alternate_outlined,
+                        size: 16,
+                      ),
+                      label: const Text(
+                        'Chọn ảnh',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+                if (photos.isNotEmpty || pending.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: PhotoStrip(
+                        urls: photos,
+                        pending: [for (final photo in pending) photo.bytes],
+                        onRemove: isUploadingImage
+                            ? null
+                            : (i) => setLocal(() => photos.removeAt(i)),
+                        onRemovePending: isUploadingImage
+                            ? null
+                            : (i) => setLocal(() => pending.removeAt(i)),
+                      ),
                     ),
                   ),
-                ),
+                if (pending.isNotEmpty)
+                  Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '${pending.length} ảnh chưa tải lên: thử lại hoặc xoá trước khi gửi',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF92400E),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: isUploadingImage ? null : retryPending,
+                        icon: const Icon(Icons.cloud_upload_outlined, size: 16),
+                        label: const Text('Thử tải lại'),
+                      ),
+                    ],
+                  ),
+                if (photoError != null)
+                  Text(
+                    photoError!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFFDC2626),
+                    ),
+                  ),
+                if (tooLong)
+                  Text(
+                    'Nội dung quá dài: $length/$limit ký tự (tính cả link ảnh). Hãy rút gọn mô tả hoặc bỏ bớt ảnh.',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFFDC2626),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -319,15 +464,34 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
               child: const Text('Huỷ'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Gửi'),
+              onPressed: isUploadingImage || pending.isNotEmpty || tooLong
+                  ? null
+                  : () => Navigator.pop(context, true),
+              child: Text(isUploadingImage ? 'Đang tải ảnh...' : 'Gửi'),
             ),
           ],
         ),
-      ),
-    );
+        );
+      },
+    ),
+  );
     final bodyText = description.text.trim();
     final titleText = title.text.trim();
+    if (ok == false) {
+      _draft = null;
+      return;
+    }
+    final draft = _SupportDraft(
+      zoneId: zoneId,
+      deploymentId: deploymentId,
+      type: type,
+      code: code,
+      title: title.text,
+      description: description.text,
+      photos: photos,
+      pending: pending,
+    );
+    _draft = draft;
     // Không dispose controller ở đây: hộp thoại đã pop nhưng hiệu ứng đóng vẫn dựng lại ô nhập; dispose sớm gây lỗi
     // "Assertion failed ... _dependents.isEmpty" (màn đỏ). Controller nhỏ, tự được thu gom.
     if (ok != true || !mounted) return;
@@ -337,8 +501,9 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
       );
       return;
     }
-    // Backend chỉ có failureCode + description: tiêu đề đưa vào đầu mô tả để kỹ thuật viên thấy.
-    final text = '$titleText\n\n$bodyText';
+    final text = composed();
+    var sent = false;
+    _draft = null; // đang gửi; khôi phục ở finally nếu không thành công
     try {
       // Lắp đặt / bổ sung thiết bị mà KHÔNG liên kết một yêu cầu triển khai có sẵn: tạo YÊU CẦU TRIỂN KHAI MỚI cho Zone (đi đủ luồng
       // khảo sát → báo giá → ký cọc → gắn Node). Không tạo phiếu rời: backend sẽ gắn phiếu vào đợt cũ đã hoàn tất và đánh dấu thiết bị
@@ -375,6 +540,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
           zoneId,
           notes: text,
         );
+        sent = true;
         await _load();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -442,6 +608,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
         deploymentRequestId: deploymentId,
         deviceId: deviceId,
       );
+      sent = true;
       await _load();
     } catch (e) {
       if (mounted) {
@@ -451,6 +618,8 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
           ),
         );
       }
+    } finally {
+      if (!sent) _draft = draft;
     }
   }
 
@@ -633,7 +802,7 @@ Future<void> showServiceRequestDetail(
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 6),
-            Text('${r['description'] ?? ''}'),
+            DescriptionWithPhotos('${r['description'] ?? ''}'),
             if (r['diagnosis'] != null) ...[
               const SizedBox(height: 10),
               Text('Chẩn đoán: ${r['diagnosis']}'),
@@ -719,7 +888,7 @@ class _OwnerRequestCardState extends State<OwnerRequestCard> {
     final closed = isClosedStatus(status);
     final q = _info.quote;
     final next = closed ? (text: 'Đã đóng', needsAction: false) : _info.next;
-    final desc = '${r['description'] ?? ''}'.trim();
+    final desc = descriptionSummary('${r['description'] ?? ''}');
     // Phiếu bảo trì lấy tên loại sự cố làm tiêu đề, mô tả hiện bên dưới; phiếu lắp đặt dùng câu đầu của mô tả.
     final title = install
         ? serviceTitle(r)
@@ -1199,18 +1368,20 @@ class _QuotationPanelState extends State<QuotationPanel> {
 
   Map<String, String> get _statusText => <String, String>{
     'SentToOwner': 'Chờ chủ trang trại ký hợp đồng',
-    'SignedByOwner': 'Đã ký hợp đồng, đã ghi nhận cọc $_dep',
-    'Completed': 'Đã thanh toán đủ ($_rem) và đã nghiệm thu',
+    'SignedByOwner': 'Đã ký hợp đồng, đã khai báo cọc $_dep',
+    'Completed': 'Đã nghiệm thu, đã khai báo trả $_rem còn lại',
   };
 
   void _snack(String message) => ScaffoldMessenger.of(
     context,
   ).showSnackBar(SnackBar(content: Text(message)));
 
-  /// Thanh toán trực tuyến VietQR qua cổng PayOS (tự động 24/7) hoặc Chuyển khoản / Tiền mặt.
+  /// Chuyển khoản / Tiền mặt do Chủ trang trại khai báo: máy chủ chưa đối chiếu với ngân hàng.
   final _signer30 = TextEditingController(text: 'Chủ Trang Trại');
   final _signer70 = TextEditingController(text: 'Chủ Trang Trại');
   final _acceptanceNotes = TextEditingController();
+  final _reference30 = TextEditingController();
+  final _reference70 = TextEditingController();
   String _method30 = 'BANK_TRANSFER';
   String _method70 = 'BANK_TRANSFER';
   bool _agreed = false;
@@ -1230,6 +1401,8 @@ class _QuotationPanelState extends State<QuotationPanel> {
     _signer30.dispose();
     _signer70.dispose();
     _acceptanceNotes.dispose();
+    _reference30.dispose();
+    _reference70.dispose();
     super.dispose();
   }
 
@@ -1247,12 +1420,16 @@ class _QuotationPanelState extends State<QuotationPanel> {
       setState(() => _signError = 'Cần nhập họ tên người ký.');
       return;
     }
-    final stamp = DateTime.now()
-        .toUtc()
-        .toIso8601String()
-        .replaceAll(RegExp(r'[^0-9]'), '')
-        .substring(0, 14);
-    final reference = 'PAY${deposit ? '30' : '70'}-$stamp';
+    // Mã giao dịch phải là mã thật người dùng có (sao kê, phiếu thu); app không tự sinh.
+    final reference = (deposit ? _reference30 : _reference70).text.trim();
+    if (reference.isEmpty) {
+      setState(
+        () => _signError = method == 'CASH'
+            ? 'Cần nhập số phiếu thu của khoản tiền mặt đã nộp.'
+            : 'Cần nhập mã giao dịch ngân hàng của khoản đã chuyển.',
+      );
+      return;
+    }
     setState(() {
       _busy = true;
       _signError = null;
@@ -1283,8 +1460,8 @@ class _QuotationPanelState extends State<QuotationPanel> {
         _receipt70 = payment;
       }
       _okMessage = deposit
-          ? 'Đã ký hợp đồng và ghi nhận thanh toán tạm ứng $_dep. Kỹ thuật viên có thể vào thực địa lắp đặt.'
-          : 'Đã ký nghiệm thu và ghi nhận thanh toán $_rem. Hợp đồng hoàn tất 100%.';
+          ? 'Đã ký hợp đồng và lưu khai báo tạm ứng $_dep (chưa đối chiếu với ngân hàng). Kỹ thuật viên có thể vào thực địa lắp đặt.'
+          : 'Đã ký nghiệm thu và lưu khai báo thanh toán $_rem (chưa đối chiếu với ngân hàng).';
       await _load();
       widget.onChanged?.call();
       if (mounted) await _showReceipt(payment);
@@ -1330,7 +1507,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text(
-          'Biên lai Xác nhận Giao dịch Thanh toán',
+          'Phiếu khai báo thanh toán',
           style: TextStyle(fontSize: 17),
         ),
         content: SingleChildScrollView(
@@ -1364,7 +1541,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
                     ? '—'
                     : formatContractDate(DateTime.parse(p.paidAtUtc!)),
               ),
-              row('Trạng thái', p.status),
+              row('Trạng thái', 'Đã khai báo, chưa đối chiếu ngân hàng'),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -1372,25 +1549,25 @@ class _QuotationPanelState extends State<QuotationPanel> {
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFECFDF5),
+                  color: const Color(0xFFFEF3C7),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
                 ),
                 child: const Row(
                   children: [
                     Icon(
-                      Icons.verified_rounded,
+                      Icons.info_outline,
                       size: 18,
-                      color: Color(0xFF047857),
+                      color: Color(0xFFB45309),
                     ),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Đã ghi nhận thanh toán theo thông tin người ký khai báo.',
+                        'Đây là thông tin do người ký khai báo, không phải xác nhận của ngân hàng.',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF065F46),
+                          color: Color(0xFF92400E),
                         ),
                       ),
                     ),
@@ -1446,6 +1623,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
 
   Widget _paymentForm({
     required TextEditingController signer,
+    required TextEditingController reference,
     required String method,
     required ValueChanged<String> onMethod,
     String signerLabel = 'Họ tên người ký',
@@ -1478,10 +1656,23 @@ class _QuotationPanelState extends State<QuotationPanel> {
             border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: const Text(
-            'Thanh toán bằng chuyển khoản (VietQR) ngân hàng trực tiếp tới tài khoản SmartFarm.',
+            'Chuyển khoản vào tài khoản do SmartFarm cung cấp rồi nhập mã giao dịch của ngân hàng. Ứng dụng không tự kiểm tra tiền đã về.',
             style: TextStyle(fontSize: 13, height: 1.4),
           ),
         ),
+      const SizedBox(height: 10),
+      TextField(
+        key: const ValueKey('payment-reference'),
+        controller: reference,
+        maxLength: 100,
+        decoration: InputDecoration(
+          labelText: method == 'CASH'
+              ? 'Số phiếu thu *'
+              : 'Mã giao dịch ngân hàng *',
+          counterText: '',
+          isDense: true,
+        ),
+      ),
     ],
   );
 
@@ -1509,7 +1700,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
           child: OutlinedButton.icon(
             onPressed: () => _showReceipt(p),
             icon: const Icon(Icons.receipt_long_outlined, size: 18),
-            label: const Text('Xem biên lai'),
+            label: const Text('Xem phiếu khai báo'),
           ),
         );
 
@@ -1730,7 +1921,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
             _sectionHeader(title, 'Đã ký & cọc $_dep', const Color(0xFF047857)),
             const SizedBox(height: 8),
             _doneCard(
-              title: 'ĐÃ KÝ HỢP ĐỒNG & THANH TOÁN $_dep CỌC THÀNH CÔNG',
+              title: 'ĐÃ KÝ HỢP ĐỒNG & KHAI BÁO CỌC $_dep',
               lockChip: 'Đã khóa thao tác',
               signerLabel: 'Đại diện ký:',
               amountLabel: 'Số tiền tạm ứng $_dep:',
@@ -1738,7 +1929,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
               timeLabel: 'Mã GD / Thời gian:',
               receipt: _receipt30,
               lockedButton:
-                  'ĐÃ KÝ HỢP ĐỒNG & THANH TOÁN $_dep CỌC (NÚT ĐÃ KHÓA HOÀN TOÀN)',
+                  'ĐÃ KÝ HỢP ĐỒNG & KHAI BÁO CỌC $_dep (NÚT ĐÃ KHÓA HOÀN TOÀN)',
               footer:
                   'Hợp đồng & cọc đã hoàn tất. Kỹ thuật viên sẽ thực hiện Gán Node vào Zone trên Web Dashboard (thao tác bản đồ GIS được xử lý trên máy tính để đảm bảo độ chính xác).',
             ),
@@ -1755,6 +1946,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
       const SizedBox(height: 8),
       _paymentForm(
         signer: _signer30,
+        reference: _reference30,
         method: _method30,
         onMethod: (m) => _method30 = m,
       ),
@@ -1790,7 +1982,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
         child: FilledButton(
           onPressed: _busy || !_agreed ? null : () => _sign(deposit: true),
           child: Text(
-            'KÝ HỢP ĐỒNG & THANH TOÁN $_dep CỌC (${_money(q.deposit30)})',
+            'KÝ HỢP ĐỒNG & KHAI BÁO ĐÃ CỌC $_dep (${_money(q.deposit30)})',
             textAlign: TextAlign.center,
           ),
         ),
@@ -1832,9 +2024,9 @@ class _QuotationPanelState extends State<QuotationPanel> {
               timeLabel: 'Mã GD / Thời gian nghiệm thu:',
               receipt: _receipt70,
               lockedButton:
-                  'ĐÃ HOÀN TẤT NGHIỆM THU & THANH TOÁN 100% (NÚT ĐÃ KHÓA HOÀN TOÀN)',
+                  'ĐÃ HOÀN TẤT NGHIỆM THU (NÚT ĐÃ KHÓA HOÀN TOÀN)',
               footer:
-                  'Đã thanh toán đầy đủ 100% giá trị hợp đồng (${_money(q.totalAmount)}). Thiết bị đã chuyển sang trạng thái Vận hành chính thức!',
+                  'Đã khai báo thanh toán đủ giá trị hợp đồng (${_money(q.totalAmount)}), chưa đối chiếu với ngân hàng. Thiết bị đã chuyển sang trạng thái Vận hành chính thức!',
             ),
           ],
         ),
@@ -1994,6 +2186,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
             if (!ready || _acceptanceConfirmed) ...[
               _paymentForm(
                 signer: _signer70,
+                reference: _reference70,
                 method: _method70,
                 onMethod: (m) => _method70 = m,
                 signerLabel: 'Họ tên Người ký Biên bản Nghiệm thu *',
@@ -2058,7 +2251,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
                   child: Text(
                     _busy
                         ? 'Đang xác nhận Ký Nghiệm thu & Ghi nhận $_rem...'
-                        : 'KÝ BÀN GIAO NGHIỆM THU & THANH TOÁN $_rem CÒN LẠI (${_money(q.remaining70)})',
+                        : 'KÝ NGHIỆM THU & KHAI BÁO ĐÃ TRẢ $_rem CÒN LẠI (${_money(q.remaining70)})',
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -2215,7 +2408,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
               border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
             child: const Text(
-              'Kỹ thuật viên sẽ khảo sát, trao đổi với Owner và chọn sản phẩm cụ thể từ kho cùng số lượng thiết bị để lập hợp đồng.',
+              'Kỹ thuật viên sẽ khảo sát, trao đổi với Chủ trang trại và chọn sản phẩm cụ thể từ kho cùng số lượng thiết bị để lập hợp đồng.',
               style: TextStyle(color: Color(0xFF64748B), height: 1.4),
             ),
           ),
@@ -2372,7 +2565,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
               child: Text(
                 signed
                     ? '✓ Đã Ký & Thanh toán $_dep'
-                    : 'Cần Owner Ký tên & Cọc $_dep',
+                    : 'Cần Chủ trang trại Ký tên & Cọc $_dep',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
@@ -2435,7 +2628,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
                     children: [
                       Expanded(
                         child: Text(
-                          'SỐ TIỀN TẠM ỨNG $_dep ${signed ? 'ĐÃ THANH TOÁN' : 'CẦN THANH TOÁN TẠI ĐÂY'}:',
+                          'SỐ TIỀN TẠM ỨNG $_dep ${signed ? 'ĐÃ KHAI BÁO' : 'CẦN THANH TOÁN'}:',
                           style: const TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,

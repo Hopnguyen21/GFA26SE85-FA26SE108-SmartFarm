@@ -153,9 +153,10 @@ class _LoginScreenState extends State<LoginScreen> {
               result['message']?.toString() ?? 'Vai trò không được hỗ trợ.',
         );
       } else if (result != null && result['error'] == 'network') {
+        final netMsg = result['message']?.toString() ?? '';
+        final friendly = userFacingError(netMsg);
         setState(() {
-          _errorMessage =
-              'Không thể kết nối máy chủ. Kiểm tra URL backend hoặc mạng.\n${result['message'] ?? ''}';
+          _errorMessage = friendly;
           _showServerConfig = !kReleaseMode;
         });
       } else {
@@ -456,12 +457,14 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: const Icon(Icons.eco, color: Colors.white, size: 24),
                   ),
                   const SizedBox(width: 10),
-                  const Text(
-                    'SmartFarm SaaS',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
+                  const Flexible(
+                    child: Text(
+                      'SmartFarm SaaS',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ],
@@ -766,7 +769,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            '• Android emulator: http://10.0.2.2:5144\n• Thiết bị thật (cùng WiFi): http://192.168.x.x:5144',
+            '• Android emulator: http://10.0.2.2:5144\n• Thiết bị thật (cùng WiFi): http://192.168.x.x:5144\n• Dùng cáp USB: chạy "adb reverse tcp:5144 tcp:5144" trên PC rồi dùng http://127.0.0.1:5144',
             style: TextStyle(
               fontSize: 11.5,
               color: Color(0xFF64748B),
@@ -783,12 +786,14 @@ class _LoginScreenState extends State<LoginScreen> {
               children: [
                 Icon(Icons.tune, size: 14, color: _green),
                 SizedBox(width: 4),
-                Text(
-                  'Cấu hình địa chỉ máy chủ →',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: _green,
-                    fontWeight: FontWeight.w600,
+                Flexible(
+                  child: Text(
+                    'Cấu hình địa chỉ máy chủ →',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: _green,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
@@ -874,53 +879,77 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (context, c) {
-              final cardWidth = c.maxWidth > 350
-                  ? (c.maxWidth - 8) / 2
-                  : c.maxWidth;
-              return Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _roleButton(
-                    '1. Technician',
-                    'Triển khai & Cấp phát IoT',
-                    'technician@smartfarm.demo',
-                    Icons.engineering_outlined,
-                    const Color(0xFF0369A1),
-                    const Color(0xFFF0F9FF),
-                    const Color(0xFFBAE6FD),
-                    cardWidth,
+          // Bố cục rộng nằm trong IntrinsicHeight, nơi LayoutBuilder không dựng được: chia cột cố định.
+          if (isWide)
+            Column(
+              children: [
+                for (var i = 0; i < _roleButtons(0).length; i += 2)
+                  Padding(
+                    padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+                    child: Row(
+                      children: [
+                        Expanded(child: _roleButtons(double.infinity)[i]),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: i + 1 < _roleButtons(0).length
+                              ? _roleButtons(double.infinity)[i + 1]
+                              : const SizedBox(),
+                        ),
+                      ],
+                    ),
                   ),
-                  _roleButton(
-                    '2. Farm Owner',
-                    'Chủ Nông trang Tenant Root',
-                    'owner@smartfarm.demo',
-                    Icons.admin_panel_settings_outlined,
-                    const Color(0xFF065F46),
-                    const Color(0xFFECFDF5),
-                    const Color(0xFFA7F3D0),
-                    cardWidth,
-                  ),
-                  _roleButton(
-                    '3. Farmer / Worker',
-                    'Công nhân thực địa',
-                    'farmer@smartfarm.demo',
-                    Icons.agriculture_outlined,
-                    const Color(0xFF92400E),
-                    const Color(0xFFFFFBEB),
-                    const Color(0xFFFDE68A),
-                    cardWidth,
-                  ),
-                ],
-              );
-            },
-          ),
+              ],
+            )
+          else
+            LayoutBuilder(
+              builder: (context, c) {
+                final cardWidth = c.maxWidth > 350
+                    ? (c.maxWidth - 8) / 2
+                    : c.maxWidth;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _roleButtons(cardWidth),
+                );
+              },
+            ),
         ],
       ],
     );
   }
+
+  List<Widget> _roleButtons(double cardWidth) => [
+    _roleButton(
+      '1. Technician',
+      'Triển khai & Cấp phát IoT',
+      'technician@smartfarm.demo',
+      Icons.engineering_outlined,
+      const Color(0xFF0369A1),
+      const Color(0xFFF0F9FF),
+      const Color(0xFFBAE6FD),
+      cardWidth,
+    ),
+    _roleButton(
+      '2. Farm Owner',
+      'Chủ Nông trang Tenant Root',
+      'owner@smartfarm.demo',
+      Icons.admin_panel_settings_outlined,
+      const Color(0xFF065F46),
+      const Color(0xFFECFDF5),
+      const Color(0xFFA7F3D0),
+      cardWidth,
+    ),
+    _roleButton(
+      '3. Farmer / Worker',
+      'Công nhân thực địa',
+      'farmer@smartfarm.demo',
+      Icons.agriculture_outlined,
+      const Color(0xFF92400E),
+      const Color(0xFFFFFBEB),
+      const Color(0xFFFDE68A),
+      cardWidth,
+    ),
+  ];
 
   /// Nút vai trò demo (chỉ debug), màu theo từng vai trò như web.
   Widget _roleButton(

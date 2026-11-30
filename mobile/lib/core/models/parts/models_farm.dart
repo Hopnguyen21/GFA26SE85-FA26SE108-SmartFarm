@@ -129,11 +129,11 @@ class FarmerModel {
 
   factory FarmerModel.fromJson(Map<String, dynamic> json) {
     final rawRole = json['role']?.toString() ?? 'Farmer';
-    String displayRole = 'Nông dân Thực địa (CF2)';
+    String displayRole = 'Nông dân Thực địa';
     if (rawRole == 'PlatformTechnician' || rawRole.contains('Technician')) {
-      displayRole = 'Kỹ thuật viên IoT (CF1)';
+      displayRole = 'Kỹ thuật viên IoT';
     } else if (rawRole == 'FarmOwner' || rawRole.contains('Owner')) {
-      displayRole = 'Chủ trang trại (Owner)';
+      displayRole = 'Chủ trang trại';
     }
 
     final permissionsList = <String>['CAN_LOG_DIARY'];
@@ -248,7 +248,24 @@ class ZoneModel {
   final double currentTemp;
   final double currentHumidity;
   final double currentLux;
+  /// Còn ít nhất một số đo hiệu lực. Muốn biết MỘT số đo có dùng được không thì hỏi [isFresh].
   final bool telemetryIsFresh;
+
+  /// Mã các số đo còn hiệu lực (Temperature, SoilMoisture, AirHumidity, LightIntensity).
+  /// null (dựng thủ công) = cả bốn theo [telemetryIsFresh].
+  final Set<String>? freshMetrics;
+
+  static const metricCodes = {
+    'Temperature',
+    'SoilMoisture',
+    'AirHumidity',
+    'LightIntensity',
+  };
+
+  bool isFresh(String code) =>
+      telemetryIsFresh && (freshMetrics?.contains(code) ?? true);
+
+  bool get allMetricsFresh => metricCodes.every(isFresh);
   final bool cropContextIsDbBacked;
   // Người phụ trách được phân công cho zone này
   final String? assignedWorkerName;
@@ -283,6 +300,7 @@ class ZoneModel {
     required this.currentHumidity,
     required this.currentLux,
     this.telemetryIsFresh = false,
+    this.freshMetrics,
     this.cropContextIsDbBacked = false,
     this.assignedWorkerName,
     this.workerRole,
@@ -305,6 +323,7 @@ class ZoneModel {
     double? currentHumidity,
     double? currentLux,
     bool? telemetryIsFresh,
+    Set<String>? freshMetrics,
     bool? cropContextIsDbBacked,
     String? assignedWorkerName,
     String? workerRole,
@@ -328,6 +347,7 @@ class ZoneModel {
       currentHumidity: currentHumidity ?? this.currentHumidity,
       currentLux: currentLux ?? this.currentLux,
       telemetryIsFresh: telemetryIsFresh ?? this.telemetryIsFresh,
+      freshMetrics: freshMetrics ?? this.freshMetrics,
       cropContextIsDbBacked:
           cropContextIsDbBacked ?? this.cropContextIsDbBacked,
       assignedWorkerName: clearAssignedWorker

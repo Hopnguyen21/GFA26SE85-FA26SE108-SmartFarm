@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'widgets/task_actions.dart';
+import 'widgets/task_auto_refresh.dart';
+import '../../core/services/api_service.dart';
+import '../../core/widgets/auto_refresh.dart';
 import 'notification_navigation.dart';
 import '../../core/models/models.dart';
 import '../../core/widgets/paged_list.dart';
-import '../../core/utils/paging.dart';
 import 'package:provider/provider.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/providers/farm_provider.dart';
@@ -11,6 +13,7 @@ import '../contracts/contracts_depreciation_screen.dart';
 import '../zones/zone_detail_screen.dart';
 import '../../core/widgets/dispose_later.dart';
 import '../../core/utils/due_label.dart';
+import '../../core/utils/haptics.dart';
 
 part 'parts/alerts_tasks_screen_notifications_tab.dart';
 part 'parts/alerts_tasks_screen_alerts_tab.dart';
@@ -142,7 +145,7 @@ class AlertsTasksScreen extends StatelessWidget {
               ),
               const Tab(
                 icon: Icon(Icons.warning_amber_rounded, size: 18),
-                text: 'Cảnh Báo (CF2)',
+                text: 'Cảnh Báo',
               ),
               const Tab(
                 icon: Icon(Icons.checklist, size: 18),

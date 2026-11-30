@@ -1,4 +1,5 @@
 import '../../core/utils/json_utils.dart';
+import '../../core/utils/profile_name.dart';
 import '../zones/profile_irrigation_logic.dart';
 
 // Lịch tưới tùy chỉnh THEO NGÀY của một vụ trồng (Zone + mùa vụ), lưu ở backend (season_irrigation_*):
@@ -126,7 +127,7 @@ class SeasonIrrigationCalendar {
     for (final d in inRangeDays) {
       final id = d.stageId;
       if (id != null && seen.add(id))
-        out.add((id: id, name: d.stageName ?? 'Giai đoạn'));
+        out.add((id: id, name: displayStageName(d.stageName ?? 'Giai đoạn')));
     }
     return out;
   }

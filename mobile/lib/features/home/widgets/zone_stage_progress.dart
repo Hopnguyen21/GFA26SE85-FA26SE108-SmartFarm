@@ -27,7 +27,7 @@ List<StageStep> buildStageSteps(
   return [
     for (var i = 0; i < sorted.length; i++)
       (
-        name: '${sorted[i]['name'] ?? 'Giai đoạn ${i + 1}'}',
+        name: displayStageName('${sorted[i]['name'] ?? 'Giai đoạn ${i + 1}'}'),
         done: idx >= 0 && i < idx,
         current: i == idx,
       ),

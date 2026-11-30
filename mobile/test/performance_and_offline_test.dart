@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartfarm_mobile/core/utils/debouncer.dart';
 import 'package:smartfarm_mobile/core/utils/image_compress.dart';
+import 'package:smartfarm_mobile/core/services/api_service.dart';
 import 'package:smartfarm_mobile/core/services/offline_task_draft_service.dart';
 import 'package:smartfarm_mobile/core/services/offline_gis_cache_service.dart';
 import 'package:smartfarm_mobile/core/widgets/shimmer_loading.dart';
@@ -113,6 +114,41 @@ void main() {
       final res = await ImageCompressUtil.optimizeForUpload(smallBytes);
       expect(res.length, 100);
       expect(res, equals(smallBytes));
+    });
+
+    test('uploadFileName giữ nguyên đuôi khi không đổi bytes và đổi sang .png khi nén', () {
+      final raw = Uint8List.fromList([1, 2, 3]);
+      final different = Uint8List.fromList([4, 5, 6]);
+
+      expect(ImageCompressUtil.uploadFileName('photo.jpg', raw, raw), 'photo.jpg');
+      expect(ImageCompressUtil.uploadFileName('my_proof.jpeg', raw, different), 'my_proof.png');
+      expect(ImageCompressUtil.uploadFileName('no_ext', raw, different), 'no_ext.png');
+      expect(ImageCompressUtil.uploadFileName('   ', raw, different), endsWith('.png'));
+    });
+  });
+
+  group('MediaApi Photo Upload Validation Tests', () {
+    test('uploadFile chặn gửi file rỗng (0 bytes)', () async {
+      expect(
+        () => MediaApi.uploadFile(fileName: 'empty.jpg', bytes: const []),
+        throwsA(isA<Exception>().having((e) => e.toString(), 'message', contains('Tệp tin rỗng'))),
+      );
+    });
+
+    test('uploadFile chặn tệp vượt quá 20MB', () async {
+      // 20MB + 1 byte
+      final hugeBytes = Uint8List(20 * 1024 * 1024 + 1);
+      expect(
+        () => MediaApi.uploadFile(fileName: 'huge.jpg', bytes: hugeBytes),
+        throwsA(isA<Exception>().having((e) => e.toString(), 'message', contains('20 MB'))),
+      );
+    });
+
+    test('uploadBase64 chặn dữ liệu chuỗi base64 rỗng', () async {
+      expect(
+        () => MediaApi.uploadBase64(base64Data: '   '),
+        throwsA(isA<Exception>().having((e) => e.toString(), 'message', contains('Dữ liệu ảnh rỗng'))),
+      );
     });
   });
 
