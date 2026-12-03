@@ -382,7 +382,7 @@ void main() {
         expect(body.containsKey('farmingSeasonId'), isFalse);
         expect(
           find.textContaining(
-            'Đã gửi yêu cầu hỗ trợ kỹ thuật · trạng thái: Open',
+            'Đã gửi yêu cầu hỗ trợ kỹ thuật · trạng thái: Chờ tiếp nhận',
           ),
           findsOneWidget,
         );

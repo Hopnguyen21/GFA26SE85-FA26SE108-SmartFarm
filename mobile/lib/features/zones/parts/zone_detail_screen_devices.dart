@@ -111,34 +111,42 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
             const SizedBox(height: 8),
           ],
 
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _toolChip(
-                Icons.history,
-                'Lịch sử điều khiển',
-                () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ActuatorHistoryScreen(zone: widget.zone),
-                  ),
-                ),
-              ),
-              if (provider.currentRole == 'OWNER')
-                _toolChip(
-                  Icons.event_repeat,
-                  'Lịch tưới & đồng bộ',
-                  () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ZoneIrrigationPage(zone: widget.zone),
+          if (provider.currentRole != 'TECHNICIAN') ...[
+            Row(
+              children: [
+                Expanded(
+                  child: _toolButton(
+                    Icons.history_rounded,
+                    'Lịch sử điều khiển',
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            ActuatorHistoryScreen(zone: widget.zone),
+                      ),
                     ),
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 8),
+                if (provider.currentRole == 'OWNER') ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _toolButton(
+                      Icons.event_repeat_rounded,
+                      'Lịch tưới & đồng bộ',
+                      () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              ZoneIrrigationPage(zone: widget.zone),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
 
           if (actuators.isEmpty &&
               provider.actuatorErrorFor(widget.zone.zoneId) != null)
@@ -244,8 +252,50 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
               ],
             ),
           ),
+          const SizedBox(height: 112),
         ],
       ),
+    );
+  }
+
+  ({IconData icon, Color color, Color bg}) _actuatorVisual(ActuatorModel act) {
+    final t = act.actuatorType.toUpperCase();
+    final n = act.name.toLowerCase();
+    if (t.contains('FAN') || n.contains('fan') || n.contains('quạt')) {
+      return (
+        icon: Icons.air_rounded,
+        color: const Color(0xFF0D9488),
+        bg: const Color(0xFFF0FDFA),
+      );
+    }
+    if (t.contains('VALVE') || n.contains('valve') || n.contains('van')) {
+      return (
+        icon: Icons.tune_rounded,
+        color: const Color(0xFF0891B2),
+        bg: const Color(0xFFECFEFF),
+      );
+    }
+    if (t.contains('LIGHT') || n.contains('light') || n.contains('đèn')) {
+      return (
+        icon: Icons.wb_sunny_rounded,
+        color: const Color(0xFFD97706),
+        bg: const Color(0xFFFFFBEB),
+      );
+    }
+    if (t.contains('PUMP') ||
+        t.contains('WATER') ||
+        n.contains('bơm') ||
+        n.contains('pump')) {
+      return (
+        icon: Icons.water_drop_rounded,
+        color: const Color(0xFF0284C7),
+        bg: const Color(0xFFF0F9FF),
+      );
+    }
+    return (
+      icon: Icons.electrical_services_rounded,
+      color: const Color(0xFF475569),
+      bg: const Color(0xFFF1F5F9),
     );
   }
 
@@ -254,33 +304,28 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
     FarmProvider provider,
     ActuatorModel act,
   ) {
-    IconData icon;
-    switch (act.actuatorType) {
-      case 'PUMP':
-        icon = Icons.water;
-        break;
-      case 'FAN':
-        icon = Icons.wind_power;
-        break;
-      case 'VALVE':
-        icon = Icons.tune;
-        break;
-      default:
-        icon = Icons.lightbulb;
-    }
+    final visual = _actuatorVisual(act);
 
     final place = actuatorPlaceLabel(
       act,
       provider.actuators.where((x) => x.zoneId == act.zoneId),
     );
     final notReady = actuatorNotReadyReason(act);
+    final problem = provider.actuatorProblemFor(act.actuatorId);
+    // Cần chú ý (cam): chưa sẵn sàng, chờ ACK, chưa xác minh được, hoặc lệnh gần nhất không được xác nhận.
+    final attention =
+        notReady != null ||
+        act.awaitingAck ||
+        act.statusUnverified ||
+        problem != null;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 7),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: act.isRunning ? const Color(0xFFF0FDF4) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: act.isRunning
               ? const Color(0xFF10B981)
@@ -290,9 +335,9 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
         boxShadow: [
           BoxShadow(
             color: act.isRunning
-                ? const Color(0xFF10B981).withValues(alpha: 0.08)
+                ? const Color(0xFF10B981).withValues(alpha: 0.1)
                 : const Color(0xFF0F172A).withValues(alpha: 0.03),
-            blurRadius: 6,
+            blurRadius: 8,
             offset: const Offset(0, 2),
           ),
         ],
@@ -300,22 +345,24 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(6),
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: act.isRunning
-                  ? const Color(0xFFECFDF5)
-                  : const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(8),
+              color: act.isRunning ? const Color(0xFFD1FAE5) : visual.bg,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(
+                color: act.isRunning
+                    ? const Color(0xFF6EE7B7)
+                    : visual.color.withValues(alpha: 0.22),
+              ),
             ),
             child: Icon(
-              icon,
-              color: act.isRunning
-                  ? const Color(0xFF047857)
-                  : const Color(0xFF64748B),
-              size: 18,
+              visual.icon,
+              color: act.isRunning ? const Color(0xFF047857) : visual.color,
+              size: 20,
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -325,35 +372,36 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
                   act.name,
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
-                    fontSize: 12.5,
-                    height: 1.15,
+                    fontSize: 13,
+                    color: Color(0xFF0F172A),
+                    height: 1.2,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (place != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 1.5),
+                    padding: const EdgeInsets.only(top: 2),
                     child: Text(
                       place,
                       style: const TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         color: Color(0xFF64748B),
-                        height: 1.15,
+                        height: 1.2,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 Padding(
-                  padding: const EdgeInsets.only(top: 2),
+                  padding: const EdgeInsets.only(top: 4),
                   child: Row(
                     children: [
                       Container(
-                        width: 5.5,
-                        height: 5.5,
+                        width: 6,
+                        height: 6,
                         decoration: BoxDecoration(
-                          color: notReady != null || act.awaitingAck
+                          color: attention
                               ? const Color(0xFFD97706)
                               : (act.isRunning
                                     ? const Color(0xFF10B981)
@@ -361,18 +409,22 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
                           shape: BoxShape.circle,
                         ),
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 5),
                       Expanded(
                         child: Text(
                           notReady ??
                               (act.awaitingAck
                                   ? 'Đã gửi lệnh — chờ gateway xác nhận'
+                                  : act.statusUnverified
+                                  ? 'Chưa xác minh được — có thể đang bật'
+                                  : problem != null
+                                  ? 'Lệnh chưa được xác nhận — kiểm tra thiết bị'
                                   : act.isRunning
                                   ? 'Đang bật — còn ${act.remainingMinutes} phút'
                                   : 'Đang tắt'),
                           style: TextStyle(
-                            fontSize: 10.5,
-                            color: notReady != null
+                            fontSize: 11,
+                            color: attention && !act.awaitingAck
                                 ? const Color(0xFFD97706)
                                 : (act.isRunning
                                       ? const Color(0xFF047857)
@@ -380,7 +432,7 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
                             fontWeight: act.isRunning
                                 ? FontWeight.w700
                                 : FontWeight.w500,
-                            height: 1.15,
+                            height: 1.2,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -392,47 +444,50 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
               ],
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           // Không có quyền: vô hiệu hóa công tắc (giải thích ở dòng quyền phía trên) thay vì cho bấm rồi báo lỗi.
-          Transform.scale(
-            scale: 0.82,
-            child: Switch.adaptive(
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              value: act.isRunning,
-              activeThumbColor: const Color(0xFF10B981),
-              onChanged: provider.canControlZone(act.zoneId) && notReady == null
-                  ? (_) {
-                      HapticFeedback.mediumImpact();
-                      toggleActuatorWithFeedback(
-                        context,
-                        provider,
-                        act.actuatorId,
-                      );
-                    }
-                  : null,
-            ),
+          Switch.adaptive(
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            value: act.isRunning,
+            activeThumbColor: const Color(0xFF0B5E56),
+            onChanged: provider.canControlZone(act.zoneId) && notReady == null
+                ? (_) {
+                    HapticFeedback.mediumImpact();
+                    toggleActuatorWithFeedback(
+                      context,
+                      provider,
+                      act.actuatorId,
+                    );
+                  }
+                : null,
           ),
         ],
       ),
     );
   }
 
-  Widget _toolChip(IconData icon, String label, VoidCallback onTap) {
-    return ActionChip(
-      avatar: Icon(icon, size: 17, color: const Color(0xFF047857)),
+  Widget _toolButton(IconData icon, String label, VoidCallback onTap) {
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: const Color(0xFFECFDF5),
+        foregroundColor: const Color(0xFF0B5E56),
+        side: const BorderSide(color: Color(0xFFA7F3D0)),
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      icon: Icon(icon, size: 17, color: const Color(0xFF047857)),
       label: Text(
         label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: const TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w700,
-          color: Color(0xFF064E3B),
+          color: Color(0xFF0B5E56),
         ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      backgroundColor: const Color(0xFFECFDF5),
-      side: const BorderSide(color: Color(0xFFA7F3D0)),
-      onPressed: onTap,
     );
   }
 

@@ -739,8 +739,10 @@ class _ZoneHoneycombEstimateCardState extends State<ZoneHoneycombEstimateCard> {
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
                         est.installed.isEmpty
-                            ? 'Zone chưa gắn thiết bị nào và trang trại chưa có gateway: dự toán lắp mới toàn bộ.'
-                            : 'Đã có: ${est.installed.gateways} gateway${est.installed.farmGateways > 0 ? ' (${est.installed.farmGateways} thuộc trang trại)' : ''}, ${est.installed.sensorNodes} node cảm biến, ${est.installed.actuatorNodes} node van/bơm trong Zone. Dự toán chỉ tính phần bổ sung.',
+                            ? (est.installed.farmGateways > 0
+                                  ? 'Zone chưa gắn thiết bị nào (trang trại có ${est.installed.farmGateways} gateway ở khu vực khác — vẫn dự toán Gateway riêng cho Zone này; KTV sẽ đo sóng LoRa thực tế khi khảo sát).'
+                                  : 'Zone chưa gắn thiết bị nào: dự toán lắp mới toàn bộ.')
+                            : 'Đã gắn trong Zone: ${est.installed.gateways} gateway, ${est.installed.sensorNodes} node cảm biến, ${est.installed.actuatorNodes} node van/bơm. Dự toán chỉ tính phần bổ sung.',
                         style: const TextStyle(
                           fontSize: 11,
                           color: Color(0xFF0369A1),

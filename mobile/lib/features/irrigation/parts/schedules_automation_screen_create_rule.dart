@@ -45,10 +45,10 @@ extension _SchedulesAutomationScreenStateCreateRule
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF062326).withValues(alpha: 0.1),
+                    color: const Color(0xFF0B5E56).withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(Icons.schedule, color: Color(0xFF062326)),
+                  child: const Icon(Icons.schedule, color: Color(0xFF0B5E56)),
                 ),
                 title: const Text(
                   'Thêm Lịch Tưới Định Kỳ (Cron)',
@@ -71,17 +71,50 @@ extension _SchedulesAutomationScreenStateCreateRule
 
   void _showCreateRuleDialog(BuildContext context) {
     final provider = Provider.of<FarmProvider>(context, listen: false);
+    final zones = provider.zones;
+    final preferredZoneId = _selectedZoneId ?? provider.currentZone.zoneId;
+    String? selectedZoneId = zones.any((z) => z.zoneId == preferredZoneId)
+        ? preferredZoneId
+        : zones.firstOrNull?.zoneId;
+
+    List<ActuatorModel> actuatorsOf(String? zId) {
+      if (zId == null || zId.isEmpty) return const [];
+      return provider.actuators
+          .where((a) => a.zoneId.toLowerCase() == zId.toLowerCase())
+          .toList();
+    }
+
+    String? pickActuatorForParam(String? zId, String param) {
+      final list = actuatorsOf(zId);
+      if (list.isEmpty) return null;
+      final preferredType = param.contains('TEMP') || param.contains('HUMIDITY')
+          ? 'FAN'
+          : param.contains('LIGHT')
+          ? 'GROW_LIGHT'
+          : 'PUMP';
+      return (list.where((a) => a.actuatorType == preferredType).firstOrNull ??
+              list.first)
+          .actuatorId;
+    }
+
     String selectedParam = 'Độ ẩm đất (SOIL_MOISTURE)';
     String selectedOp = '<';
-    double threshold = 60.0;
-    String selectedActuator = 'Bơm Tưới Nhỏ Giọt';
+    // Chữ đang có trong ô ngưỡng: số được gửi đi đọc từ đúng chuỗi này.
+    final thresholdCtrl = TextEditingController(text: '60');
+    final nameCtrl = TextEditingController();
+    final durationCtrl = TextEditingController(text: '15');
+    final cooldownCtrl = TextEditingController(text: '60');
+    final priorityCtrl = TextEditingController(text: '1');
+    String? thresholdError;
+    String? selectedActuatorId = pickActuatorForParam(
+      selectedZoneId,
+      selectedParam,
+    );
     String selectedAction = 'BẬT (ON)';
-    int duration = 15;
-    String selectedZone = provider.zones.isNotEmpty
-        ? provider.zones.first.name
-        : 'Nhà màng 01';
+    bool enableRainDelay = true;
+    bool saving = false;
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
@@ -90,6 +123,11 @@ extension _SchedulesAutomationScreenStateCreateRule
       builder: (ctx) {
         return StatefulBuilder(
           builder: (modalCtx, setModalState) {
+            final zoneActuators = actuatorsOf(selectedZoneId);
+            if (selectedActuatorId != null &&
+                !zoneActuators.any((a) => a.actuatorId == selectedActuatorId)) {
+              selectedActuatorId = zoneActuators.firstOrNull?.actuatorId;
+            }
             return Padding(
               padding: EdgeInsets.fromLTRB(
                 20,
@@ -125,7 +163,25 @@ extension _SchedulesAutomationScreenStateCreateRule
                       'Hệ thống tự động kích hoạt thiết bị khi cảm biến vi phạm ngưỡng',
                       style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
+
+                    // Tên bộ luật (tùy chọn, giống Web)
+                    TextField(
+                      key: const Key('auto_rule_name'),
+                      controller: nameCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'Tên bộ luật (để trống sẽ tự đặt)',
+                        hintText: 'VD: Cứu hạn độ ẩm đất khi dưới 50%',
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
 
                     // Chọn Zone
                     const Text(
@@ -136,33 +192,54 @@ extension _SchedulesAutomationScreenStateCreateRule
                       ),
                     ),
                     const SizedBox(height: 6),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedZone,
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
+                    if (zones.isEmpty)
+                      const Text(
+                        'Trang trại chưa có Zone nào để cấu hình luật.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFFB45309),
                         ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
+                      )
+                    else
+                      DropdownButtonFormField<String>(
+                        key: const Key('auto_rule_zone'),
+                        initialValue: selectedZoneId,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
-                      ),
-                      items: provider.zones
-                          .map(
-                            (z) => DropdownMenuItem(
-                              value: z.name,
-                              child: Text(
-                                z.name,
-                                style: const TextStyle(fontSize: 13),
+                        items: zones
+                            .map(
+                              (z) => DropdownMenuItem(
+                                value: z.zoneId,
+                                child: Text(
+                                  z.name,
+                                  style: const TextStyle(fontSize: 13),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) setModalState(() => selectedZone = v);
-                      },
-                    ),
+                            )
+                            .toList(),
+                        onChanged: saving
+                            ? null
+                            : (v) {
+                                if (v != null) {
+                                  setModalState(() {
+                                    selectedZoneId = v;
+                                    selectedActuatorId = pickActuatorForParam(
+                                      v,
+                                      selectedParam,
+                                    );
+                                  });
+                                }
+                              },
+                      ),
                     const SizedBox(height: 12),
 
                     // Điều kiện IF
@@ -176,11 +253,11 @@ extension _SchedulesAutomationScreenStateCreateRule
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'ĐIỀU KIỆN (IF):',
+                            'ĐIỀU KIỆN KÍCH HOẠT (IF):',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF062326),
+                              color: Color(0xFF0B5E56),
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -211,53 +288,63 @@ extension _SchedulesAutomationScreenStateCreateRule
                                       ),
                                     ),
                                     DropdownMenuItem(
-                                      value: 'Nhiệt độ không khí (AIR_TEMP)',
+                                      value: 'Nhiệt độ (TEMPERATURE)',
                                       child: Text(
                                         'Nhiệt độ',
                                         style: TextStyle(fontSize: 12),
                                       ),
                                     ),
                                     DropdownMenuItem(
-                                      value: 'Độ ẩm không khí (AIR_HUMIDITY)',
+                                      value: 'Độ ẩm KK (AIR_HUMIDITY)',
                                       child: Text(
                                         'Độ ẩm khí',
                                         style: TextStyle(fontSize: 12),
                                       ),
                                     ),
                                     DropdownMenuItem(
-                                      value: 'Cường độ sáng (LIGHT_LUX)',
+                                      value: 'Ánh sáng (LIGHT_INTENSITY)',
                                       child: Text(
                                         'Ánh sáng',
                                         style: TextStyle(fontSize: 12),
                                       ),
                                     ),
                                   ],
-                                  onChanged: (v) {
-                                    if (v != null) {
-                                      setModalState(() {
-                                        selectedParam = v;
-                                        if (v.contains('AIR_TEMP')) {
-                                          threshold = 30.0;
-                                          selectedOp = '>';
-                                        } else if (v.contains(
-                                          'SOIL_MOISTURE',
-                                        )) {
-                                          threshold = 60.0;
-                                          selectedOp = '<';
-                                        } else if (v.contains('LIGHT_LUX')) {
-                                          threshold = 500.0;
-                                          selectedOp = '<';
-                                        }
-                                      });
-                                    }
-                                  },
+                                  onChanged: saving
+                                      ? null
+                                      : (v) {
+                                          if (v == null) return;
+                                          setModalState(() {
+                                            selectedParam = v;
+                                            thresholdError = null;
+                                            if (v.contains('TEMP')) {
+                                              selectedOp = '>';
+                                              thresholdCtrl.text = '30';
+                                            } else if (v.contains('HUMIDITY')) {
+                                              selectedOp = '>';
+                                              thresholdCtrl.text = '75';
+                                            } else if (v.contains('LIGHT')) {
+                                              selectedOp = '<';
+                                              thresholdCtrl.text = '500';
+                                            } else {
+                                              selectedOp = '<';
+                                              thresholdCtrl.text = '60';
+                                            }
+                                            selectedActuatorId =
+                                                pickActuatorForParam(
+                                                  selectedZoneId,
+                                                  v,
+                                                );
+                                          });
+                                        },
                                 ),
                               ),
                               const SizedBox(width: 6),
                               Expanded(
-                                flex: 1,
+                                flex: 2,
                                 child: DropdownButtonFormField<String>(
+                                  key: ValueKey('op_$selectedOp'),
                                   initialValue: selectedOp,
+                                  isExpanded: true,
                                   decoration: InputDecoration(
                                     contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 8,
@@ -275,7 +362,17 @@ extension _SchedulesAutomationScreenStateCreateRule
                                       child: Text(
                                         '<',
                                         style: TextStyle(
-                                          fontSize: 12,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: '<=',
+                                      child: Text(
+                                        '≤',
+                                        style: TextStyle(
+                                          fontSize: 13,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
@@ -285,17 +382,7 @@ extension _SchedulesAutomationScreenStateCreateRule
                                       child: Text(
                                         '>',
                                         style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: '<=',
-                                      child: Text(
-                                        '<=',
-                                        style: TextStyle(
-                                          fontSize: 12,
+                                          fontSize: 13,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
@@ -303,26 +390,33 @@ extension _SchedulesAutomationScreenStateCreateRule
                                     DropdownMenuItem(
                                       value: '>=',
                                       child: Text(
-                                        '>=',
+                                        '≥',
                                         style: TextStyle(
-                                          fontSize: 12,
+                                          fontSize: 13,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
                                     ),
                                   ],
-                                  onChanged: (v) {
-                                    if (v != null)
-                                      setModalState(() => selectedOp = v);
-                                  },
+                                  onChanged: saving
+                                      ? null
+                                      : (v) {
+                                          if (v != null) {
+                                            setModalState(() => selectedOp = v);
+                                          }
+                                        },
                                 ),
                               ),
                               const SizedBox(width: 6),
                               Expanded(
                                 flex: 2,
                                 child: TextFormField(
-                                  initialValue: threshold.toInt().toString(),
-                                  keyboardType: TextInputType.number,
+                                  controller: thresholdCtrl,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                        signed: true,
+                                      ),
                                   decoration: InputDecoration(
                                     contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 8,
@@ -335,10 +429,15 @@ extension _SchedulesAutomationScreenStateCreateRule
                                     fillColor: Colors.white,
                                     labelText: 'Ngưỡng',
                                     labelStyle: const TextStyle(fontSize: 11),
+                                    errorText: thresholdError,
+                                    errorMaxLines: 2,
                                   ),
-                                  onChanged: (v) {
-                                    final parsed = double.tryParse(v);
-                                    if (parsed != null) threshold = parsed;
+                                  onChanged: (_) {
+                                    if (thresholdError != null) {
+                                      setModalState(
+                                        () => thresholdError = null,
+                                      );
+                                    }
                                   },
                                 ),
                               ),
@@ -349,7 +448,7 @@ extension _SchedulesAutomationScreenStateCreateRule
                     ),
                     const SizedBox(height: 12),
 
-                    // Hành động THEN
+                    // Hành động THEN (dùng danh sách Actuator THẬT của Zone — không hardcode)
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
@@ -368,143 +467,207 @@ extension _SchedulesAutomationScreenStateCreateRule
                             ),
                           ),
                           const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 3,
-                                child: DropdownButtonFormField<String>(
-                                  initialValue: selectedActuator,
-                                  isExpanded: true,
-                                  decoration: InputDecoration(
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 8,
-                                    ),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    filled: true,
-                                    fillColor: Colors.white,
-                                  ),
-                                  items: const [
-                                    DropdownMenuItem(
-                                      value: 'Bơm Tưới Nhỏ Giọt',
-                                      child: Text(
-                                        'Bơm tưới',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'Quạt Thông Gió Đối Lưu',
-                                      child: Text(
-                                        'Quạt thông gió',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'Đèn LED Quang Hợp',
-                                      child: Text(
-                                        'Đèn LED',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'Van Xả Nước Tự Động',
-                                      child: Text(
-                                        'Van xả',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
-                                    ),
-                                  ],
-                                  onChanged: (v) {
-                                    if (v != null)
-                                      setModalState(() => selectedActuator = v);
-                                  },
-                                ),
+                          if (zoneActuators.isEmpty)
+                            const Text(
+                              'Zone này chưa có thiết bị chấp hành (rơ-le/bơm/quạt) để kích hoạt tự động.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFFB45309),
                               ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                flex: 2,
-                                child: DropdownButtonFormField<String>(
-                                  initialValue: selectedAction,
-                                  decoration: InputDecoration(
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 8,
+                            )
+                          else
+                            Row(
+                              children: [
+                                Expanded(
+                                  flex: 3,
+                                  child: DropdownButtonFormField<String>(
+                                    key: ValueKey(
+                                      'rule_act_${selectedZoneId}_$selectedActuatorId',
                                     ),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(8),
+                                    initialValue: selectedActuatorId,
+                                    isExpanded: true,
+                                    decoration: InputDecoration(
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 8,
+                                          ),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      filled: true,
+                                      fillColor: Colors.white,
                                     ),
-                                    filled: true,
-                                    fillColor: Colors.white,
+                                    items: [
+                                      for (final a in zoneActuators)
+                                        DropdownMenuItem(
+                                          value: a.actuatorId,
+                                          child: Text(
+                                            a.name.isNotEmpty
+                                                ? a.name
+                                                : a.actuatorType,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                    onChanged: saving
+                                        ? null
+                                        : (v) {
+                                            if (v != null) {
+                                              setModalState(
+                                                () => selectedActuatorId = v,
+                                              );
+                                            }
+                                          },
                                   ),
-                                  items: const [
-                                    DropdownMenuItem(
-                                      value: 'BẬT (ON)',
-                                      child: Text(
-                                        'BẬT',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF10B981),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  flex: 2,
+                                  child: DropdownButtonFormField<String>(
+                                    initialValue: selectedAction,
+                                    isExpanded: true,
+                                    iconSize: 16,
+                                    decoration: InputDecoration(
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 4,
+                                            vertical: 8,
+                                          ),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      filled: true,
+                                      fillColor: Colors.white,
+                                    ),
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'BẬT (ON)',
+                                        child: Text(
+                                          'BẬT',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFF10B981),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'TẮT (OFF)',
-                                      child: Text(
-                                        'TẮT',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.red,
+                                      DropdownMenuItem(
+                                        value: 'TẮT (OFF)',
+                                        child: Text(
+                                          'TẮT',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.red,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                  onChanged: (v) {
-                                    if (v != null)
-                                      setModalState(() => selectedAction = v);
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                flex: 2,
-                                child: TextFormField(
-                                  initialValue: duration.toString(),
-                                  keyboardType: TextInputType.number,
-                                  decoration: InputDecoration(
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 8,
-                                    ),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    filled: true,
-                                    fillColor: Colors.white,
-                                    labelText: 'Phút',
-                                    labelStyle: const TextStyle(fontSize: 11),
+                                    ],
+                                    onChanged: saving
+                                        ? null
+                                        : (v) {
+                                            if (v != null) {
+                                              setModalState(
+                                                () => selectedAction = v,
+                                              );
+                                            }
+                                          },
                                   ),
-                                  onChanged: (v) {
-                                    final parsed = int.tryParse(v);
-                                    if (parsed != null) duration = parsed;
-                                  },
                                 ),
-                              ),
-                            ],
-                          ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  flex: 2,
+                                  child: TextFormField(
+                                    controller: durationCtrl,
+                                    keyboardType: TextInputType.number,
+                                    decoration: InputDecoration(
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 8,
+                                          ),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      filled: true,
+                                      fillColor: Colors.white,
+                                      labelText: 'Phút',
+                                      labelStyle: const TextStyle(fontSize: 11),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 10),
+
+                    // Tùy chọn an toàn: Hoãn mưa & Cooldown (khớp Backend AutoRuleRequest)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            title: const Text(
+                              'Hoãn khi mưa',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            value: enableRainDelay,
+                            onChanged: saving
+                                ? null
+                                : (v) => setModalState(
+                                    () => enableRainDelay = v ?? true,
+                                  ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 96,
+                          child: TextField(
+                            controller: cooldownCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              labelText: 'Chờ (p)',
+                              labelStyle: const TextStyle(fontSize: 11),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 96,
+                          child: TextField(
+                            controller: priorityCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              labelText: 'Ưu tiên',
+                              hintText: '1–100',
+                              labelStyle: const TextStyle(fontSize: 11),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
 
                     Row(
                       children: [
                         Expanded(
                           child: OutlinedButton(
-                            onPressed: () => Navigator.pop(ctx),
+                            onPressed: saving ? null : () => Navigator.pop(ctx),
                             child: const Text('Huỷ'),
                           ),
                         ),
@@ -518,88 +681,133 @@ extension _SchedulesAutomationScreenStateCreateRule
                               padding: const EdgeInsets.symmetric(vertical: 12),
                             ),
                             icon: const Icon(Icons.check, size: 18),
-                            label: const Text(
-                              'Kích Hoạt AutoRule',
-                              style: TextStyle(fontWeight: FontWeight.bold),
+                            label: Text(
+                              saving ? 'Đang lưu...' : 'Kích Hoạt AutoRule',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
-                            onPressed: () async {
-                              final messenger = ScaffoldMessenger.of(context);
-                              final zone = provider.zones
-                                  .where((z) => z.name == selectedZone)
-                                  .firstOrNull;
-                              final wanted = selectedActuator.contains('Quạt')
-                                  ? 'FAN'
-                                  : selectedActuator.contains('Đèn')
-                                  ? 'GROW_LIGHT'
-                                  : selectedActuator.contains('Van')
-                                  ? 'VALVE'
-                                  : 'PUMP';
-                              final actuator = provider.actuators
-                                  .where(
-                                    (a) =>
-                                        a.zoneId == zone?.zoneId &&
-                                        a.actuatorType == wanted,
-                                  )
-                                  .firstOrNull;
-                              if (zone == null || actuator == null) {
-                                messenger.showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Zone này chưa có thiết bị chấp hành phù hợp nên chưa tạo được rule.',
-                                    ),
-                                  ),
-                                );
-                                return;
-                              }
-                              final parameter = selectedParam.contains('SOIL')
-                                  ? 'SoilMoisture'
-                                  : selectedParam.contains('TEMP')
-                                  ? 'Temperature'
-                                  : selectedParam.contains('HUMIDITY')
-                                  ? 'AirHumidity'
-                                  : 'LightIntensity';
-                              final error = await provider.addAutomationRule(
-                                zone.zoneId,
-                                {
-                                  'name':
-                                      '$selectedAction $selectedActuator khi $selectedParam $selectedOp $threshold',
-                                  'parameterCode': parameter,
-                                  'operator': switch (selectedOp) {
-                                    '<' => 'LessThan',
-                                    '<=' => 'LessThanOrEqual',
-                                    '>=' => 'GreaterThanOrEqual',
-                                    _ => 'GreaterThan',
+                            onPressed: saving
+                                ? null
+                                : () async {
+                                    final messenger = ScaffoldMessenger.of(
+                                      context,
+                                    );
+                                    final zone = zones
+                                        .where(
+                                          (z) => z.zoneId == selectedZoneId,
+                                        )
+                                        .firstOrNull;
+                                    final actuator = zoneActuators
+                                        .where(
+                                          (a) =>
+                                              a.actuatorId ==
+                                              selectedActuatorId,
+                                        )
+                                        .firstOrNull;
+                                    if (zone == null || actuator == null) {
+                                      messenger.showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Zone này chưa có thiết bị chấp hành phù hợp nên chưa tạo được rule.',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    final threshold = double.tryParse(
+                                      thresholdCtrl.text
+                                          .trim()
+                                          .replaceAll(',', '.'),
+                                    );
+                                    if (threshold == null ||
+                                        !threshold.isFinite) {
+                                      setModalState(
+                                        () => thresholdError = 'Nhập một số',
+                                      );
+                                      return;
+                                    }
+                                    final duration =
+                                        (int.tryParse(
+                                                  durationCtrl.text.trim(),
+                                                ) ??
+                                                15)
+                                            .clamp(1, 30);
+                                    final cooldown =
+                                        (int.tryParse(
+                                                  cooldownCtrl.text.trim(),
+                                                ) ??
+                                                60)
+                                            .clamp(1, 10080);
+                                    final priority =
+                                        (int.tryParse(
+                                                  priorityCtrl.text.trim(),
+                                                ) ??
+                                                1)
+                                            .clamp(1, 100);
+                                    final parameter =
+                                        selectedParam.contains('SOIL')
+                                        ? 'SoilMoisture'
+                                        : selectedParam.contains('TEMP')
+                                        ? 'Temperature'
+                                        : selectedParam.contains('HUMIDITY')
+                                        ? 'AirHumidity'
+                                        : 'LightIntensity';
+                                    final ruleName = nameCtrl.text.trim().isNotEmpty
+                                        ? nameCtrl.text.trim()
+                                        : '$selectedAction ${actuator.name} khi $selectedParam $selectedOp $threshold';
+                                    setModalState(() => saving = true);
+                                    final error = await provider
+                                        .addAutomationRule(zone.zoneId, {
+                                          'name': ruleName,
+                                          'parameterCode': parameter,
+                                          'operator': switch (selectedOp) {
+                                            '<' => 'LessThan',
+                                            '<=' => 'LessThanOrEqual',
+                                            '>=' => 'GreaterThanOrEqual',
+                                            _ => 'GreaterThan',
+                                          },
+                                          'threshold': threshold,
+                                          'actuatorId': actuator.actuatorId,
+                                          'action': selectedAction.contains(
+                                                'OFF',
+                                              )
+                                              ? 'TurnOff'
+                                              : 'TurnOn',
+                                          'durationSeconds': (duration * 60)
+                                              .clamp(1, 1800),
+                                          'priority': priority,
+                                          'cooldownMinutes': cooldown,
+                                          'enableRainDelay': enableRainDelay,
+                                          'rainThresholdPercent':
+                                              BusinessParametersStore
+                                                  .current
+                                                  .rainGuardThresholdPercent,
+                                        });
+                                    if (error != null) {
+                                      if (modalCtx.mounted) {
+                                        setModalState(() => saving = false);
+                                      }
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                          content: Text(error),
+                                          backgroundColor: const Color(
+                                            0xFFDC2626,
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    if (ctx.mounted) Navigator.pop(ctx);
+                                    messenger.showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          '✅ Đã tạo và kích hoạt AutoRule.',
+                                        ),
+                                        backgroundColor: Color(0xFF047857),
+                                      ),
+                                    );
                                   },
-                                  'threshold': threshold,
-                                  'actuatorId': actuator.actuatorId,
-                                  'action': selectedAction.contains('OFF')
-                                      ? 'TurnOff'
-                                      : 'TurnOn',
-                                  'durationSeconds': (duration * 60).clamp(
-                                    1,
-                                    1800,
-                                  ),
-                                },
-                              );
-                              if (error != null) {
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    content: Text(error),
-                                    backgroundColor: const Color(0xFFDC2626),
-                                  ),
-                                );
-                                return;
-                              }
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              messenger.showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    '✅ Đã tạo và kích hoạt AutoRule.',
-                                  ),
-                                  backgroundColor: Color(0xFF047857),
-                                ),
-                              );
-                            },
                           ),
                         ),
                       ],
@@ -611,6 +819,285 @@ extension _SchedulesAutomationScreenStateCreateRule
           },
         );
       },
+    ).whenComplete(() {
+      Future.delayed(const Duration(milliseconds: 500), () {
+        thresholdCtrl.dispose();
+        nameCtrl.dispose();
+        durationCtrl.dispose();
+        cooldownCtrl.dispose();
+        priorityCtrl.dispose();
+      });
+    });
+  }
+
+  /// Chỉnh sửa AutoRule đã có qua PUT /zones/{zoneId}/rules/{ruleId}.
+  void _showEditRuleDialog(BuildContext context, AutomationRuleModel rule) {
+    final provider = Provider.of<FarmProvider>(context, listen: false);
+    final raw = rule.raw;
+    final zoneId = rule.zoneId;
+    if (raw == null || zoneId == null || zoneId.isEmpty) return;
+
+    final nameCtrl = TextEditingController(text: rule.name);
+    final thresholdCtrl = TextEditingController(
+      text: rule.thresholdValue == rule.thresholdValue.roundToDouble()
+          ? '${rule.thresholdValue.toInt()}'
+          : '${rule.thresholdValue}',
     );
+    final durationCtrl = TextEditingController(
+      text: rule.actionDurationMinutes.clamp(1, 30).toString(),
+    );
+    final cooldownCtrl = TextEditingController(
+      text: '${(raw['cooldownMinutes'] as num?)?.toInt() ?? 60}',
+    );
+    final priorityCtrl = TextEditingController(
+      text: '${(raw['priority'] as num?)?.toInt() ?? rule.priority}',
+    );
+    String action = '${raw['action'] ?? 'TurnOn'}';
+    if (action != 'TurnOn' && action != 'TurnOff') action = 'TurnOn';
+    bool enableRainDelay = raw['enableRainDelay'] != false;
+    bool isActive = rule.isActive;
+    String? error;
+    bool saving = false;
+
+    showDialog<void>(
+      context: context,
+      builder: (_) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text(
+            'Chỉnh sửa AutoRule',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên bộ luật',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: thresholdCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Ngưỡng (${rule.parameterCode})',
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: action,
+                        decoration: const InputDecoration(
+                          labelText: 'Lệnh',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'TurnOn', child: Text('Bật')),
+                          DropdownMenuItem(
+                            value: 'TurnOff',
+                            child: Text('Tắt'),
+                          ),
+                        ],
+                        onChanged: saving
+                            ? null
+                            : (v) {
+                                if (v != null) setLocal(() => action = v);
+                              },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: durationCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Thời lượng (1–30p)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: cooldownCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Chờ lặp (phút)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: priorityCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Độ ưu tiên (1–100, số nhỏ ưu tiên cao hơn)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text(
+                    'Hoãn khi có mưa',
+                    style: TextStyle(fontSize: 12.5),
+                  ),
+                  value: enableRainDelay,
+                  onChanged: saving
+                      ? null
+                      : (v) => setLocal(() => enableRainDelay = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text(
+                    'Đang bật tự động',
+                    style: TextStyle(fontSize: 12.5),
+                  ),
+                  value: isActive,
+                  onChanged: saving
+                      ? null
+                      : (v) => setLocal(() => isActive = v),
+                ),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      error!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFFDC2626),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final name = nameCtrl.text.trim();
+                      if (name.isEmpty) {
+                        setLocal(() => error = 'Vui lòng nhập tên bộ luật.');
+                        return;
+                      }
+                      final threshold = double.tryParse(
+                        thresholdCtrl.text.trim().replaceAll(',', '.'),
+                      );
+                      if (threshold == null || !threshold.isFinite) {
+                        setLocal(() => error = 'Ngưỡng phải là số hợp lệ.');
+                        return;
+                      }
+                      final dur = int.tryParse(durationCtrl.text.trim());
+                      if (dur == null || dur < 1 || dur > 30) {
+                        setLocal(
+                          () => error = 'Thời lượng phải từ 1 đến 30 phút.',
+                        );
+                        return;
+                      }
+                      final cool = int.tryParse(cooldownCtrl.text.trim());
+                      if (cool == null || cool < 1 || cool > 10080) {
+                        setLocal(
+                          () => error = 'Thời gian chờ phải từ 1 đến 10080 phút.',
+                        );
+                        return;
+                      }
+                      final prio = int.tryParse(priorityCtrl.text.trim());
+                      if (prio == null || prio < 1 || prio > 100) {
+                        setLocal(
+                          () => error = 'Độ ưu tiên phải từ 1 đến 100.',
+                        );
+                        return;
+                      }
+                      setLocal(() {
+                        saving = true;
+                        error = null;
+                      });
+                      final err = await provider.updateAutomationRule(
+                        zoneId,
+                        rule.ruleId,
+                        {
+                          ...raw,
+                          'name': name,
+                          'threshold': threshold,
+                          'action': action,
+                          'durationSeconds': dur * 60,
+                          'priority': prio,
+                          'cooldownMinutes': cool,
+                          'enableRainDelay': enableRainDelay,
+                          if (enableRainDelay)
+                            'rainThresholdPercent':
+                                (raw['rainThresholdPercent'] as num?)?.toInt() ??
+                                BusinessParametersStore
+                                    .current
+                                    .rainGuardThresholdPercent
+                                    .round(),
+                          'isActive': isActive,
+                        },
+                      );
+                      if (err != null) {
+                        if (!ctx.mounted) {
+                          messenger.showSnackBar(SnackBar(content: Text(err)));
+                          return;
+                        }
+                        setLocal(() {
+                          saving = false;
+                          error = err;
+                        });
+                        return;
+                      }
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text('✅ Đã cập nhật luật "$name".'),
+                          backgroundColor: const Color(0xFF047857),
+                        ),
+                      );
+                    },
+              child: Text(saving ? 'Đang lưu...' : 'Lưu thay đổi'),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(() {
+      Future.delayed(const Duration(milliseconds: 500), () {
+        nameCtrl.dispose();
+        thresholdCtrl.dispose();
+        durationCtrl.dispose();
+        cooldownCtrl.dispose();
+        priorityCtrl.dispose();
+      });
+    });
   }
 }

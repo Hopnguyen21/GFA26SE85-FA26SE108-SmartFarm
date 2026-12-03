@@ -497,7 +497,7 @@ class _VietGapDocumentReviewScreenState
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  'Chủ đề trong nội dung (gợi ý): ${topics.map((t) => "${t['topic']} (${t['chunkCount']})").join(', ')}',
+                  'Chủ đề trong nội dung (gợi ý): ${topics.whereType<Map>().map((t) => "${t['topic'] ?? ''} (${t['chunkCount'] ?? 0})").join(', ')}',
                   style: const TextStyle(fontSize: 12),
                 ),
               ),
@@ -580,7 +580,10 @@ class _VietGapDocumentReviewScreenState
 
   Widget _detectionRow(String label, Map<String, dynamic> field) {
     final status = field['status']?.toString() ?? 'not_found';
-    final evidence = field['evidence'] as Map<String, dynamic>?;
+    final rawEvidence = field['evidence'];
+    final evidence = rawEvidence is Map
+        ? Map<String, dynamic>.from(rawEvidence)
+        : null;
     final candidates = (field['candidates'] as List?)?.join(', ');
     return Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -663,7 +666,8 @@ class _VietGapDocumentReviewScreenState
               ),
             ),
           DropdownButtonFormField<String>(
-            initialValue: _type,
+            key: ValueKey(_type),
+            initialValue: _typeLabels.containsKey(_type) ? _type : null,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Loại tài liệu'),
             items: [

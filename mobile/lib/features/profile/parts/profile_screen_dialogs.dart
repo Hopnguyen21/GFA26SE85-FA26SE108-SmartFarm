@@ -34,18 +34,37 @@ extension _ProfileScreenDialogs on ProfileScreen {
               ),
             ),
             onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(ctx);
-              await ApiService.logout();
+              try {
+                await ApiService.logout();
+              } catch (_) {
+                try {
+                  await ApiService.clearTokens();
+                } catch (e) {
+                  if (context.mounted) {
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Không thể xóa phiên đăng nhập: ${userFacingError(e)}',
+                        ),
+                        backgroundColor: const Color(0xFFDC2626),
+                      ),
+                    );
+                  }
+                  return;
+                }
+              }
               if (context.mounted) {
                 Provider.of<FarmProvider>(context, listen: false).resetState();
                 Navigator.of(context).pushAndRemoveUntil(
                   MaterialPageRoute(builder: (_) => const AppEntryPoint()),
                   (route) => false,
                 );
-                ScaffoldMessenger.of(context).showSnackBar(
+                messenger.showSnackBar(
                   const SnackBar(
-                    content: Text('✅ Đã đăng xuất khỏi tài khoản thành công'),
-                    backgroundColor: Color(0xFF062326),
+                    content: Text('Đã đăng xuất khỏi tài khoản thành công'),
+                    backgroundColor: Color(0xFF0B5E56),
                   ),
                 );
               }
@@ -70,7 +89,7 @@ extension _ProfileScreenDialogs on ProfileScreen {
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
+        builder: (dialogCtx, setState) => AlertDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -161,12 +180,29 @@ extension _ProfileScreenDialogs on ProfileScreen {
                       }
                       setState(() => isSaving = true);
                       final phone = phoneCtrl.text.trim();
-                      final ok = await provider.updateProfile(
-                        fullName: name,
-                        phone: phone.isEmpty ? null : phone,
-                      );
+                      final bool ok;
+                      try {
+                        ok = await provider.updateProfile(
+                          fullName: name,
+                          phone: phone.isEmpty ? null : phone,
+                        );
+                      } catch (e) {
+                        // Giữ hộp thoại và nội dung đã nhập để thử lại.
+                        if (ctx.mounted) setState(() => isSaving = false);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Không thể cập nhật hồ sơ: ${userFacingError(e)}',
+                              ),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                        }
+                        return;
+                      }
                       if (context.mounted) {
-                        Navigator.pop(ctx);
+                        if (ctx.mounted) Navigator.pop(ctx);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(

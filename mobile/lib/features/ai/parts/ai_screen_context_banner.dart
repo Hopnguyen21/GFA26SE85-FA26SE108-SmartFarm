@@ -73,7 +73,8 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
     final requirements = (ctx?['requirements'] as List<dynamic>?) ?? const [];
     final weather = ctx?['weather'] as Map<String, dynamic>?;
     final weatherOk = weather?['available'] == true;
-    final nodes = (ctx?['deviceNodes'] as List<dynamic>?)
+    // Thiết bị của Zone nằm ở zoneDevices (API không gửi deviceNodes). Không có danh sách thì không nêu số trạm.
+    final nodes = (ctx?['zoneDevices'] as List<dynamic>?)
         ?.where((n) => n is Map && n['deviceType'] == 'SensorNode')
         .length;
     final zoneName = ctx?['zoneName']?.toString();
@@ -83,7 +84,7 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
     final summary = _isLoadingContext
         ? 'Đang cập nhật...'
         : (ctx != null
-              ? '${(nodes == null || nodes == 0) ? 1 : nodes} trạm đo · ${telemetry.length} thông số vi khí hậu${weatherOk ? ' · 🌤️ Thời tiết' : ''}'
+              ? '${nodes == null ? '' : '$nodes trạm đo · '}${telemetry.length} thông số vi khí hậu${weatherOk ? ' · 🌤️ Thời tiết' : ''}'
               : 'Chưa tải được dữ liệu');
 
     return Container(
@@ -137,20 +138,34 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
-                          vertical: 2,
+                          vertical: 3,
                         ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFD1FAE5),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: const Color(0xFF6EE7B7)),
                         ),
-                        child: Text(
-                          '🌿 $cropName${stage != null && stage.isNotEmpty ? ' • $stage' : ''}${days != null ? ' (Ngày $days)' : ''}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF064E3B),
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.eco_outlined,
+                              size: 13,
+                              color: Color(0xFF065F46),
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                '$cropName${stage != null && stage.isNotEmpty ? ' • $stage' : ''}${days != null ? ' (Ngày $days)' : ''}',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF0B5E56),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                   ],
@@ -159,50 +174,62 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
             ],
           ),
           const SizedBox(height: 6),
-          InkWell(
-            onTap: () => _rebuild(() => _showSensors = !_showSensors),
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-              decoration: BoxDecoration(
-                color: _showSensors ? _kAiGreen : const Color(0xFFECFDF5),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
+          Semantics(
+            button: true,
+            expanded: _showSensors,
+            child: Material(
+              color: _showSensors ? _kAiGreen : const Color(0xFFECFDF5),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(
                   color: _showSensors
                       ? const Color(0xFF047857)
                       : const Color(0xFFA7F3D0),
                 ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: MediaQuery.of(context).size.width - 64,
-                      ),
-                      child: Text(
-                        summary,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: _showSensors
-                              ? Colors.white
-                              : const Color(0xFF065F46),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () {
+                  _rebuild(() => _showSensors = !_showSensors);
+                  if (_showSensors) unawaited(_loadRainRules(_dataZoneId ?? ''));
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 11,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: MediaQuery.of(context).size.width - 64,
+                          ),
+                          child: Text(
+                            summary,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _showSensors
+                                  ? Colors.white
+                                  : const Color(0xFF065F46),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        _showSensors ? Icons.expand_less : Icons.expand_more,
+                        size: 16,
+                        color: _showSensors
+                            ? Colors.white
+                            : const Color(0xFF047857),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    _showSensors ? Icons.expand_less : Icons.expand_more,
-                    size: 16,
-                    color: _showSensors
-                        ? Colors.white
-                        : const Color(0xFF047857),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -250,75 +277,62 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
                         ],
                       ),
                     ),
-                  if (weather?['rainProbabilityNext6HoursMaxPercent'] != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color:
-                            ((weather!['rainProbabilityNext6HoursMaxPercent']
-                                        as num?) ??
-                                    0) >=
-                                70
-                            ? const Color(0xFFFEF2F2)
-                            : const Color(0xFFF0FDF4),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color:
-                              ((weather['rainProbabilityNext6HoursMaxPercent']
-                                          as num?) ??
-                                      0) >=
-                                  70
-                              ? const Color(0xFFFECACA)
-                              : const Color(0xFFBBF7D0),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            ((weather['rainProbabilityNext6HoursMaxPercent']
-                                            as num?) ??
-                                        0) >=
-                                    70
-                                ? Icons.thunderstorm_outlined
-                                : Icons.water_drop_outlined,
-                            size: 13,
-                            color:
-                                ((weather['rainProbabilityNext6HoursMaxPercent']
-                                            as num?) ??
-                                        0) >=
-                                    70
-                                ? const Color(0xFFDC2626)
-                                : const Color(0xFF16A34A),
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'Dự báo 6h: ${weather['rainProbabilityNext6HoursMaxPercent']}% mưa${((weather['rainProbabilityNext6HoursMaxPercent'] as num?) ?? 0) >= 70 ? ' (Hoãn tưới BR-01)' : ''}',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color:
-                                    ((weather['rainProbabilityNext6HoursMaxPercent']
-                                                as num?) ??
-                                            0) >=
-                                        70
-                                    ? const Color(0xFFDC2626)
-                                    : const Color(0xFF16A34A),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  if (num.tryParse(
+                        '${weather?['rainProbabilityNext6HoursMaxPercent'] ?? ''}',
+                      )
+                      case final num rainPct)
+                    _rainChip(rainPct),
                 ],
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// Dự báo mưa; chỉ tô đỏ và ghi hoãn tưới khi theo quy tắc của Zone thật sự có lịch, luật hoặc lệnh bơm bị chặn.
+  Widget _rainChip(num rain) {
+    final loaded = _rainRules?.zoneId == _dataZoneId ? _rainRules : null;
+    final note = rainDelayNote(
+      rainPercent: rain,
+      actuators: (_aiContext?['actuators'] as List<dynamic>?) ?? const [],
+      schedules: loaded?.schedules ?? const [],
+      rules: loaded?.rules ?? const [],
+      platformThreshold:
+          BusinessParametersStore.current.rainGuardThresholdPercent,
+    );
+    final delayed = note != null;
+    final color = delayed ? const Color(0xFFDC2626) : const Color(0xFF16A34A);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: delayed ? const Color(0xFFFEF2F2) : const Color(0xFFF0FDF4),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: delayed ? const Color(0xFFFECACA) : const Color(0xFFBBF7D0),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            delayed ? Icons.thunderstorm_outlined : Icons.water_drop_outlined,
+            size: 13,
+            color: color,
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            // Không cắt chữ: ghi chú hoãn tưới phải đọc được trọn trên màn hẹp.
+            child: Text(
+              'Dự báo 6h: $rain% mưa${note == null ? '' : ' ($note)'}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
+            ),
+          ),
         ],
       ),
     );

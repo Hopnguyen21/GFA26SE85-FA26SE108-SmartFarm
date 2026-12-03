@@ -3,6 +3,7 @@
 /// ngày lập, trạng thái, bộ lọc trạng thái và tìm kiếm theo mã / Zone / ghi chú.
 library;
 
+
 /// Trạng thái phiếu theo backend (tên enum hoặc số 0–4).
 enum StockOutStatus {
   draft('Bản nháp'),

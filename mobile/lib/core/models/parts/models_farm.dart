@@ -160,9 +160,12 @@ class FarmerModel {
       farmId: json['farmId']?.toString(),
       isActive:
           json['status']?.toString() == 'Active' || json['status'] == null,
-      joinedDate: json['createdAtUtc'] != null
-          ? json['createdAtUtc'].toString().substring(0, 10)
-          : '01/2026',
+      joinedDate: () {
+        final raw = json['createdAtUtc'];
+        if (raw == null) return '01/2026';
+        final s = DateTime.tryParse('$raw')?.toLocal().toString() ?? '$raw';
+        return s.length >= 10 ? s.substring(0, 10) : (s.isEmpty ? '01/2026' : s);
+      }(),
       assignedZoneNames: const [],
       zoneAccess: [
         for (final z in zoneAccess ?? const [])
@@ -397,7 +400,7 @@ class ZoneModel {
       farmName: farmName.isNotEmpty ? farmName : 'Nông trại SmartFarm',
       fieldId: fieldStr('FieldId') ?? fieldId,
       fieldName: fieldName.isNotEmpty ? fieldName : 'Lô đất',
-      name: fieldStr('Name') ?? 'Nhà màng',
+      name: fieldStr('Name') ?? 'Khu vực',
       // Cây là thuộc tính của Zone; giai đoạn chỉ có khi vụ đang canh tác cùng cây. Không có thì hiển thị trạng thái rỗng, không dùng giá trị mặc định.
       currentCrop:
           fieldStr('CurrentCrop') ??

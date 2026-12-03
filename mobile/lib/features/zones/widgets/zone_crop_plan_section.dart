@@ -37,7 +37,11 @@ class _ZoneCropPlanSectionState extends State<ZoneCropPlanSection> {
   @override
   void initState() {
     super.initState();
-    if (c.crops.isEmpty && !c.loadingCrops) c.loadCrops();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && c.crops.isEmpty && !c.loadingCrops) {
+        c.loadCrops();
+      }
+    });
   }
 
   @override

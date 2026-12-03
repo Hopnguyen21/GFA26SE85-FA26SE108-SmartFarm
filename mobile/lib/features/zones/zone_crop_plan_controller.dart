@@ -146,10 +146,13 @@ class ZoneCropPlanController extends ChangeNotifier {
       allProfiles = results[1];
       _autoPickProfile();
     } catch (e) {
+      if (selection.cropId != cropId) return;
       detailError = _err(e);
     } finally {
-      loadingDetail = false;
-      notifyListeners();
+      if (selection.cropId == cropId) {
+        loadingDetail = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -181,10 +184,13 @@ class ZoneCropPlanController extends ChangeNotifier {
       allProfiles = fresh;
       _autoPickProfile();
     } catch (e) {
+      if (selection.cropId != cropId || selection.varietyId != varietyId) return;
       detailError = _err(e);
     } finally {
-      loadingDetail = false;
-      notifyListeners();
+      if (selection.cropId == cropId && selection.varietyId == varietyId) {
+        loadingDetail = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -256,6 +262,7 @@ class ZoneCropPlanController extends ChangeNotifier {
 
   void setCustomName(String v) {
     selection = selection.copyWith(customName: v);
+    notifyListeners();
   }
 
   void setCustomDescription(String v) {

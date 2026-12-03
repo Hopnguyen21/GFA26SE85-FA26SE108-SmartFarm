@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import '../../core/widgets/mini_gis_map_picker.dart' hide pointInPolygon;
 import '../zones/honeycomb_estimate.dart';
+import '../zones/zone_auto_season.dart' show minSeasonDays, minSeasonEnd;
 
 /// Quy tắc kiểm tra và đọc kết quả của wizard thiết lập trang trại (thuần Dart, không phụ thuộc UI để dễ kiểm thử).
 /// Các ràng buộc khớp với backend: POST /farms/wizard-setup (FarmOwner).
@@ -111,6 +112,8 @@ String? validateSeasonStep({
     return 'Chọn ngày thu hoạch dự kiến (hồ sơ này không khai báo số ngày nên không tự tính được).';
   if (!expectedEnd.isAfter(start))
     return 'Ngày thu hoạch dự kiến phải sau ngày bắt đầu.';
+  if (expectedEnd.isBefore(minSeasonEnd(start)))
+    return 'Ngày thu hoạch dự kiến phải sau ngày bắt đầu ít nhất $minSeasonDays ngày.';
   return null;
 }
 

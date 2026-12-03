@@ -78,7 +78,7 @@ class MiniGISMapPicker extends StatefulWidget {
   /// Diện tích (m²) của Thửa đất mẹ theo dữ liệu đã lưu; null/0 thì tính từ ranh giới [parentPolygon].
   final double? parentAreaM2;
   final List<Map<String, dynamic>>?
-  existingZones; // [{name: 'Nhà màng 01', polygon: [...]}]
+  existingZones; // [{name: 'Khu vực 01', polygon: [...]}]
   final List<Map<String, dynamic>>?
   existingPolygons; // [{name: 'Lô đất A1', polygon: [...]}]
   final double height;

@@ -92,6 +92,17 @@ class _ZoneTemperatureGaugeState extends State<ZoneTemperatureGauge> {
 
   Future<void> _load() async {
     final z = widget.zone;
+    if (z.zoneId.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _safe = null;
+          _fanMaxTemp = null;
+          _loading = false;
+          _error = null;
+        });
+      }
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;

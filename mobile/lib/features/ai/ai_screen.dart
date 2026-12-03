@@ -6,8 +6,10 @@ import '../../core/providers/farm_provider.dart';
 import '../../core/services/api_service.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/ai_text.dart';
+import '../../core/widgets/auto_refresh.dart';
 import 'ai_payload_sheet.dart';
 import 'ai_payload_snapshot.dart';
+import 'rain_delay_note.dart';
 
 part 'parts/ai_screen_actions.dart';
 part 'parts/ai_screen_context_banner.dart';
@@ -33,7 +35,6 @@ class _AiAssistantScreenState extends State<AiAssistantScreen>
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   bool _isTyping = false; // AI đang đối chiếu dữ liệu
-  Timer? _autoRefreshTimer;
   final List<Timer> _pollTimers = [];
 
   // Gợi ý nhanh: nhãn ngắn hiển thị, câu hỏi đầy đủ gửi cho AI (như web).
@@ -53,7 +54,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen>
     ('⏰ Lịch tưới', 'Có lịch tưới tự động nào sắp chạy trong hôm nay không?'),
     (
       '🌧️ Hoãn tưới khi mưa',
-      'Với xác suất mưa ngoài trời hiện tại, quy tắc tự động hóa BR-AUTOMATION-01 có tạm dừng các ca tưới của Zone không?',
+      'Với xác suất mưa ngoài trời hiện tại, lịch tưới và luật tự động của Zone có bị tạm hoãn không?',
     ),
   ];
 
@@ -63,52 +64,76 @@ class _AiAssistantScreenState extends State<AiAssistantScreen>
   bool _showQueue = false;
   Map<String, dynamic>? _aiContext;
 
+  /// Lịch tưới và luật tự động của một Zone, để ghi đúng mục nào bị hoãn cạnh dự báo mưa; chỉ tải khi chi tiết đang mở.
+  ({
+    String zoneId,
+    List<ScheduleModel> schedules,
+    List<Map<String, dynamic>> rules,
+  })?
+  _rainRules;
+
+  /// Zone mà hội thoại và bối cảnh đang hiển thị thuộc về; null trước lần nạp đầu tiên.
+  String? _dataZoneId;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final provider = Provider.of<FarmProvider>(context, listen: false);
-      if (widget.initialZoneId != null && widget.initialZoneId!.isNotEmpty) {
-        final idx = provider.zones.indexWhere(
-          (z) => z.zoneId == widget.initialZoneId,
-        );
-        if (idx != -1) {
-          provider.selectZone(idx);
-          _loadDataForZone(provider, widget.initialZoneId!);
-          _startAutoRefresh();
-          return;
-        }
+      final requested = widget.initialZoneId;
+      if (requested != null && requested.isNotEmpty) {
+        provider.selectZoneById(requested);
       }
       _loadDataForZone(provider, provider.currentZone.zoneId);
-      _startAutoRefresh();
     });
   }
 
-  /// Làm mới bối cảnh cảm biến mỗi 10 giây như web để đồng bộ với bảng điều khiển.
-  void _startAutoRefresh() {
-    _autoRefreshTimer?.cancel();
-    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (!mounted || _isLoadingContext) return;
-      final provider = Provider.of<FarmProvider>(context, listen: false);
-      final zId = provider.currentZone.zoneId;
-      if (zId.isNotEmpty) {
-        _refreshContextSilently(zId);
-      }
-    });
+  /// Làm mới bối cảnh cảm biến của Zone đang chọn (mỗi 10 giây như web, qua [AutoRefresh]).
+  Future<void> _autoRefreshContext() async {
+    // Chưa nạp lần đầu hoặc đang nạp thì lượt nạp đó đã lấy bối cảnh.
+    if (!mounted || _isLoadingContext || _dataZoneId == null) return;
+    final provider = Provider.of<FarmProvider>(context, listen: false);
+    final zoneId = provider.currentZone.zoneId;
+    if (zoneId.isEmpty) return;
+    await Future.wait([
+      _refreshContextSilently(zoneId),
+      if (_showSensors) _loadRainRules(zoneId),
+    ]);
+  }
+
+  Future<void> _loadRainRules(String zoneId) async {
+    if (zoneId.isEmpty) return;
+    try {
+      final schedules = AutomationApi.fetchZoneSchedules(zoneId);
+      final rules = AutomationApi.getAutoRules(zoneId);
+      final params = BusinessParametersStore.refresh();
+      await Future.wait<Object>([schedules, rules, params]);
+      final loaded = (
+        zoneId: zoneId,
+        schedules: await schedules,
+        rules: await rules,
+      );
+      if (!mounted || _dataZoneId != zoneId) return;
+      setState(() => _rainRules = loaded);
+    } catch (_) {
+      // Không tải được thì giữ bản đã có; không đoán lịch hay luật nào bị hoãn.
+    }
   }
 
   Future<void> _refreshContextSilently(String zoneId) async {
     try {
       final ctx = await AiApi.getAiContext(zoneId);
-      if (mounted && ctx != null) {
-        setState(() => _aiContext = ctx);
-      }
+      // Phản hồi về trễ sau khi đã đổi Zone thì bỏ, không ghi đè bối cảnh của Zone mới.
+      if (!mounted || ctx == null) return;
+      final current = Provider.of<FarmProvider>(context, listen: false);
+      if (current.currentZone.zoneId != zoneId) return;
+      setState(() => _aiContext = ctx);
     } catch (_) {}
   }
 
   @override
   void dispose() {
-    _autoRefreshTimer?.cancel();
     for (final t in _pollTimers) {
       t.cancel();
     }
@@ -119,10 +144,14 @@ class _AiAssistantScreenState extends State<AiAssistantScreen>
 
   void _scrollToBottom() {
     Future.delayed(const Duration(milliseconds: 200), () {
-      if (_scrollController.hasClients) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final maxExtent = _scrollController.position.maxScrollExtent;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scrollController.jumpTo(maxExtent);
+      } else {
         _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 350),
+          maxExtent,
+          duration: const Duration(milliseconds: 300),
           curve: Curves.easeOut,
         );
       }
@@ -138,15 +167,48 @@ class _AiAssistantScreenState extends State<AiAssistantScreen>
   @override
   Widget build(BuildContext context) {
     final farmProvider = Provider.of<FarmProvider>(context);
+    if (farmProvider.currentRole != 'OWNER') {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF8FAFC),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF0B5E56),
+          foregroundColor: Colors.white,
+          title: const Text(
+            'Trợ Lý Nông Học AI',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+        ),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Tính năng Trợ lý Nông học AI chỉ dành cho Chủ trang trại.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: Color(0xFF475569)),
+            ),
+          ),
+        ),
+      );
+    }
     final zone = farmProvider.currentZone;
+    // Zone đang chọn đã đổi ở màn khác (Trang Trại, chi tiết Zone...): nạp lại, nếu không hội thoại và nút duyệt khuyến
+    // nghị của Zone cũ vẫn nằm dưới tên Zone mới.
+    if (_dataZoneId != null && _dataZoneId != zone.zoneId) {
+      _dataZoneId = zone.zoneId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && farmProvider.currentZone.zoneId == zone.zoneId) {
+          _loadDataForZone(farmProvider, zone.zoneId);
+        }
+      });
+    }
     final queue = _queueOf(farmProvider);
     // Bàn phím đang mở: ẩn gợi ý nhanh để vùng hội thoại còn đủ chỗ trên màn nhỏ.
     final keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
 
-    return Scaffold(
+    final screen = Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         elevation: 0,
         title: Row(
           children: [
@@ -179,7 +241,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen>
                   ),
                   Text(
                     'Vi khí hậu & đề xuất tưới',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                    style: TextStyle(fontSize: 12, color: Color(0xFFCBD5E1)),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
@@ -302,6 +364,12 @@ class _AiAssistantScreenState extends State<AiAssistantScreen>
                 ],
               ),
             ),
+    );
+    // Tab đang ẩn, màn bị che hoặc app ở nền thì không hỏi; quay lại thì hỏi ngay.
+    return AutoRefresh(
+      interval: const Duration(seconds: 10),
+      onRefresh: _autoRefreshContext,
+      child: screen,
     );
   }
 }

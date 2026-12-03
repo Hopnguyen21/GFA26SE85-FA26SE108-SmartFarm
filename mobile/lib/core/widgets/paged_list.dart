@@ -16,7 +16,7 @@ class PagedList<T> extends StatefulWidget {
     required this.items,
     required this.itemBuilder,
     this.header = const [],
-    this.padding = const EdgeInsets.all(16),
+    this.padding = const EdgeInsets.fromLTRB(16, 16, 16, 80),
     this.itemGap = 0,
   });
 

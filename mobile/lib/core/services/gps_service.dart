@@ -90,7 +90,10 @@ class GeolocatorGpsProvider implements GpsProvider {
           'Không nhận được tín hiệu GPS trong 20 giây. Ra chỗ thoáng rồi thử lại.',
         );
       }
-      throw GpsException(GpsFailure.unknown, 'Không đọc được GPS: $text');
+      throw const GpsException(
+        GpsFailure.unknown,
+        'Không thể lấy vị trí GPS lúc này. Vui lòng kiểm tra định vị và thử lại.',
+      );
     }
   }
 }

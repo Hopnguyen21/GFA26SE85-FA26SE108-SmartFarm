@@ -324,7 +324,7 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF062326),
+          backgroundColor: const Color(0xFF0B5E56),
           foregroundColor: Colors.white,
           elevation: 0,
           title: Text(

@@ -13,6 +13,7 @@ extension _HomeScreenAiCrop on HomeScreen {
         child: ZoneAiAdviceCard(
           key: ValueKey(zone.zoneId),
           zoneId: zone.zoneId,
+          zoneName: zone.name,
         ),
       ),
       const SizedBox(height: 14),

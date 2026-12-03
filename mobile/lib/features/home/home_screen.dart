@@ -51,15 +51,13 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final farmProvider = Provider.of<FarmProvider>(context);
     final zone = farmProvider.currentZone;
-    final unreadAlerts = farmProvider.alerts
-        .where((a) => !a.isAcknowledged)
-        .length;
+    final unreadAlerts = farmProvider.openAlertCount;
     final unreadTotal = unreadAlerts + farmProvider.unreadNotificationCount;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         elevation: 0,
         titleSpacing: 12,
         title: Row(
@@ -67,10 +65,14 @@ class HomeScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: const Color(0xFF10B981).withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(8),
+                color: Colors.white.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.22),
+                  width: 0.8,
+                ),
               ),
-              child: const Icon(Icons.eco, color: Color(0xFF10B981), size: 18),
+              child: const Icon(Icons.eco, color: Color(0xFF6EE7B7), size: 18),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -93,8 +95,8 @@ class HomeScreen extends StatelessWidget {
                         ? 'Kỹ Thuật Viên (Technician)'
                         : 'Nông Dân Thực Địa (Worker)',
                     style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF94A3B8),
+                      fontSize: 11.5,
+                      color: AppColors.textOnDarkMuted,
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -180,18 +182,13 @@ class HomeScreen extends StatelessWidget {
             onPressed: () async {
               await farmProvider.fetchFromApi();
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      farmProvider.isApiConnected
-                          ? '✅ Đã đồng bộ dữ liệu mới nhất từ SmartFarm API'
-                          : '⚠️ Không kết nối được API backend, đang dùng dữ liệu offline',
-                    ),
-                    duration: const Duration(seconds: 2),
-                    backgroundColor: farmProvider.isApiConnected
-                        ? const Color(0xFF065F46)
-                        : Colors.orange[800],
-                  ),
+                final ok = farmProvider.syncError == null;
+                showAppSnack(
+                  context,
+                  ok
+                      ? 'Đã đồng bộ dữ liệu mới nhất từ SmartFarm API'
+                      : 'Không đồng bộ được: ${farmProvider.syncError}',
+                  error: !ok,
                 );
               }
             },
@@ -199,8 +196,8 @@ class HomeScreen extends StatelessWidget {
           IconButton(
             icon: Badge(
               isLabelVisible: unreadTotal > 0,
-              label: Text('$unreadTotal'),
-              backgroundColor: const Color(0xFFEF4444),
+              label: Text(unreadTotal > 99 ? '99+' : '$unreadTotal'),
+              backgroundColor: AppColors.danger,
               child: const Icon(Icons.notifications_none, color: Colors.white),
             ),
             tooltip: 'Thông báo & Cảnh báo',
@@ -241,7 +238,7 @@ class HomeScreen extends StatelessWidget {
               ..._climateSection(context, farmProvider, zone),
               if (zone.zoneId.isNotEmpty)
                 ..._quickControlSection(context, farmProvider, zone),
-              const SizedBox(height: 24),
+              const SizedBox(height: 80),
             ],
           ),
         ),

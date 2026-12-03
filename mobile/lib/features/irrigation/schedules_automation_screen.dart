@@ -1,9 +1,13 @@
 import '../../core/services/api_service.dart';
+import '../../core/utils/cron_utils.dart';
+import '../../core/widgets/state_views.dart';
+import '../../core/widgets/wheel_time_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/farm_provider.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/user_error.dart';
+import '../zones/actuator_labels.dart';
 import 'schedule_shift_logic.dart';
 import 'season_irrigation_calendar_screen.dart';
 import '../zones/zone_irrigation_logic.dart' show irrigationActuators;
@@ -24,6 +28,8 @@ class SchedulesAutomationScreen extends StatefulWidget {
 class _SchedulesAutomationScreenState extends State<SchedulesAutomationScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  String? _selectedZoneId; // null = tất cả các Zone của trang trại
+  bool _emergencyBusy = false;
 
   @override
   void initState() {
@@ -42,15 +48,75 @@ class _SchedulesAutomationScreenState extends State<SchedulesAutomationScreen>
     return provider.currentRole == 'OWNER';
   }
 
+  Future<void> _confirmEmergencyStop(FarmProvider provider) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626)),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Dừng khẩn cấp (STOP ALL)?',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          _selectedZoneId != null
+              ? 'Hệ thống sẽ gửi lệnh NGẮT NGAY mọi rơ-le đang chạy trong Zone đang chọn.'
+              : 'Hệ thống sẽ gửi lệnh NGẮT NGAY mọi rơ-le đang chạy trong trang trại.',
+          style: const TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('HỦY KHẨN NGAY'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _emergencyBusy = true);
+    try {
+      final res = await provider.emergencyStop(zoneId: _selectedZoneId);
+      if (!mounted) return;
+      showAppSnack(context, res.message, error: !res.success);
+    } catch (e) {
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        'Dừng khẩn cấp thất bại: ${userFacingError(e)}. Hãy ngắt nguồn thủ công.',
+        error: true,
+      );
+    } finally {
+      if (mounted) setState(() => _emergencyBusy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<FarmProvider>(context);
     final canConfig = _canConfigSchedule(provider);
+    if (_selectedZoneId != null &&
+        !provider.zones.any((z) => z.zoneId == _selectedZoneId)) {
+      _selectedZoneId = null;
+    }
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
+        foregroundColor: Colors.white,
         elevation: 0,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,6 +135,34 @@ class _SchedulesAutomationScreenState extends State<SchedulesAutomationScreen>
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Làm mới',
+            onPressed: provider.refreshSchedulesAndRules,
+            icon: const Icon(Icons.refresh, color: Colors.white, size: 20),
+          ),
+          IconButton(
+            key: const Key('emergency_stop_btn'),
+            tooltip: 'Hủy khẩn (STOP ALL)',
+            onPressed: _emergencyBusy
+                ? null
+                : () => _confirmEmergencyStop(provider),
+            icon: _emergencyBusy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(
+                    Icons.report_gmailerrorred_rounded,
+                    color: Color(0xFFF87171),
+                    size: 22,
+                  ),
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: const Color(0xFF10B981),
@@ -97,7 +191,7 @@ class _SchedulesAutomationScreenState extends State<SchedulesAutomationScreen>
       floatingActionButton: canConfig
           ? FloatingActionButton.extended(
               onPressed: () => _showAddDialog(context),
-              backgroundColor: const Color(0xFF062326),
+              backgroundColor: const Color(0xFF0B5E56),
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add, size: 20),
               label: const Text(

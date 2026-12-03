@@ -158,10 +158,10 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                   ),
                   const SizedBox(height: 12),
 
-                  // Chọn Nhà màng
+                  // Chọn Khu vực
                   if (farmProvider.zones.isNotEmpty) ...[
                     const Text(
-                      'Chọn Nhà màng / Khu vực thực hiện: *',
+                      'Chọn Khu đất / Khu vực thực hiện: *',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,

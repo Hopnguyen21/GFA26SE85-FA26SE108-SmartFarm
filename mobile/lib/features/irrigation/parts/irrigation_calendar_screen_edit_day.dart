@@ -131,13 +131,15 @@ extension _IrrigationCalendarScreenStateEditDay
                                         final initialMinute = parts.length > 1
                                             ? (int.tryParse(parts[1]) ?? 0)
                                             : 0;
-                                        final picked = await showTimePicker(
-                                          context: modalCtx,
-                                          initialTime: TimeOfDay(
-                                            hour: initialHour,
-                                            minute: initialMinute,
-                                          ),
-                                        );
+                                        final picked =
+                                            await showWheelTimePicker(
+                                              modalCtx,
+                                              initialTime: TimeOfDay(
+                                                hour: initialHour,
+                                                minute: initialMinute,
+                                              ),
+                                              title: 'Chọn giờ bắt đầu',
+                                            );
                                         if (picked != null) {
                                           final h = picked.hour
                                               .toString()
@@ -232,17 +234,16 @@ extension _IrrigationCalendarScreenStateEditDay
                                   Expanded(
                                     child: Slider(
                                       value: s.durationMinutes.toDouble().clamp(
-                                        5,
+                                        1,
                                         30,
                                       ),
-                                      min: 5,
+                                      min: 1,
                                       max: 30,
-                                      divisions: 25,
+                                      divisions: 29,
                                       activeColor: const Color(0xFF10B981),
                                       onChanged: (v) {
                                         setModalState(() {
                                           s.durationMinutes = v.toInt();
-                                          s.volumeMl = s.durationMinutes * 25;
                                         });
                                       },
                                     ),
@@ -287,7 +288,7 @@ extension _IrrigationCalendarScreenStateEditDay
                         Expanded(
                           child: OutlinedButton(
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF064E3B),
+                              foregroundColor: const Color(0xFF0B5E56),
                               side: const BorderSide(color: Color(0xFF10B981)),
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(

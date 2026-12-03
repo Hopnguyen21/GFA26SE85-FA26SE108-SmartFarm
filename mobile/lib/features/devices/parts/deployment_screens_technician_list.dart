@@ -113,7 +113,9 @@ class _TechnicianDeploymentsScreenState
 
     final counts = boardCounts(_items);
     final visible = boardView(_items, group: _group, query: _query);
-    final total = _items.where((r) => r.status != 'Draft').length;
+    final total = _items
+        .where((r) => r.status != 'Draft' && r.status != 'Cancelled')
+        .length;
     final filtering = _group != null || _query.trim().isNotEmpty;
 
     return PullToRefresh(
@@ -288,9 +290,8 @@ class _RequestCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = request;
     final c = r.context;
-    final id = r.requestId;
     final title = c == null
-        ? 'Yêu cầu ${id.length > 8 ? id.substring(0, 8) : id}'
+        ? 'Yêu cầu triển khai IoT'
         : '${c.zoneName} · ${c.farmName}';
     final where = c == null
         ? null

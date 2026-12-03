@@ -11,7 +11,7 @@ abstract final class SupportApi {
         resp.statusCode == 200 &&
         resp.body.isNotEmpty &&
         resp.body != 'null') {
-      return Quotation.fromJson(jsonDecode(resp.body) as Map<String, dynamic>);
+      return Quotation.fromJson(jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>);
     }
     if (resp != null && (resp.statusCode == 204 || resp.statusCode == 404))
       return null;
@@ -42,6 +42,9 @@ abstract final class SupportApi {
     required List<Map<String, dynamic>> items,
     String? notes,
     String? contractTerms,
+    String? discountCode,
+    double? discountAmount,
+    double? discountPercent,
   }) async => Quotation.fromJson(
     ApiService._decodeOrThrow(
           await ApiService._postWithAuth(
@@ -51,6 +54,13 @@ abstract final class SupportApi {
               if (notes != null && notes.isNotEmpty) 'notes': notes,
               if (contractTerms != null && contractTerms.isNotEmpty)
                 'contractTerms': contractTerms,
+              // Máy chủ tự tính lại tổng và tiền cọc từ số tiền giảm này.
+              if (discountAmount != null && discountAmount > 0) ...{
+                if (discountCode != null && discountCode.isNotEmpty)
+                  'discountCode': discountCode,
+                'discountAmount': discountAmount,
+                'discountPercent': ?discountPercent,
+              },
             },
           ),
         )
@@ -122,7 +132,7 @@ abstract final class SupportApi {
     if (resp == null || resp.statusCode != 200) {
       throw Exception(ApiService._apiErrorMessage(resp));
     }
-    return (jsonDecode(resp.body) as List).cast<Map<String, dynamic>>();
+    return (jsonDecode(utf8.decode(resp.bodyBytes)) as List).cast<Map<String, dynamic>>();
   }
 
   static Future<Map<String, dynamic>> createServiceRequest({
@@ -146,7 +156,7 @@ abstract final class SupportApi {
     if (resp == null || (resp.statusCode != 201 && resp.statusCode != 200)) {
       throw Exception(ApiService._apiErrorMessage(resp));
     }
-    return jsonDecode(resp.body) as Map<String, dynamic>;
+    return jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
   }
 
   // ─── Bảo trì / sửa chữa (Kỹ thuật viên) ─────────────────────────────

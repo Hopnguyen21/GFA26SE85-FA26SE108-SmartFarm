@@ -68,6 +68,9 @@ class AlertModel {
   bool isAcknowledged;
   final String zoneId;
   final String zoneName;
+  String status;
+  final String parameterCode;
+  String? lastActionTaken;
 
   /// Thời điểm phát sinh (UTC) để sắp xếp mới nhất trước.
   final DateTime? createdAtUtc;
@@ -82,11 +85,16 @@ class AlertModel {
     this.isAcknowledged = false,
     this.zoneId = '',
     this.zoneName = '',
+    this.status = 'Open',
+    this.parameterCode = '',
+    this.lastActionTaken,
     this.createdAtUtc,
   });
 
   bool get isBoundaryViolation =>
       category == 'BOUNDARY_VIOLATION' || title.contains('RANH GIỚI');
+  bool get isOpen => status.toLowerCase() == 'open';
+  bool get isResolved => status.toLowerCase() == 'resolved';
 
   factory AlertModel.fromJson(Map<String, dynamic> json) {
     final severityRaw = json['severity']?.toString().toUpperCase() ?? 'WARNING';
@@ -104,14 +112,50 @@ class AlertModel {
     final category =
         json['alertCategory']?.toString() ??
         (param == 'BOUNDARY' ? 'BOUNDARY_VIOLATION' : 'THRESHOLD_VIOLATION');
-    final title =
-        json['title']?.toString() ??
-        (category == 'BOUNDARY_VIOLATION'
-            ? 'Cảnh báo ranh giới thiết bị'
-            : 'Cảnh báo vi khí hậu $param');
-    final message = cleanTrailingZeros(
-      json['message']?.toString() ?? _thresholdMessage(json),
+    final rawTitle = cleanTechnicalIds('${json['title'] ?? ''}'.trim());
+    final paramLabel = _alertParamLabel(param);
+    final title = rawTitle.isNotEmpty
+        ? rawTitle
+        : (category == 'BOUNDARY_VIOLATION'
+              ? 'Cảnh báo ranh giới thiết bị'
+              : (paramLabel.isNotEmpty
+                    ? 'Cảnh báo vi khí hậu $paramLabel'
+                    : 'Cảnh báo vi khí hậu'));
+    final rawMsg = cleanTechnicalIds(
+      cleanTrailingZeros(json['message']?.toString() ?? ''),
     );
+    final message = rawMsg.isNotEmpty
+        ? rawMsg
+        : cleanTechnicalIds(cleanTrailingZeros(_thresholdMessage(json)));
+
+    final rawStatusField = json['status']?.toString().trim() ?? '';
+    final rawStatus = rawStatusField.isNotEmpty
+        ? rawStatusField
+        : (json['resolvedAtUtc'] != null
+              ? 'Resolved'
+              : (json['acknowledgedAtUtc'] != null ? 'Acknowledged' : 'Open'));
+    final statusLow = rawStatus.toLowerCase();
+
+    String? lastAction;
+    if (json['history'] is List) {
+      for (final h in (json['history'] as List)) {
+        if (h is Map && '${h['eventType']}'.toLowerCase() == 'resolved') {
+          final act = cleanTechnicalIds(h['actionTaken']?.toString().trim());
+          if (act.isNotEmpty) {
+            lastAction = act;
+            break;
+          }
+        }
+      }
+    }
+    if (lastAction == null) {
+      final topAction = cleanTechnicalIds(
+        json['actionTaken']?.toString().trim(),
+      );
+      if (topAction.isNotEmpty) {
+        lastAction = topAction;
+      }
+    }
 
     return AlertModel(
       alertId: json['alertId']?.toString() ?? '',
@@ -122,9 +166,14 @@ class AlertModel {
       time: formattedTime,
       isAcknowledged:
           json['acknowledgedAtUtc'] != null ||
-          json['status']?.toString() == 'Acknowledged',
+          json['resolvedAtUtc'] != null ||
+          statusLow == 'acknowledged' ||
+          statusLow == 'resolved',
       zoneId: json['zoneId']?.toString() ?? '',
       zoneName: json['zoneName']?.toString() ?? '',
+      status: rawStatus,
+      parameterCode: param,
+      lastActionTaken: lastAction,
       createdAtUtc: parseTime(createdAt),
     );
   }
@@ -184,6 +233,196 @@ class TaskAssignmentModel {
       imageUrls: parseImages(json['imageUrls'] ?? json['ImageUrls']),
     );
   }
+}
+
+/// Làm sạch và định dạng yêu cầu công việc cho người dùng.
+///
+/// Tránh in nguyên văn các chuỗi rác kỹ thuật (Map/List dump, UUID, ID trường kỹ thuật, v.v.)
+/// hoặc nội dung lặp lại chính xác `description`.
+/// Trả về `null` nếu không có yêu cầu hữu ích thực tế nào để giao diện ẩn hoàn toàn mục này.
+String? formatTaskRequirements(dynamic raw, {String? description}) {
+  if (raw == null) return null;
+
+  final normDesc = (description ?? '').trim().toLowerCase();
+
+  // Kiểm tra chuỗi có phải là ID kỹ thuật (GUID / hex chuỗi dài) không.
+  bool isTechnicalId(String s) {
+    final t = s.trim();
+    if (t.length >= 16 && RegExp(r'^[0-9a-fA-F-]{16,}$').hasMatch(t)) {
+      return true;
+    }
+    if (RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(t)) {
+      return true;
+    }
+    return false;
+  }
+
+  // Xử lý 1 item dạng Map (hoặc JSON object).
+  String? parseMapItem(Map map) {
+    final itemName =
+        map['itemName'] ?? map['materialName'] ?? map['name'] ?? map['title'];
+    final qty = map['quantity'] ?? map['recommendedQuantity'] ?? map['amount'];
+    final unit = map['unit']?.toString().trim();
+    final itemNotes =
+        map['notes'] ?? map['note'] ?? map['description'] ?? map['message'];
+
+    if (itemName != null) {
+      final nameStr = itemName.toString().trim();
+      if (nameStr.isNotEmpty && !isTechnicalId(nameStr)) {
+        if (qty != null) {
+          final uStr = (unit != null && unit.isNotEmpty && unit != 'null')
+              ? ' $unit'
+              : '';
+          final extraNotes = itemNotes?.toString().trim();
+          final extra = (extraNotes != null &&
+                  extraNotes.isNotEmpty &&
+                  !isTechnicalId(extraNotes) &&
+                  extraNotes.toLowerCase() != normDesc)
+              ? ' ($extraNotes)'
+              : '';
+          return '• $nameStr: $qty$uStr$extra';
+        } else if (nameStr.toLowerCase() != normDesc) {
+          return '• $nameStr';
+        }
+      }
+    }
+
+    if (itemNotes != null) {
+      final nStr = itemNotes.toString().trim();
+      if (nStr.isNotEmpty &&
+          !isTechnicalId(nStr) &&
+          nStr.toLowerCase() != normDesc &&
+          !nStr.startsWith('{') &&
+          !nStr.startsWith('[')) {
+        return nStr;
+      }
+    }
+    return null;
+  }
+
+  // 1. raw là List
+  if (raw is List) {
+    if (raw.isEmpty) return null;
+    final lines = <String>[];
+    for (final elem in raw) {
+      if (elem is Map) {
+        final res = parseMapItem(elem);
+        if (res != null && res.isNotEmpty && !lines.contains(res)) {
+          lines.add(res);
+        }
+      } else if (elem != null) {
+        final s = elem.toString().trim();
+        if (s.isNotEmpty &&
+            !isTechnicalId(s) &&
+            s.toLowerCase() != normDesc &&
+            !s.startsWith('{') &&
+            !s.startsWith('[')) {
+          final bullet = s.startsWith('•') ? s : '• $s';
+          if (!lines.contains(bullet)) lines.add(bullet);
+        }
+      }
+    }
+    return lines.isEmpty ? null : lines.join('\n');
+  }
+
+  // 2. raw là Map
+  if (raw is Map) {
+    return parseMapItem(raw);
+  }
+
+  // 3. raw là String hoặc giá trị nguyên thủy
+  var str = raw.toString().trim();
+  if (str.isEmpty || str == 'null' || str == '[]' || str == '{}') return null;
+
+  if (str.toLowerCase() == normDesc) return null;
+
+  // Loại bỏ nếu chuỗi đơn thuần là một ID kỹ thuật
+  if (isTechnicalId(str)) return null;
+
+  // Phát hiện chuỗi kỹ thuật rác/mock dump (Map/List dump, UUID, các trường kỹ thuật)
+  final uuidMatches = RegExp(
+    r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
+  ).allMatches(str);
+  final hasTechnicalDump = uuidMatches.length >= 2 ||
+      str.contains('0000076a') ||
+      str.contains('id: ') ||
+      str.contains('requestId: ') ||
+      str.contains('serviceRequestId: ') ||
+      str.contains('taskId: ') ||
+      str.contains('deploymentRequestId: ') ||
+      str.contains('actuatorId: ') ||
+      str.contains('gatewayId: ') ||
+      str.contains('deviceId: ') ||
+      str.contains('zoneId: ') ||
+      str.contains('farmId: ');
+
+  // Thử parse JSON nếu chuỗi chứa cấu trúc JSON hoặc bắt đầu bằng '[' hoặc '{'
+  final trimmedStart = str.trimLeft();
+  if (trimmedStart.startsWith('[') || trimmedStart.startsWith('{')) {
+    try {
+      final decoded = jsonDecode(trimmedStart);
+      final res = formatTaskRequirements(decoded, description: description);
+      if (res != null && res.isNotEmpty) return res;
+      return null;
+    } catch (_) {
+      // jsonDecode thất bại (ví dụ: chuỗi dump kiểu Dart Map `[{id: 0000076a...}]`)
+    }
+  }
+
+  if (hasTechnicalDump || trimmedStart.startsWith('[') || trimmedStart.startsWith('{')) {
+    final usefulItems = <String>[];
+
+    // Tìm tên vật tư và số lượng
+    final itemMatch =
+        RegExp(r'(?:itemName|materialName):\s*([^,}]+)').firstMatch(str);
+    final qtyMatch =
+        RegExp(r'(?:quantity|recommendedQuantity):\s*([^,}]+)').firstMatch(str);
+    final unitMatch = RegExp(r'unit:\s*([^,}]+)').firstMatch(str);
+
+    if (itemMatch != null) {
+      final iName = itemMatch.group(1)?.trim() ?? '';
+      final iQty = qtyMatch?.group(1)?.trim();
+      final iUnit = unitMatch?.group(1)?.trim();
+      final isMockEcho = iName.toLowerCase() == normDesc ||
+          str.contains('farmName: $iName') ||
+          str.contains('fieldName: $iName');
+      if (iName.isNotEmpty &&
+          !isTechnicalId(iName) &&
+          !isMockEcho &&
+          iName.toLowerCase() != normDesc) {
+        if (iQty != null && iQty.isNotEmpty && iQty != 'null') {
+          final u = (iUnit != null && iUnit.isNotEmpty && iUnit != 'null')
+              ? ' $iUnit'
+              : '';
+          usefulItems.add('• $iName: $iQty$u');
+        } else {
+          usefulItems.add('• $iName');
+        }
+      }
+    }
+
+    // Tìm ghi chú thực tế
+    final notesMatch =
+        RegExp(r'(?:notes|message):\s*([^,}]+)').firstMatch(str);
+    if (notesMatch != null) {
+      final note = notesMatch.group(1)?.trim() ?? '';
+      if (note.isNotEmpty &&
+          !isTechnicalId(note) &&
+          note.toLowerCase() != normDesc &&
+          !usefulItems.contains('• $note') &&
+          !usefulItems.contains(note)) {
+        usefulItems.add(note.startsWith('•') ? note : '• $note');
+      }
+    }
+
+    // Nếu là dump kỹ thuật mà không có vật tư hữu ích: ẩn hoàn toàn, KHÔNG BAO GIỜ trả về chuỗi kỹ thuật
+    if (usefulItems.isEmpty) return null;
+    return usefulItems.join('\n');
+  }
+
+  return str;
 }
 
 class TaskModel {
@@ -257,7 +496,10 @@ class TaskModel {
       zoneId: json['zoneId']?.toString(),
       assignments: assignments,
       description: json['description']?.toString(),
-      requirements: json['requirements']?.toString(),
+      requirements: formatTaskRequirements(
+        json['requirements'],
+        description: json['description']?.toString(),
+      ),
       isCompleted: isDone,
       dueAtUtc: due == null ? null : parseTime(due),
       createdAtUtc: parseTime(json['createdAtUtc']),
@@ -303,12 +545,15 @@ class AppNotificationModel {
   }
 
   factory AppNotificationModel.fromJson(Map<String, dynamic> json) {
+    final cleanedTitle = cleanTechnicalIds(
+      cleanTrailingZeros(json['title']?.toString() ?? ''),
+    );
     return AppNotificationModel(
       notificationId: json['notificationId']?.toString() ?? '',
-      title: cleanTrailingZeros(
-        json['title']?.toString() ?? 'Thông báo hệ thống',
+      title: cleanedTitle.isNotEmpty ? cleanedTitle : 'Thông báo hệ thống',
+      message: cleanTechnicalIds(
+        cleanTrailingZeros(json['message']?.toString() ?? ''),
       ),
-      message: cleanTrailingZeros(json['message']?.toString() ?? ''),
       type: json['type']?.toString() ?? 'System',
       severity: json['severity']?.toString() ?? 'Info',
       isRead: json['isRead'] == true,

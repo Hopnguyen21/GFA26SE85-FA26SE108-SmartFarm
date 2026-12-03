@@ -37,28 +37,34 @@ class _TechnicianGatewayToolsScreenState
       if (r.farmId.isNotEmpty) byFarm.putIfAbsent(r.farmId, () => []).add(r);
     }
     final bundles = <_GatewayBundle>[];
+    Object? firstError;
     for (final entry in byFarm.entries) {
-      final results = await Future.wait([
-        DeploymentApi.getFarmGateways(entry.key),
-        DeploymentApi.getFarmDevices(entry.key),
-      ]);
-      final gateways = results[0] as List<IotGateway>;
-      final devices = results[1] as List<IotDevice>;
-      for (final g in gateways) {
-        final req = entry.value
-            .where((r) => r.requestId == g.deploymentRequestId)
-            .firstOrNull;
-        if (req == null)
-          continue; // chỉ gateway thuộc yêu cầu được giao cho KTV này
-        bundles.add(
-          _GatewayBundle(
-            req,
-            g,
-            devices.where((d) => d.gatewayId == g.gatewayId).toList(),
-          ),
-        );
+      try {
+        final results = await Future.wait([
+          DeploymentApi.getFarmGateways(entry.key),
+          DeploymentApi.getFarmDevices(entry.key),
+        ]);
+        final gateways = results[0] as List<IotGateway>;
+        final devices = results[1] as List<IotDevice>;
+        for (final g in gateways) {
+          final req = entry.value
+              .where((r) => r.requestId == g.deploymentRequestId)
+              .firstOrNull;
+          if (req == null)
+            continue; // chỉ gateway thuộc yêu cầu được giao cho KTV này
+          bundles.add(
+            _GatewayBundle(
+              req,
+              g,
+              devices.where((d) => d.gatewayId == g.gatewayId).toList(),
+            ),
+          );
+        }
+      } catch (e) {
+        firstError ??= e;
       }
     }
+    if (bundles.isEmpty && firstError != null) throw firstError;
     return bundles;
   }
 
@@ -79,7 +85,7 @@ class _TechnicianGatewayToolsScreenState
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF062326),
+          backgroundColor: const Color(0xFF0B5E56),
           foregroundColor: Colors.white,
           title: const Text(
             'Gateway, Node & Linh kiện',
@@ -110,7 +116,7 @@ class _TechnicianGatewayToolsScreenState
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          '${snap.error}'.replaceFirst('Exception: ', ''),
+                          _err(snap.error!),
                           textAlign: TextAlign.center,
                         ),
                         TextButton(
@@ -180,14 +186,19 @@ class _GatewayCard extends StatefulWidget {
 class _GatewayCardState extends State<_GatewayCard> {
   bool _busy = false;
 
+  /// Số thao tác đang chạy (thao tác trong bảng OTA lồng bên trong thao tác mở bảng).
+  int _guardDepth = 0;
+
   Future<void> _guard(Future<void> Function() action) async {
+    _guardDepth++;
     setState(() => _busy = true);
     try {
       await action();
     } catch (e) {
       if (mounted) _snack(context, _err(e), error: true);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      _guardDepth--;
+      if (mounted && _guardDepth == 0) setState(() => _busy = false);
     }
   }
 
@@ -359,7 +370,11 @@ class _GatewayCardState extends State<_GatewayCard> {
                                 ),
                               ),
                             ),
-                          if (job.status == 'Failed') ...[
+                          if (const {
+                            'Failed',
+                            'TimedOut',
+                            'RolledBack',
+                          }.contains(job.status)) ...[
                             const SizedBox(height: 6),
                             OutlinedButton.icon(
                               onPressed: () async {
@@ -483,6 +498,7 @@ class _GatewayCardState extends State<_GatewayCard> {
     final locC = TextEditingController(
       text: '${detail['installationLocation'] ?? ''}',
     );
+    var saving = false;
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -557,36 +573,42 @@ class _GatewayCardState extends State<_GatewayCard> {
                   ),
                 const SizedBox(height: 8),
                 FilledButton(
-                  onPressed: () async {
-                    final interval = int.tryParse(intervalC.text.trim());
-                    final samples = int.tryParse(samplesC.text.trim());
-                    if (interval == null ||
-                        interval < 10 ||
-                        interval > 86400 ||
-                        samples == null ||
-                        samples < 1 ||
-                        samples > 60) {
-                      _snack(
-                        ctx,
-                        'Chu kỳ 10–86400 giây, số mẫu 1–60.',
-                        error: true,
-                      );
-                      return;
-                    }
-                    try {
-                      await DeploymentApi.configureGateway(
-                        widget.bundle.gateway.gatewayId,
-                        nodeIds: selected.toList(),
-                        telemetryIntervalSec: interval,
-                        samplesPerInterval: samples,
-                        installationLocation: locC.text.trim(),
-                      );
-                      if (ctx.mounted) Navigator.pop(ctx, true);
-                    } catch (e) {
-                      if (ctx.mounted) _snack(ctx, _err(e), error: true);
-                    }
-                  },
-                  child: const Text('Lưu cấu hình'),
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final interval = int.tryParse(intervalC.text.trim());
+                          final samples = int.tryParse(samplesC.text.trim());
+                          if (interval == null ||
+                              interval < 10 ||
+                              interval > 86400 ||
+                              samples == null ||
+                              samples < 1 ||
+                              samples > 60) {
+                            _snack(
+                              ctx,
+                              'Chu kỳ 10–86400 giây, số mẫu 1–60.',
+                              error: true,
+                            );
+                            return;
+                          }
+                          setLocal(() => saving = true);
+                          try {
+                            await DeploymentApi.configureGateway(
+                              widget.bundle.gateway.gatewayId,
+                              nodeIds: selected.toList(),
+                              telemetryIntervalSec: interval,
+                              samplesPerInterval: samples,
+                              installationLocation: locC.text.trim(),
+                            );
+                            if (ctx.mounted) Navigator.pop(ctx, true);
+                          } catch (e) {
+                            if (ctx.mounted) {
+                              setLocal(() => saving = false);
+                              _snack(ctx, _err(e), error: true);
+                            }
+                          }
+                        },
+                  child: Text(saving ? 'Đang lưu...' : 'Lưu cấu hình'),
                 ),
               ],
             ),

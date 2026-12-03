@@ -6,12 +6,13 @@ List<Map<String, dynamic>> mergeZoneAccessPayload({
   required Set<String> editableZoneIds,
   required Map<String, bool?> draft,
 }) {
+  final editableLower = {for (final id in editableZoneIds) id.toLowerCase()};
   return [
     for (final a in existing)
-      if (!editableZoneIds.contains(a.zoneId))
+      if (!editableLower.contains(a.zoneId.toLowerCase()))
         {'zoneId': a.zoneId, 'canControl': a.canControl},
     for (final e in draft.entries)
-      if (editableZoneIds.contains(e.key) && e.value != null)
+      if (editableLower.contains(e.key.toLowerCase()) && e.value != null)
         {'zoneId': e.key, 'canControl': e.value},
   ];
 }

@@ -49,6 +49,9 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
 
   Map<String, dynamic>? _me;
 
+  /// Tăng mỗi lần xoá phiên: lệnh gọi bắt đầu ở phiên cũ không được ghi dữ liệu về.
+  int _sessionEpoch = 0;
+
   /// Tổ chức của tài khoản (GET /tenants/me); null nếu chưa tải được hoặc tài khoản không thuộc tenant.
   Map<String, dynamic>? _tenant;
   String? get tenantName {
@@ -182,22 +185,28 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
   int _actuatorPollTick = 0;
   Future<void>? _fetchInFlight; // lượt đồng bộ đang chạy (xem fetchFromApi)
   DateTime? _fetchStartedAt;
-  int _notificationTick = 0;
+  // Lượt đồng bộ mới nhất và trang trại nó đang tải: lượt cũ hơn không được ghi dữ liệu nữa.
+  int _fetchRun = 0;
+  String _fetchFarmId = '';
+  bool _notificationsInFlight = false; // lượt hỏi thông báo định kỳ chưa xong
+  bool _otherZonesInFlight = false; // lượt hỏi số đo các Zone khác chưa xong
   // Theo zoneId: số lần liên tiếp không lấy được số đo và lần gần nhất lấy được.
   final Map<String, int> _telemetryMisses = {};
   final Map<String, DateTime> _telemetryOkAt = {};
-  DateTime?
-  _lastAllZonesTelemetryAt; // lần gần nhất tải số đo cho MỌI Zone (không chỉ Zone đang chọn)
   bool _lifecycleObserverAdded = false;
 
   // Ứng dụng ở nền thì ngừng hỏi số đo (tiết kiệm pin/dữ liệu) và hỏi lại ngay khi quay lại.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (_isApiConnected && _realtimeTimer == null)
-        _startRealtimeSensorTimer();
-      // Quay lại ứng dụng thì lấy thông báo ngay, không chờ hết chu kỳ.
+      // Luôn bật lại vòng cập nhật, kể cả khi đang mất kết nối: bản thân vòng lặp đã kiểm tra kết nối. Nếu chỉ bật khi
+      // đã kết nối thì mở app lúc mất mạng (hoặc đăng xuất) rồi chuyển nền sẽ làm app ngừng cập nhật vĩnh viễn.
+      if (_realtimeTimer == null) _startRealtimeSensorTimer();
+      // Quay lại ứng dụng thì lấy thông báo & cảnh báo ngay, không chờ hết chu kỳ.
       if (_pollsNotifications) unawaited(fetchNotifications());
+      if (parseAppRole(ApiService.userRole) != AppRole.platformTechnician) {
+        unawaited(refreshAlerts());
+      }
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _realtimeTimer?.cancel();
@@ -217,10 +226,8 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
   void dispose() {
     _isDisposed = true;
     _realtimeTimer?.cancel();
-    for (final t in _actuatorWatchers.values) {
-      t.cancel();
-    }
-    _actuatorWatchers.clear();
+    _cancelActuatorWatchers();
+    commandAlert.dispose();
     if (_lifecycleObserverAdded) WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -397,8 +404,8 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
   List<ActuatorModel> get actuators => _actuators;
 
   List<ActuatorModel> get currentZoneActuators {
-    if (_zones.isEmpty || _selectedZoneIndex >= _zones.length) return [];
     final currentZId = currentZone.zoneId.toLowerCase();
+    if (zones.isEmpty || currentZId.isEmpty) return [];
     return _actuators
         .where((a) => a.zoneId.toLowerCase() == currentZId)
         .toList();
@@ -414,11 +421,29 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
   /// Thông báo kết quả của lệnh điều khiển gần nhất (để UI hiện đúng: đã ACK hay mới gửi, chờ gateway).
   String? lastActuatorNotice;
 
+  /// Lệnh gần nhất của thiết bị không được gateway xác nhận (hết hạn, thất bại, bị hủy). Khóa: actuatorId.
+  final Map<String, String> _actuatorProblems = {};
+  String? actuatorProblemFor(String actuatorId) =>
+      _actuatorProblems[actuatorId];
+
+  /// Sự cố lệnh vừa phát hiện, để giao diện báo ngay dù người dùng đã rời màn điều khiển.
+  final ValueNotifier<String?> commandAlert = ValueNotifier(null);
+
   bool _isEmergencyStopping = false;
   bool get isEmergencyStopping => _isEmergencyStopping;
 
   final List<AlertModel> _alerts = [];
   List<AlertModel> get alerts => _alerts;
+  String? _alertsError;
+
+  /// Lý do lần tải cảnh báo gần nhất thất bại; null khi tải được.
+  String? get alertsError => _alertsError;
+  int get openAlertCount =>
+      _alerts.where((a) => a.isOpen && !a.isAcknowledged).length;
+
+  bool _alertsInFlight = false;
+  // Người dùng vừa xác nhận cảnh báo trong lúc đang tải: kết quả tải đó đã cũ.
+  int _alertRevision = 0;
 
   // ── Thông báo Hệ Thống (Notifications) ──
   final List<AppNotificationModel> _notifications = [];
@@ -442,10 +467,19 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
   int _taskRevision = 0;
 
   /// Owner giao thêm Farmer cho task (POST .../assignees). Trả về lỗi hoặc null.
-  Future<String?> addTaskAssignees(String taskId, List<String> farmerIds) =>
+  Future<String?> addTaskAssignees(
+    String taskId,
+    List<String> farmerIds, {
+    DateTime? newDueAtUtc,
+  }) =>
       _replaceTask(
         taskId,
-        () => TaskApi.addTaskAssignees(_selectedFarmId, taskId, farmerIds),
+        () => TaskApi.addTaskAssignees(
+          _selectedFarmId,
+          taskId,
+          farmerIds,
+          newDueAtUtc: newDueAtUtc,
+        ),
       );
 
   /// Owner gỡ một Farmer khỏi task (DELETE .../assignees/{farmerId}). Trả về lỗi hoặc null.

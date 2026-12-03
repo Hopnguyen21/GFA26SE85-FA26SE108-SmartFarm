@@ -158,7 +158,7 @@ class _OwnerDeploymentRequestsScreenState
                                         ),
                                   ),
                                 );
-                                _load();
+                                if (mounted) _load();
                               },
                               child: Padding(
                                 padding: const EdgeInsets.all(14),

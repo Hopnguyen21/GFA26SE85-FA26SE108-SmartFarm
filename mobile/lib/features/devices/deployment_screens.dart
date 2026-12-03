@@ -76,7 +76,7 @@ Widget _statusChip(String status) => Container(
 );
 
 PreferredSizeWidget _appBar(String title, {List<Widget>? actions}) => AppBar(
-  backgroundColor: const Color(0xFF062326),
+  backgroundColor: const Color(0xFF0B5E56),
   foregroundColor: Colors.white,
   title: Text(
     title,

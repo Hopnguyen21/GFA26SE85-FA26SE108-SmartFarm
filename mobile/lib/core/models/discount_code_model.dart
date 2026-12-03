@@ -1,3 +1,13 @@
+/// 0 = phần trăm, 1 = số tiền cố định. Backend gửi chuỗi "Percentage" / "FixedAmount".
+int? _discountTypeOf(Object? value) {
+  if (value is num) return value.toInt();
+  return switch ('${value ?? ''}') {
+    'Percentage' => 0,
+    'FixedAmount' => 1,
+    _ => null,
+  };
+}
+
 /// Mã giảm giá / Coupon ưu đãi (`/api/v1/discount-codes`).
 class DiscountCodeModel {
   final String id;
@@ -35,9 +45,9 @@ class DiscountCodeModel {
       id: '${j['id'] ?? ''}',
       code: '${j['code'] ?? ''}',
       description: '${j['description'] ?? ''}',
-      discountType: (j['discountType'] as num?)?.toInt() ?? 0,
+      discountType: _discountTypeOf(j['discountType']) ?? 0,
       discountTypeText:
-          '${j['discountTypeText'] ?? (j['discountType'] == 1 ? 'Số tiền cố định' : 'Phần trăm (%)')}',
+          '${j['discountTypeText'] ?? (_discountTypeOf(j['discountType']) == 1 ? 'Số tiền cố định' : 'Phần trăm (%)')}',
       discountValue: (j['discountValue'] as num?)?.toDouble() ?? 0.0,
       minContractValue: (j['minContractValue'] as num?)?.toDouble() ?? 0.0,
       maxDiscountAmount: (j['maxDiscountAmount'] as num?)?.toDouble(),
@@ -95,7 +105,7 @@ class ValidateDiscountResult {
       isValid: j['isValid'] == true,
       message: j['message']?.toString(),
       code: '${j['code'] ?? ''}',
-      discountType: (j['discountType'] as num?)?.toInt(),
+      discountType: _discountTypeOf(j['discountType']),
       discountPercent: (j['discountPercent'] as num?)?.toDouble() ?? 0.0,
       discountAmount: (j['discountAmount'] as num?)?.toDouble() ?? 0.0,
       finalAmount: (j['finalAmount'] as num?)?.toDouble() ?? 0.0,
@@ -132,12 +142,19 @@ class BestDiscountResult {
   factory BestDiscountResult.fromJson(Map<String, dynamic> j) {
     return BestDiscountResult(
       hasDiscount: j['hasDiscount'] == true,
-      message: j['message']?.toString(),
+      message: (j['message'] ?? j['note'])?.toString(),
       discountCode: j['discountCode'] is Map
           ? DiscountCodeModel.fromJson(
               Map<String, dynamic>.from(j['discountCode']),
             )
-          : null,
+          : '${j['code'] ?? ''}'.isEmpty
+          ? null
+          : DiscountCodeModel(
+              id: '',
+              code: '${j['code']}',
+              description: '${j['description'] ?? ''}',
+              discountType: _discountTypeOf(j['discountType']) ?? 0,
+            ),
       discountAmount: (j['discountAmount'] as num?)?.toDouble() ?? 0.0,
       finalAmount: (j['finalAmount'] as num?)?.toDouble() ?? 0.0,
     );

@@ -107,4 +107,28 @@ void main() {
     expect(_gets(), 0);
     expect(p.notifications.map((n) => n.notificationId), ['a']);
   });
+
+  test('tải thông báo vượt trang đầu và tính toàn bộ số chưa đọc', () async {
+    handler = (r) async {
+      final page = r.url.queryParameters['page'];
+      return json(
+        page == '1'
+            ? List.generate(100, (i) => _n('notice-$i', read: true))
+            : [_n('older-unread')],
+      );
+    };
+    final provider = FarmProvider();
+    addTearDown(provider.dispose);
+    await provider.fetchNotifications();
+    expect(
+      calls
+          .where((r) => r.url.path == '/api/v1/notifications')
+          .map((r) => r.url.queryParameters['page'])
+          .toSet(),
+      {'1', '2'},
+    );
+    expect(provider.notifications.length, 101);
+    expect(provider.notifications.last.notificationId, 'older-unread');
+    expect(provider.unreadNotificationCount, 1);
+  });
 }

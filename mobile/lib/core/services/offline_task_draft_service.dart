@@ -43,16 +43,18 @@ class OfflineTaskDraftService {
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
       final result = map['result'] as String? ?? '';
-      final images = (map['imageUrls'] as List<dynamic>?)
+      final images =
+          (map['imageUrls'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           <String>[];
-      final pending = (map['pendingPhotos'] as List<dynamic>?)
+      final pending =
+          (map['pendingPhotos'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           <String>[];
-      final savedAt = DateTime.tryParse(map['savedAt'] as String? ?? '') ??
-          DateTime.now();
+      final savedAt =
+          DateTime.tryParse(map['savedAt'] as String? ?? '') ?? DateTime.now();
       return (
         result: result,
         imageUrls: images,

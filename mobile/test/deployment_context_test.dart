@@ -122,7 +122,7 @@ void main() {
       expect(find.textContaining('Trang trại CNC Đà Lạt'), findsWidgets);
       expect(find.textContaining('Lô A1 · Đất thịt'), findsOneWidget);
       expect(
-        find.textContaining('Nhà màng Z01 · Nhà màng · 1926 m²'),
+        find.textContaining('Nhà màng Z01 · Khu vực · 1926 m²'),
         findsOneWidget,
       );
       expect(find.textContaining('Cà chua · Beefsteak'), findsOneWidget);

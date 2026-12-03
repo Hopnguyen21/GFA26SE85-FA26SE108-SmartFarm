@@ -32,6 +32,12 @@ class _GISMapScreenState extends State<GISMapScreen> {
   String _nodesKey = '';
   bool _nodesFailed = false;
 
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
   /// Tải node khi danh sách Zone có ranh giới đổi; lỗi/không có quyền thì bản đồ vẫn hiện ranh giới, chỉ báo "chưa tải được node".
   void _syncNodes(List<ZoneModel> zones) {
     final key = zones.map((z) => z.zoneId).join(',');
@@ -316,50 +322,62 @@ class _GISMapScreenState extends State<GISMapScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            for (final f in provider.farms)
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                leading: Icon(
-                  Icons.eco,
-                  color: f.farmId == provider.currentFarm.farmId
-                      ? const Color(0xFF10B981)
-                      : const Color(0xFF94A3B8),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final f in provider.farms)
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                        ),
+                        leading: Icon(
+                          Icons.eco,
+                          color: f.farmId == provider.currentFarm.farmId
+                              ? const Color(0xFF10B981)
+                              : const Color(0xFF94A3B8),
+                        ),
+                        title: Text(
+                          f.name,
+                          style: TextStyle(
+                            fontWeight: f.farmId == provider.currentFarm.farmId
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                            color: const Color(0xFF0F172A),
+                          ),
+                        ),
+                        subtitle: Text(
+                          f.address.isNotEmpty ? f.address : 'Chưa có địa chỉ',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                        trailing: f.farmId == provider.currentFarm.farmId
+                            ? const Icon(Icons.check, color: Color(0xFF10B981))
+                            : null,
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          if (f.farmId != provider.currentFarm.farmId) {
+                            AppHaptics.selection();
+                            provider.selectFarm(f.farmId);
+                            setState(() {
+                              _selectedZoneId = null;
+                              _selectedFieldId = null;
+                              _nodes = const [];
+                              _nodesFailed = false;
+                              _nodesKey = '';
+                            });
+                          }
+                        },
+                      ),
+                  ],
                 ),
-                title: Text(
-                  f.name,
-                  style: TextStyle(
-                    fontWeight: f.farmId == provider.currentFarm.farmId
-                        ? FontWeight.bold
-                        : FontWeight.normal,
-                    color: const Color(0xFF0F172A),
-                  ),
-                ),
-                subtitle: Text(
-                  f.address.isNotEmpty ? f.address : 'Chưa có địa chỉ',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-                trailing: f.farmId == provider.currentFarm.farmId
-                    ? const Icon(Icons.check, color: Color(0xFF10B981))
-                    : null,
-                onTap: () {
-                  Navigator.pop(ctx);
-                  if (f.farmId != provider.currentFarm.farmId) {
-                    AppHaptics.selection();
-                    provider.selectFarm(f.farmId);
-                    setState(() {
-                      _selectedZoneId = null;
-                      _selectedFieldId = null;
-                      _nodes = const [];
-                      _nodesKey = '';
-                    });
-                  }
-                },
               ),
+            ),
           ],
         ),
       ),
@@ -456,7 +474,14 @@ class _GISMapScreenState extends State<GISMapScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    node.status.isEmpty ? 'Chưa rõ' : node.status,
+                    switch (node.status.toLowerCase()) {
+                      'online' => 'Trực tuyến',
+                      'offline' => 'Mất kết nối',
+                      'provisioned' => 'Đã cấp phát',
+                      'decommissioned' => 'Đã ngừng dùng',
+                      '' => 'Chưa rõ',
+                      _ => node.status,
+                    },
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
@@ -683,7 +708,7 @@ class _GISMapScreenState extends State<GISMapScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         iconTheme: const IconThemeData(color: Colors.white),
         title: provider.farms.length > 1
             ? InkWell(
@@ -1089,50 +1114,58 @@ class _GISMapScreenState extends State<GISMapScreen> {
           if (hasGeometry && !hasSelection && (_nodes.isNotEmpty || _nodesFailed))
             Positioned(
               left: 14,
+              right: 72,
               bottom: 14 + MediaQuery.of(context).padding.bottom,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.95),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _nodesFailed
-                          ? Icons.cloud_off_outlined
-                          : Icons.sensors,
-                      size: 14,
-                      color: _nodesFailed
-                          ? const Color(0xFFDC2626)
-                          : const Color(0xFF059669),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      _nodesFailed && _nodes.isNotEmpty
-                          ? 'Mất kết nối: đang hiện ${_nodes.length} node từ bản lưu trước (vị trí/trạng thái có thể đã cũ)'
-                          : _nodesFailed
-                          ? 'Chưa tải được vị trí node'
-                          : '${_nodes.length} node trên bản đồ (xanh: Online · xám: Offline/chưa rõ)',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF334155),
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.95),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.08),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _nodesFailed
+                            ? Icons.cloud_off_outlined
+                            : Icons.sensors,
+                        size: 14,
+                        color: _nodesFailed
+                            ? const Color(0xFFDC2626)
+                            : const Color(0xFF059669),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          _nodesFailed && _nodes.isNotEmpty
+                              ? 'Mất kết nối: đang hiện ${_nodes.length} node từ bản lưu trước (có thể đã cũ)'
+                              : _nodesFailed
+                              ? 'Chưa tải được vị trí node'
+                              : '${_nodes.length} node trên bản đồ (xanh: Trực tuyến · xám: Ngoại tuyến)',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF334155),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1365,7 +1398,11 @@ class _GISMapScreenState extends State<GISMapScreen> {
                     const SizedBox(height: 8),
                     if (isTech)
                       const SizedBox.shrink()
-                    else if (selected.telemetryIsFresh)
+                    else if (selected.telemetryIsFresh &&
+                        (selected.isFresh('SoilMoisture') ||
+                            selected.isFresh('Temperature') ||
+                            selected.isFresh('AirHumidity') ||
+                            selected.isFresh('LightIntensity')))
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,

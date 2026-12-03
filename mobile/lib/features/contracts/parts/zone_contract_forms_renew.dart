@@ -8,8 +8,8 @@ Future<ZoneContractModel?> showRenewContractSheet(
   BuildContext context,
   ZoneContractModel contract,
 ) async {
-  if (context.read<FarmProvider>().currentRole == 'OWNER' ||
-      !context.read<FarmProvider>().canManageFarmStructure) {
+  final role = context.read<FarmProvider>().currentRole;
+  if (role != 'TECHNICIAN' && role != 'ADMIN') {
     showAppSnack(
       context,
       'Hãy gửi yêu cầu hỗ trợ để thống nhất gia hạn hợp đồng với kỹ thuật viên.',
@@ -163,9 +163,10 @@ class _RenewSheetState extends State<_RenewSheet> {
                           firstDate: _baseEnd.add(const Duration(days: 1)),
                           lastDate: DateTime(2100),
                         );
-                        if (d == null) return;
+                        if (d == null || !mounted) return;
                         _customEnd = d;
                       }
+                      if (!mounted) return;
                       setState(() => _preset = p);
                     },
                   ),

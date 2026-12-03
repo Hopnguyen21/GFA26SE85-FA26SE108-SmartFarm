@@ -300,7 +300,7 @@ class _FieldSurveyReportScreenState extends State<FieldSurveyReportScreen> {
             _title,
             'Tiêu đề báo cáo *',
             hint:
-                'Ví dụ: Báo cáo khảo sát thực địa Nhà màng Z01 - Cà chua Beef…',
+                'Ví dụ: Báo cáo khảo sát thực địa Khu vực Z01 - Cà chua Beef…',
           ),
           InkWell(
             key: const ValueKey('fs-date'),
@@ -437,7 +437,7 @@ class _FieldSurveyReportScreenState extends State<FieldSurveyReportScreen> {
     return Scaffold(
       backgroundColor: AppColors.surfaceMuted,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         title: Text(
           _existing == null && _editable
@@ -541,7 +541,8 @@ class _FieldSurveyReportScreenState extends State<FieldSurveyReportScreen> {
                     ],
                   ),
                 ),
-                if (_editable)
+                // Chưa biết phiếu đã có báo cáo hay chưa thì không cho nộp (tránh tạo trùng).
+                if (_editable && !(_existing == null && _loadFailed))
                   SafeArea(
                     top: false,
                     child: Container(

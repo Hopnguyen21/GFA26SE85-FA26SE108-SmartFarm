@@ -68,7 +68,7 @@ class _NodeAddressFieldState extends State<NodeAddressField> {
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
             labelText: 'Địa chỉ nơi lắp đặt (tuỳ chọn)',
-            hintText: 'Vd: Nhà màng 02, luống 3, Đà Lạt',
+            hintText: 'Vd: Khu vực 02, luống 3, Đà Lạt',
           ),
         ),
         _auto.statusLine(),

@@ -49,13 +49,34 @@ extension FarmProviderInventoryProfile on FarmProvider {
     _chatMessages.clear();
     _schedules.clear();
     _alerts.clear();
+    _alertsError = null;
+    _alertRevision++;
     _tasks.clear();
+    _taskRevision++;
     _notifications.clear();
     _notificationsError = null;
+    defaultCropProfiles.clear();
     _telemetryMisses.clear();
     _telemetryOkAt.clear();
+    _cancelActuatorWatchers();
+    _actuatorProblems.clear();
+    _actuatorErrors.clear();
+    _structureError = null;
+    _appliedCropId = '';
+    _isLoadingWeather = false;
+    lastActuatorNotice = null;
+    commandAlert.value = null;
     _clearSeedData();
     _selectedFarmId = '';
+    _me = null;
+    _farmers.clear();
+    // Phản hồi đến muộn của phiên cũ (thông báo, rơ-le) phải bị bỏ.
+    _sessionEpoch++;
+    _notificationRevision++;
+    // Bỏ lượt đồng bộ đang chạy dở: kết quả của phiên cũ không được ghi lại vào app.
+    _fetchRun++;
+    _fetchInFlight = null;
+    _isLoadingApi = false;
     _syncError = null;
     _selectedFieldId = null;
     _selectedZoneIndex = 0;

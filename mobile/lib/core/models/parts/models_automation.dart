@@ -83,7 +83,8 @@ class ScheduleModel {
       startTime:
           cronToHhmm(json['cronExpression']?.toString() ?? '') ??
           (json['cronExpression']?.toString() ?? '—'),
-      durationMinutes: durMin > 0 ? durMin : 15,
+      // Lịch ngắn hơn một phút ghi 1 phút, không thay bằng con số mặc định.
+      durationMinutes: durMin > 0 ? durMin : 1,
       durationSeconds: durSec,
       daysOfWeek: const ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
       nextRunFormatted: formattedNext,
@@ -124,6 +125,7 @@ class AutomationRuleModel {
   final String actuatorName;
   final String actionType; // ON, OFF
   final int actionDurationMinutes;
+  final int priority;
   bool isActive;
 
   /// Dữ liệu gốc của API, cần để gửi lại khi cập nhật rule.
@@ -140,6 +142,7 @@ class AutomationRuleModel {
     required this.actuatorName,
     required this.actionType,
     required this.actionDurationMinutes,
+    this.priority = 1,
     this.isActive = true,
     this.zoneId,
     this.raw,
@@ -148,7 +151,7 @@ class AutomationRuleModel {
   factory AutomationRuleModel.fromJson(
     Map<String, dynamic> json, {
     String? actuatorName,
-    String defaultZoneName = 'Nhà màng',
+    String defaultZoneName = 'Khu đất',
   }) {
     return AutomationRuleModel(
       ruleId: json['ruleId']?.toString() ?? '',
@@ -177,6 +180,7 @@ class AutomationRuleModel {
           : 'BẬT (ON)',
       actionDurationMinutes:
           ((json['durationSeconds'] as num?)?.toInt() ?? 0) ~/ 60,
+      priority: ((json['priority'] as num?)?.toInt() ?? 1).clamp(1, 100),
       isActive: json['isActive'] == true,
       zoneId: json['zoneId']?.toString(),
       raw: json,

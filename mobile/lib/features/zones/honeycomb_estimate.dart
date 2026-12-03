@@ -382,8 +382,9 @@ class ZoneInstalledDevices {
 
   bool get isEmpty => sensorNodes == 0 && actuatorNodes == 0 && gateways == 0;
 
-  /// [farmGateways]: JSON thô của GET /farms/{id}/gateways. Gateway là hạ tầng cấp trang trại nên đã có sẵn thì không dự toán mua thêm;
-  /// gateway đã ngừng/thu hồi không tính. Trùng id với gateway của thiết bị trong Zone chỉ tính một lần.
+  /// [farmGateways]: JSON thô của GET /farms/{id}/gateways (chỉ để tham khảo ở mức trang trại).
+  /// Đồng bộ với Web: chỉ tính Gateway đã gắn trực tiếp cho thiết bị của CHÍNH Zone này vào `gateways`,
+  /// KHÔNG tự trừ bằng Gateway của Zone khác trong Farm (vì có thể cách xa / ngoài tầm phủ sóng LoRa).
   factory ZoneInstalledDevices.fromJson(
     List<Map<String, dynamic>> devices, {
     List<Map<String, dynamic>> farmGateways = const [],
@@ -398,7 +399,6 @@ class ZoneInstalledDevices {
       final id = '${g['gatewayId'] ?? g['id'] ?? ''}'.toLowerCase();
       if (id.isEmpty || id == 'null') continue;
       farmGw.add(id);
-      gw.add(id);
     }
     final measured = <String>{};
     for (final d in devices) {
@@ -579,7 +579,7 @@ const double honeycombBoundaryFactor = 1.12;
 /// Đây là ước tính tham khảo: kỹ thuật viên khảo sát xác nhận số lượng và vị trí thực tế.
 const int honeycombMinSensors = 2;
 
-/// Mỗi Gateway LoRa phủ tối đa ~15.000 m² nhà màng (khớp web).
+/// Mỗi Gateway LoRa phủ tối đa ~15.000 m² khu vực (khớp web).
 const double honeycombGatewayCoverM2 = 15000;
 
 /// Tỉ lệ van/bơm trên mỗi node cảm biến theo cây trồng, khớp CÁCH NHẬN DIỆN của web: tên cây chứa từ đầu của khóa

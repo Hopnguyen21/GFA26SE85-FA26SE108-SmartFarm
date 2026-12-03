@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/utils/user_error.dart';
 import '../../zones/profile_irrigation_logic.dart';
 import '../../zones/zone_crop_plan_logic.dart';
 import '../../zones/widgets/profile_irrigation_view.dart';
@@ -15,6 +16,15 @@ class SeasonProfilePreview extends StatefulWidget {
 
 class _SeasonProfilePreviewState extends State<SeasonProfilePreview> {
   late Future<List<Object>> _data = _load();
+
+  @override
+  void didUpdateWidget(SeasonProfilePreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.profileId != widget.profileId) {
+      _data = _load();
+    }
+  }
+
   Future<List<Object>> _load() => Future.wait<Object>([
     CropApi.getGrowthStages(widget.profileId),
     CropApi.getProfileIrrigation(widget.profileId),
@@ -23,7 +33,7 @@ class _SeasonProfilePreviewState extends State<SeasonProfilePreview> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xFFF8FAFC),
     appBar: AppBar(
-      backgroundColor: const Color(0xFF062326),
+      backgroundColor: const Color(0xFF0B5E56),
       foregroundColor: Colors.white,
       elevation: 0,
       title: const Text(
@@ -43,7 +53,9 @@ class _SeasonProfilePreviewState extends State<SeasonProfilePreview> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Không tải được hồ sơ: ${snapshot.error}'),
+                Text(
+                  'Không tải được hồ sơ: ${userFacingError(snapshot.error!)}',
+                ),
                 TextButton(
                   onPressed: () => setState(() => _data = _load()),
                   child: const Text('Thử lại'),

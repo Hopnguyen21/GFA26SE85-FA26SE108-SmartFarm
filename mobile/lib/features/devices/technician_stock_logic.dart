@@ -29,8 +29,11 @@ StockCategory stockCategoryOf(Map<String, dynamic> p) {
   return StockCategory.other;
 }
 
-int partQty(Map<String, dynamic> p) =>
-    ((p['quantityInStock'] ?? p['quantity'] ?? 0) as num).toInt();
+int partQty(Map<String, dynamic> p) {
+  final raw = p['quantityInStock'] ?? p['quantity'] ?? 0;
+  if (raw is num) return raw.toInt();
+  return int.tryParse('$raw') ?? double.tryParse('$raw')?.toInt() ?? 0;
+}
 
 bool isFaultyPart(Map<String, dynamic> p) =>
     _s(p['status']).toLowerCase() == 'faulty';

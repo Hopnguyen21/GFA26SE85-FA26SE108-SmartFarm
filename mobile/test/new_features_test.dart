@@ -200,8 +200,8 @@ void main() {
     ) async {
       await t.pumpWidget(const MaterialApp(home: ChangePasswordScreen()));
       await t.enterText(find.byType(TextField).at(0), 'Old12345');
-      await t.enterText(find.byType(TextField).at(1), 'New12345');
-      await t.enterText(find.byType(TextField).at(2), 'Different1');
+      await t.enterText(find.byType(TextField).at(1), 'New#12345');
+      await t.enterText(find.byType(TextField).at(2), 'Different#1');
       await t.tap(find.byType(FilledButton));
       await t.pump();
       expect(find.text('Mật khẩu xác nhận không khớp.'), findsOneWidget);
@@ -220,8 +220,8 @@ void main() {
       await http.runWithClient(() async {
         await t.pumpWidget(const MaterialApp(home: ChangePasswordScreen()));
         await t.enterText(find.byType(TextField).at(0), 'Old12345');
-        await t.enterText(find.byType(TextField).at(1), 'New12345');
-        await t.enterText(find.byType(TextField).at(2), 'New12345');
+        await t.enterText(find.byType(TextField).at(1), 'New#12345');
+        await t.enterText(find.byType(TextField).at(2), 'New#12345');
         await t.tap(find.byType(FilledButton));
         await t.pumpAndSettle();
       }, () => MockClient((r) async => handler(r)));

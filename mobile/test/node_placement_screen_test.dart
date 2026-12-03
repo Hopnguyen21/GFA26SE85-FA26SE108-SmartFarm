@@ -1121,7 +1121,7 @@ void main() {
     (tester) async {
       await pump(tester, width: 1200);
       expect(find.text('LẮP ĐẶT MỚI & CHẤM VỊ TRÍ GIS'), findsOneWidget);
-      expect(find.text('Request #s1'), findsOneWidget);
+      expect(find.text('Request #s1'), findsNothing);
       expect(find.text('Báo cáo thực địa · Chấm Node'), findsOneWidget);
       expect(
         find.textContaining(

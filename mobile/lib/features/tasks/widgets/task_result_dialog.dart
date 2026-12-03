@@ -363,6 +363,12 @@ class _TaskResultDialogState extends State<TaskResultDialog> {
                           setState(() {
                             _ctrl.clear();
                             _imageUrls.clear();
+                            // Xoá cả tệp ảnh chờ tải của bản nháp bị bỏ.
+                            for (final p in _pending) {
+                              if (p.id != null) {
+                                PendingPhotoStore.delete(p.id!).ignore();
+                              }
+                            }
                             _pending.clear();
                             _hasDraftRestored = false;
                           });

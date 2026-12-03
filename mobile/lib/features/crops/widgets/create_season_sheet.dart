@@ -98,16 +98,17 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
   bool _loadingSchedule = false;
 
   Future<void> _fetchProfileSchedule(String profileId) async {
+    if (!mounted) return;
     setState(() => _loadingSchedule = true);
     try {
       final json = await CropApi.getProfileIrrigation(profileId);
-      if (!mounted) return;
+      if (!mounted || _profileId != profileId) return;
       setState(() {
         _profileSchedule = ProfileSchedule.fromJson(json);
         _loadingSchedule = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || _profileId != profileId) return;
       setState(() {
         _profileSchedule = null;
         _loadingSchedule = false;
@@ -178,35 +179,62 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
         } catch (_) {}
       }
       if (!mounted) return;
+      String? scheduleProfileToFetch;
       setState(() {
         _farmingSeasons = farming;
         _end = DateTime(_start.year, _start.month, _start.day + autoSeasonDays);
+        // Gán trước để _applyDefaultEnd tìm thấy số ngày của hồ sơ đã gắn.
+        _profiles = profiles;
+        _crops = crops
+            .where(
+              (c) => profiles.any(
+                (p) =>
+                    p['cropId']?.toString().toLowerCase() ==
+                    c['cropId']?.toString().toLowerCase(),
+              ),
+            )
+            .toList();
         if (preset != null) {
-          _cropId = '${preset['cropId']}';
-          _varietyId = preset['varietyId']?.toString();
-          _profileId = '${preset['profileId']}';
-          _varieties = presetVarieties;
-          _applyDefaultEnd();
-          _fetchProfileSchedule('${preset['profileId']}');
-          final cropName = '${crops.where((c) => '${c['cropId']}' == _cropId).firstOrNull?['name'] ?? preset['cropName'] ?? ''}';
-          if (_nameCtrl.text.isEmpty) {
-            _nameCtrl.text = autoSeasonName(cropName, _start);
+          final presetCropId = '${preset['cropId'] ?? ''}';
+          final matchedCrop = _crops
+              .where(
+                (c) =>
+                    '${c['cropId'] ?? ''}'.toLowerCase() ==
+                    presetCropId.toLowerCase(),
+              )
+              .firstOrNull;
+          if (matchedCrop != null) {
+            _cropId = '${matchedCrop['cropId']}';
+            final rawVarId = preset['varietyId']?.toString();
+            final matchedVar = rawVarId == null
+                ? null
+                : presetVarieties
+                      .where(
+                        (v) =>
+                            '${v['varietyId'] ?? ''}'.toLowerCase() ==
+                            rawVarId.toLowerCase(),
+                      )
+                      .firstOrNull;
+            _varietyId = matchedVar?['varietyId']?.toString();
+            _profileId = '${preset['profileId']}';
+            _varieties = presetVarieties;
+            _applyDefaultEnd();
+            scheduleProfileToFetch = _profileId;
+            final cropName =
+                '${matchedCrop['name'] ?? preset['cropName'] ?? ''}';
+            if (_nameCtrl.text.isEmpty) {
+              _nameCtrl.text = autoSeasonName(cropName, _start);
+            }
           }
         }
         _running = seasons
             .where((x) => '${x['status']}' == 'InProgress')
             .firstOrNull;
-        _profiles = profiles;
-        // Chỉ cây đã có hồ sơ sinh trưởng mới tạo được vụ.
-        _crops = crops
-            .where(
-              (c) => profiles.any(
-                (p) => p['cropId']?.toString() == c['cropId']?.toString(),
-              ),
-            )
-            .toList();
         _loading = false;
       });
+      if (scheduleProfileToFetch != null) {
+        _fetchProfileSchedule(scheduleProfileToFetch!);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -261,12 +289,15 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
       _cropId = id;
       _varietyId = null;
       _profileId = null;
+      _profileSchedule = null;
+      _loadingSchedule = false;
       _varieties = [];
     });
     if (id == null) return;
     try {
       final v = await CropApi.getVarieties(cropId: id);
       if (mounted && _cropId == id) {
+        String? autoProfileId;
         setState(() {
           _varieties = v;
           final cropName = _crops.where((c) => '${c['cropId']}' == id).firstOrNull?['name']?.toString() ?? '';
@@ -278,9 +309,12 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
             final firstP = matching.first;
             _profileId = '${firstP['profileId'] ?? firstP['growthProfileId'] ?? firstP['id']}';
             _applyDefaultEnd();
-            _fetchProfileSchedule(_profileId!);
+            autoProfileId = _profileId;
           }
         });
+        if (autoProfileId != null) {
+          _fetchProfileSchedule(autoProfileId!);
+        }
       }
     } catch (e) {
       if (mounted)
@@ -543,6 +577,8 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
                             _varietyId = v;
                             _profileId =
                                 null; // hồ sơ cũ có thể không còn khớp giống mới
+                            _profileSchedule = null;
+                            _loadingSchedule = false;
                           }),
                   ),
                   const SizedBox(height: 10),

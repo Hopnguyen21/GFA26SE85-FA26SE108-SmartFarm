@@ -3,15 +3,25 @@ part of '../schedules_automation_screen.dart';
 extension _SchedulesAutomationScreenStateLists
     on _SchedulesAutomationScreenState {
   Widget _buildAutoRulesTab(BuildContext context, FarmProvider provider) {
-    final rules = sortedRules(provider.automationRules);
+    final rawRules = _selectedZoneId == null
+        ? provider.automationRules
+        : provider.automationRules
+              .where(
+                (r) =>
+                    (r.zoneId ?? '').toLowerCase() ==
+                    _selectedZoneId!.toLowerCase(),
+              )
+              .toList();
+    final rules = sortedRules(rawRules);
     final rows = _zoneRows<AutomationRuleModel>(rules, (r) => r.zoneName);
     final banner = Column(
       children: [
+        _zoneFilterBar(provider),
         // Issue 2 Explanation Banner
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFF064E3B).withValues(alpha: 0.1),
+            color: const Color(0xFF0B5E56).withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: const Color(0xFF10B981).withValues(alpha: 0.3),
@@ -30,7 +40,7 @@ extension _SchedulesAutomationScreenStateLists
                       'Tự Động Hóa Thực Sự (Closed-Loop Automation)',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF062326),
+                        color: Color(0xFF0B5E56),
                         fontSize: 13,
                       ),
                     ),
@@ -61,7 +71,7 @@ extension _SchedulesAutomationScreenStateLists
         itemBuilder: (context, i) {
           if (i == 0) return banner;
           if (i == (rows.isEmpty ? 1 : rows.length) + 1) {
-            return const SizedBox(height: 60);
+            return const SizedBox(height: 70);
           }
           if (rows.isEmpty) {
             return _emptyCard(
@@ -80,12 +90,161 @@ extension _SchedulesAutomationScreenStateLists
     );
   }
 
+  Future<void> _confirmDeleteRule(
+    BuildContext context,
+    FarmProvider provider,
+    AutomationRuleModel rule,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xóa luật tự động?', style: TextStyle(fontSize: 16)),
+        content: Text(
+          'Luật "${rule.name}" sẽ ngừng kích hoạt tự động và bị lưu trữ.',
+          style: const TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Giữ lại'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final err = await provider.archiveAutomationRule(rule.ruleId);
+    if (!context.mounted) return;
+    showAppSnack(
+      context,
+      err ?? 'Đã xóa luật "${rule.name}".',
+      error: err != null,
+    );
+  }
+
+  Future<void> _confirmDeleteSchedule(
+    BuildContext context,
+    FarmProvider provider,
+    ScheduleModel sch,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xóa lịch tưới?', style: TextStyle(fontSize: 16)),
+        content: Text(
+          'Lịch "${sch.name}" (${sch.startTime} · ${sch.durationMinutes} phút) sẽ bị gỡ bỏ khỏi Zone.',
+          style: const TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Giữ lại'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final err = await provider.archiveSchedule(
+      sch.scheduleId,
+      zoneId: sch.zoneId,
+    );
+    if (!context.mounted) return;
+    showAppSnack(
+      context,
+      err ?? 'Đã gỡ bỏ lịch "${sch.name}".',
+      error: err != null,
+    );
+  }
+
+  Future<void> _triggerScheduleNow(
+    BuildContext context,
+    FarmProvider provider,
+    ScheduleModel sch,
+  ) async {
+    if (sch.zoneId.isEmpty || sch.actuatorId.isEmpty) {
+      showAppSnack(
+        context,
+        'Lịch chưa gán thiết bị rơ-le bơm/van.',
+        error: true,
+      );
+      return;
+    }
+    final mins = sch.durationMinutes.clamp(1, 15);
+    try {
+      final result = await AutomationApi.sendActuatorCommand(
+        zoneId: sch.zoneId,
+        actuatorId: sch.actuatorId,
+        action: 'TurnOn',
+        durationSeconds: mins * 60,
+      );
+      if (!context.mounted) return;
+      provider.watchSentCommand(
+        zoneId: sch.zoneId,
+        actuatorId: sch.actuatorId,
+        actuatorName:
+            sch.actuatorName.isNotEmpty ? sch.actuatorName : sch.name,
+        expectRunning: true,
+        result: result,
+      );
+      final msg = result.failed
+          ? 'Gateway không thực hiện được lệnh (${result.status}).'
+          : result.acknowledged
+          ? 'Gateway đã xác nhận BẬT rơ-le cho "${sch.name}" ($mins phút).'
+          : 'Đã gửi lệnh BẬT rơ-le cho "${sch.name}" ($mins phút), đang chờ gateway xác nhận.';
+      showAppSnack(context, msg, error: result.failed);
+    } catch (e) {
+      if (!context.mounted) return;
+      showAppSnack(
+        context,
+        'Không kích hoạt được rơ-le: ${friendlyActuatorCommandError(userFacingError(e))}',
+        error: true,
+      );
+    }
+  }
+
+  Widget _sessionLeadingIcon(ScheduleModel sch) {
+    final shift = shiftOfTime(sch.startTime);
+    final (icon, color) = switch (shift) {
+      'Ca sáng' => (Icons.wb_twilight_rounded, const Color(0xFFD97706)),
+      'Ca trưa' => (Icons.wb_sunny_rounded, const Color(0xFFE11D48)),
+      'Ca chiều' => (Icons.nights_stay_outlined, const Color(0xFF4F46E5)),
+      _ => (Icons.schedule_rounded, const Color(0xFF047857)),
+    };
+    return Container(
+      padding: const EdgeInsets.all(7),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(icon, size: 17, color: color),
+    );
+  }
+
   Widget _buildRuleCard(
     BuildContext context,
     FarmProvider provider,
     AutomationRuleModel rule,
   ) {
+    final canConfig = _canConfigSchedule(provider);
+    final raw = rule.raw;
+    final rainDelay = raw?['enableRainDelay'] == true;
+    final cooldown = (raw?['cooldownMinutes'] as num?)?.toInt();
+
     return Container(
+      key: Key('auto_rule_${rule.ruleId}'),
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -130,11 +289,11 @@ extension _SchedulesAutomationScreenStateLists
                   0xFF10B981,
                 ).withValues(alpha: 0.3),
                 onChanged: (val) async {
-                  if (!_canConfigSchedule(provider)) {
+                  if (!canConfig) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
-                          '⚠️ Bạn chưa được cấp quyền cấu hình tự động hóa (CAN_CONFIG_SCHEDULE)!',
+                          'Chỉ chủ trang trại được cấu hình quy tắc tự động hóa.',
                         ),
                         backgroundColor: Color(0xFFE11D48),
                       ),
@@ -145,8 +304,9 @@ extension _SchedulesAutomationScreenStateLists
                   final error = await provider.toggleAutomationRule(
                     rule.ruleId,
                   );
-                  if (error != null)
+                  if (error != null) {
                     messenger.showSnackBar(SnackBar(content: Text(error)));
+                  }
                 },
               ),
             ],
@@ -158,6 +318,26 @@ extension _SchedulesAutomationScreenStateLists
               color: Color(0xFF64748B),
               fontWeight: FontWeight.w500,
             ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              _miniChip(
+                'Ưu tiên #${rule.priority}',
+                rule.priority == 1
+                    ? const Color(0xFFD97706)
+                    : const Color(0xFF0F766E),
+              ),
+              if (rainDelay)
+                _miniChip(
+                  'Hoãn mưa ≥ ${(raw?['rainThresholdPercent'] as num?)?.toInt() ?? 70}%',
+                  const Color(0xFF0284C7),
+                ),
+              if (cooldown != null)
+                _miniChip('Chờ $cooldown phút', const Color(0xFF475569)),
+            ],
           ),
           const SizedBox(height: 10),
           Container(
@@ -177,7 +357,7 @@ extension _SchedulesAutomationScreenStateLists
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF062326),
+                        color: const Color(0xFF0B5E56),
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: const Text(
@@ -230,7 +410,7 @@ extension _SchedulesAutomationScreenStateLists
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF064E3B),
+                          color: Color(0xFF0B5E56),
                         ),
                       ),
                     ),
@@ -272,11 +452,40 @@ extension _SchedulesAutomationScreenStateLists
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                'AutoRule • Cloud Engine',
-                style: TextStyle(fontSize: 11, color: Colors.grey[500]),
-              ),
+              if (canConfig && rule.raw != null && rule.zoneId != null)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      key: Key('edit_rule_${rule.ruleId}'),
+                      tooltip: 'Sửa luật',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _showEditRuleDialog(context, rule),
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        size: 18,
+                        color: Color(0xFF475569),
+                      ),
+                    ),
+                    IconButton(
+                      key: Key('delete_rule_${rule.ruleId}'),
+                      tooltip: 'Xóa luật',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () =>
+                          _confirmDeleteRule(context, provider, rule),
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        size: 18,
+                        color: Color(0xFFDC2626),
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Text(
+                  'AutoRule • Cloud Engine',
+                  style: TextStyle(fontSize: 11, color: Colors.grey[500]),
+                ),
             ],
           ),
         ],
@@ -290,7 +499,9 @@ extension _SchedulesAutomationScreenStateLists
     ScheduleModel sch, {
     bool conflict = false,
   }) {
+    final canConfig = _canConfigSchedule(provider);
     return Container(
+      key: Key('schedule_card_${sch.scheduleId}'),
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -316,16 +527,32 @@ extension _SchedulesAutomationScreenStateLists
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              _sessionLeadingIcon(sch),
+              const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  sch.name,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    color: Color(0xFF0F172A),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      sch.name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    Text(
+                      [
+                        sch.zoneName,
+                        sch.actuatorName,
+                      ].where((x) => x.isNotEmpty).join(' • '),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Switch(
@@ -335,11 +562,11 @@ extension _SchedulesAutomationScreenStateLists
                   0xFF10B981,
                 ).withValues(alpha: 0.3),
                 onChanged: (val) async {
-                  if (!_canConfigSchedule(provider)) {
+                  if (!canConfig) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
-                          '⚠️ Bạn chưa được cấp quyền cấu hình lịch tưới (CAN_CONFIG_SCHEDULE)!',
+                          'Chỉ chủ trang trại được cấu hình lịch tưới tự động.',
                         ),
                         backgroundColor: Color(0xFFE11D48),
                       ),
@@ -366,13 +593,6 @@ extension _SchedulesAutomationScreenStateLists
               ),
             ],
           ),
-          Text(
-            [
-              sch.zoneName,
-              sch.actuatorName,
-            ].where((x) => x.isNotEmpty).join(' • '),
-            style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-          ),
           _scheduleChips(sch, conflict),
           const SizedBox(height: 12),
           Row(
@@ -383,7 +603,7 @@ extension _SchedulesAutomationScreenStateLists
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF062326).withValues(alpha: 0.06),
+                  color: const Color(0xFF0B5E56).withValues(alpha: 0.06),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Row(
@@ -391,7 +611,7 @@ extension _SchedulesAutomationScreenStateLists
                     const Icon(
                       Icons.access_time,
                       size: 14,
-                      color: Color(0xFF062326),
+                      color: Color(0xFF0B5E56),
                     ),
                     const SizedBox(width: 6),
                     Text(
@@ -399,7 +619,7 @@ extension _SchedulesAutomationScreenStateLists
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
-                        color: Color(0xFF062326),
+                        color: Color(0xFF0B5E56),
                       ),
                     ),
                   ],
@@ -424,12 +644,17 @@ extension _SchedulesAutomationScreenStateLists
                         color: Color(0xFF10B981),
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        sch.daysOfWeek.join(', '),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 11,
-                          color: Color(0xFF064E3B),
+                      Expanded(
+                        child: Text(
+                          sch.daysOfWeek.isNotEmpty
+                              ? sch.daysOfWeek.join(', ')
+                              : 'Hằng ngày',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 11,
+                            color: Color(0xFF0B5E56),
+                          ),
                         ),
                       ),
                     ],
@@ -438,6 +663,62 @@ extension _SchedulesAutomationScreenStateLists
               ),
             ],
           ),
+          if (sch.nextRunFormatted != null &&
+              sch.nextRunFormatted!.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Lần chạy tới: ${sch.nextRunFormatted}',
+              style: const TextStyle(
+                fontSize: 11,
+                color: Color(0xFF475569),
+              ),
+            ),
+          ],
+          if (canConfig) ...[
+            const SizedBox(height: 8),
+            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (sch.actuatorId.isNotEmpty)
+                  TextButton.icon(
+                    key: Key('run_schedule_${sch.scheduleId}'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFF047857),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: () => _triggerScheduleNow(context, provider, sch),
+                    icon: const Icon(Icons.play_circle_outline, size: 16),
+                    label: const Text(
+                      'Tưới ngay',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                  ),
+                TextButton.icon(
+                  key: Key('edit_schedule_${sch.scheduleId}'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF334155),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: () => _showEditScheduleDialog(context, sch),
+                  icon: const Icon(Icons.edit_outlined, size: 15),
+                  label: const Text('Sửa', style: TextStyle(fontSize: 11.5)),
+                ),
+                TextButton.icon(
+                  key: Key('delete_schedule_${sch.scheduleId}'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFDC2626),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: () =>
+                      _confirmDeleteSchedule(context, provider, sch),
+                  icon: const Icon(Icons.delete_outline, size: 15),
+                  label: const Text('Xóa', style: TextStyle(fontSize: 11.5)),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

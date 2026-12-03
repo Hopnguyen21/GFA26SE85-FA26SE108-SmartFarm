@@ -161,6 +161,43 @@ void main() {
     p.dispose();
   }
 
+  testWidgets('nhật ký hiển thị năm cảnh báo mỗi trang và đặt lại khi lọc', (
+    t,
+  ) async {
+    alerts = [
+      for (var i = 1; i <= 7; i++)
+        {
+          ..._alert(id: 'alert-$i', status: 'Resolved'),
+          'title': 'Cảnh báo demo $i',
+          'createdAtUtc': DateTime.utc(2026, 11, i).toIso8601String(),
+        },
+    ];
+    final p = await pump(t);
+    final next = find.byKey(const ValueKey('page-next'));
+    await t.scrollUntilVisible(
+      next,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Trang 1/2 · 7 mục'), findsOneWidget);
+    expect(find.text('Cảnh báo demo 7'), findsOneWidget);
+    expect(find.text('Cảnh báo demo 2'), findsNothing);
+
+    await t.tap(next);
+    await t.pumpAndSettle();
+    expect(find.text('Trang 2/2 · 7 mục'), findsOneWidget);
+    expect(find.text('Cảnh báo demo 2'), findsOneWidget);
+    expect(find.text('Cảnh báo demo 7'), findsNothing);
+
+    final filter = find.byKey(const Key('alert_filter_Resolved'));
+    await t.ensureVisible(filter);
+    await t.tap(filter);
+    await t.pumpAndSettle();
+    expect(find.text('Trang 1/2 · 7 mục'), findsOneWidget);
+    expect(find.text('Cảnh báo demo 7'), findsOneWidget);
+    await dispose(t, p);
+  });
+
   group('logic', () {
     test('validateRuleInput khớp luật backend (min < max, chờ 1–1440)', () {
       expect(validateRuleInput(min: 1, max: 2, cooldownMinutes: 30), isNull);
@@ -220,6 +257,73 @@ void main() {
     },
   );
 
+  testWidgets(
+    'thêm quy tắc kèm thiết bị chấp hành: tạo AlertRule và sinh 2 AutoRule liên kết CF2 -> CF3',
+    (t) async {
+      final p = await pump(t);
+      p.setActuatorsForTesting([
+        ActuatorModel(
+          actuatorId: 'act-1',
+          zoneId: 'z1',
+          name: 'RELAY #1',
+          actuatorType: 'PUMP',
+          relayChannel: 1,
+        ),
+      ]);
+      await t.tap(find.byKey(const Key('add_rule')));
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('rule_name')), findsOneWidget);
+      expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
+      expect(find.byKey(const Key('rule_duration')), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_desc')), findsOneWidget);
+
+      await t.enterText(
+        find.byKey(const Key('rule_name')),
+        'Đất quá khô - Bật máy bơm nhỏ giọt',
+      );
+      await t.enterText(find.byKey(const Key('rule_min')), '40');
+      await t.enterText(find.byKey(const Key('rule_max')), '90');
+
+      // Chọn actuator
+      await t.tap(find.byKey(const Key('rule_actuator')));
+      await t.pumpAndSettle();
+      await t.tap(find.textContaining('RELAY #1').last);
+      await t.pumpAndSettle();
+
+      await t.tap(find.byKey(const Key('rule_save')));
+      await t.pumpAndSettle();
+
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/alert-rules')),
+        hasLength(1),
+      );
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/rules')),
+        hasLength(2),
+      );
+      final autoBodies = bodies
+          .where((b) => b.containsKey('operator'))
+          .toList();
+      expect(autoBodies, hasLength(2));
+      expect(
+        autoBodies.any(
+          (b) => b['operator'] == 'GreaterThan' && b['threshold'] == 90,
+        ),
+        isTrue,
+      );
+      expect(
+        autoBodies.any(
+          (b) => b['operator'] == 'LessThan' && b['threshold'] == 40,
+        ),
+        isTrue,
+      );
+
+      await dispose(t, p);
+    },
+  );
+
   testWidgets('số đo cũ: không có "Thực tế" và không báo vi phạm', (t) async {
     rules = [_rule()];
     final p = await pump(t, zone: _zone(fresh: false));
@@ -242,6 +346,73 @@ void main() {
   );
 
   testWidgets(
+    'thêm quy tắc kèm thiết bị chấp hành: tạo AlertRule và sinh 2 AutoRule liên kết CF2 -> CF3',
+    (t) async {
+      final p = await pump(t);
+      p.setActuatorsForTesting([
+        ActuatorModel(
+          actuatorId: 'act-1',
+          zoneId: 'z1',
+          name: 'RELAY #1',
+          actuatorType: 'PUMP',
+          relayChannel: 1,
+        ),
+      ]);
+      await t.tap(find.byKey(const Key('add_rule')));
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('rule_name')), findsOneWidget);
+      expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
+      expect(find.byKey(const Key('rule_duration')), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_desc')), findsOneWidget);
+
+      await t.enterText(
+        find.byKey(const Key('rule_name')),
+        'Đất quá khô - Bật máy bơm nhỏ giọt',
+      );
+      await t.enterText(find.byKey(const Key('rule_min')), '40');
+      await t.enterText(find.byKey(const Key('rule_max')), '90');
+
+      // Chọn actuator
+      await t.tap(find.byKey(const Key('rule_actuator')));
+      await t.pumpAndSettle();
+      await t.tap(find.textContaining('RELAY #1').last);
+      await t.pumpAndSettle();
+
+      await t.tap(find.byKey(const Key('rule_save')));
+      await t.pumpAndSettle();
+
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/alert-rules')),
+        hasLength(1),
+      );
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/rules')),
+        hasLength(2),
+      );
+      final autoBodies = bodies
+          .where((b) => b.containsKey('operator'))
+          .toList();
+      expect(autoBodies, hasLength(2));
+      expect(
+        autoBodies.any(
+          (b) => b['operator'] == 'GreaterThan' && b['threshold'] == 90,
+        ),
+        isTrue,
+      );
+      expect(
+        autoBodies.any(
+          (b) => b['operator'] == 'LessThan' && b['threshold'] == 40,
+        ),
+        isTrue,
+      );
+
+      await dispose(t, p);
+    },
+  );
+
+  testWidgets(
     'quy tắc hệ thống bị khóa; Zone chưa có vụ: nêu lý do của backend',
     (t) async {
       rules = [_rule(system: true)];
@@ -256,6 +427,73 @@ void main() {
       expect(find.textContaining('no active Planting Season'), findsOneWidget);
       // vẫn xem được nhật ký
       expect(find.byKey(const Key('alert_log_title')), findsOneWidget);
+      await dispose(t, p);
+    },
+  );
+
+  testWidgets(
+    'thêm quy tắc kèm thiết bị chấp hành: tạo AlertRule và sinh 2 AutoRule liên kết CF2 -> CF3',
+    (t) async {
+      final p = await pump(t);
+      p.setActuatorsForTesting([
+        ActuatorModel(
+          actuatorId: 'act-1',
+          zoneId: 'z1',
+          name: 'RELAY #1',
+          actuatorType: 'PUMP',
+          relayChannel: 1,
+        ),
+      ]);
+      await t.tap(find.byKey(const Key('add_rule')));
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('rule_name')), findsOneWidget);
+      expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
+      expect(find.byKey(const Key('rule_duration')), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_desc')), findsOneWidget);
+
+      await t.enterText(
+        find.byKey(const Key('rule_name')),
+        'Đất quá khô - Bật máy bơm nhỏ giọt',
+      );
+      await t.enterText(find.byKey(const Key('rule_min')), '40');
+      await t.enterText(find.byKey(const Key('rule_max')), '90');
+
+      // Chọn actuator
+      await t.tap(find.byKey(const Key('rule_actuator')));
+      await t.pumpAndSettle();
+      await t.tap(find.textContaining('RELAY #1').last);
+      await t.pumpAndSettle();
+
+      await t.tap(find.byKey(const Key('rule_save')));
+      await t.pumpAndSettle();
+
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/alert-rules')),
+        hasLength(1),
+      );
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/rules')),
+        hasLength(2),
+      );
+      final autoBodies = bodies
+          .where((b) => b.containsKey('operator'))
+          .toList();
+      expect(autoBodies, hasLength(2));
+      expect(
+        autoBodies.any(
+          (b) => b['operator'] == 'GreaterThan' && b['threshold'] == 90,
+        ),
+        isTrue,
+      );
+      expect(
+        autoBodies.any(
+          (b) => b['operator'] == 'LessThan' && b['threshold'] == 40,
+        ),
+        isTrue,
+      );
+
       await dispose(t, p);
     },
   );
@@ -316,6 +554,73 @@ void main() {
     },
   );
 
+  testWidgets(
+    'thêm quy tắc kèm thiết bị chấp hành: tạo AlertRule và sinh 2 AutoRule liên kết CF2 -> CF3',
+    (t) async {
+      final p = await pump(t);
+      p.setActuatorsForTesting([
+        ActuatorModel(
+          actuatorId: 'act-1',
+          zoneId: 'z1',
+          name: 'RELAY #1',
+          actuatorType: 'PUMP',
+          relayChannel: 1,
+        ),
+      ]);
+      await t.tap(find.byKey(const Key('add_rule')));
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('rule_name')), findsOneWidget);
+      expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
+      expect(find.byKey(const Key('rule_duration')), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_desc')), findsOneWidget);
+
+      await t.enterText(
+        find.byKey(const Key('rule_name')),
+        'Đất quá khô - Bật máy bơm nhỏ giọt',
+      );
+      await t.enterText(find.byKey(const Key('rule_min')), '40');
+      await t.enterText(find.byKey(const Key('rule_max')), '90');
+
+      // Chọn actuator
+      await t.tap(find.byKey(const Key('rule_actuator')));
+      await t.pumpAndSettle();
+      await t.tap(find.textContaining('RELAY #1').last);
+      await t.pumpAndSettle();
+
+      await t.tap(find.byKey(const Key('rule_save')));
+      await t.pumpAndSettle();
+
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/alert-rules')),
+        hasLength(1),
+      );
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/rules')),
+        hasLength(2),
+      );
+      final autoBodies = bodies
+          .where((b) => b.containsKey('operator'))
+          .toList();
+      expect(autoBodies, hasLength(2));
+      expect(
+        autoBodies.any(
+          (b) => b['operator'] == 'GreaterThan' && b['threshold'] == 90,
+        ),
+        isTrue,
+      );
+      expect(
+        autoBodies.any(
+          (b) => b['operator'] == 'LessThan' && b['threshold'] == 40,
+        ),
+        isTrue,
+      );
+
+      await dispose(t, p);
+    },
+  );
+
   testWidgets('trùng tham số + mức độ: báo ngay, không gọi API', (t) async {
     rules = [_rule()];
     final p = await pump(t);
@@ -341,6 +646,73 @@ void main() {
         t.widget<FilledButton>(find.byKey(const Key('rule_save'))).onPressed,
         isNull,
       );
+      await dispose(t, p);
+    },
+  );
+
+  testWidgets(
+    'thêm quy tắc kèm thiết bị chấp hành: tạo AlertRule và sinh 2 AutoRule liên kết CF2 -> CF3',
+    (t) async {
+      final p = await pump(t);
+      p.setActuatorsForTesting([
+        ActuatorModel(
+          actuatorId: 'act-1',
+          zoneId: 'z1',
+          name: 'RELAY #1',
+          actuatorType: 'PUMP',
+          relayChannel: 1,
+        ),
+      ]);
+      await t.tap(find.byKey(const Key('add_rule')));
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('rule_name')), findsOneWidget);
+      expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
+      expect(find.byKey(const Key('rule_duration')), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_desc')), findsOneWidget);
+
+      await t.enterText(
+        find.byKey(const Key('rule_name')),
+        'Đất quá khô - Bật máy bơm nhỏ giọt',
+      );
+      await t.enterText(find.byKey(const Key('rule_min')), '40');
+      await t.enterText(find.byKey(const Key('rule_max')), '90');
+
+      // Chọn actuator
+      await t.tap(find.byKey(const Key('rule_actuator')));
+      await t.pumpAndSettle();
+      await t.tap(find.textContaining('RELAY #1').last);
+      await t.pumpAndSettle();
+
+      await t.tap(find.byKey(const Key('rule_save')));
+      await t.pumpAndSettle();
+
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/alert-rules')),
+        hasLength(1),
+      );
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/rules')),
+        hasLength(2),
+      );
+      final autoBodies = bodies
+          .where((b) => b.containsKey('operator'))
+          .toList();
+      expect(autoBodies, hasLength(2));
+      expect(
+        autoBodies.any(
+          (b) => b['operator'] == 'GreaterThan' && b['threshold'] == 90,
+        ),
+        isTrue,
+      );
+      expect(
+        autoBodies.any(
+          (b) => b['operator'] == 'LessThan' && b['threshold'] == 40,
+        ),
+        isTrue,
+      );
+
       await dispose(t, p);
     },
   );
@@ -404,6 +776,73 @@ void main() {
     },
   );
 
+  testWidgets(
+    'thêm quy tắc kèm thiết bị chấp hành: tạo AlertRule và sinh 2 AutoRule liên kết CF2 -> CF3',
+    (t) async {
+      final p = await pump(t);
+      p.setActuatorsForTesting([
+        ActuatorModel(
+          actuatorId: 'act-1',
+          zoneId: 'z1',
+          name: 'RELAY #1',
+          actuatorType: 'PUMP',
+          relayChannel: 1,
+        ),
+      ]);
+      await t.tap(find.byKey(const Key('add_rule')));
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('rule_name')), findsOneWidget);
+      expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
+      expect(find.byKey(const Key('rule_duration')), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_desc')), findsOneWidget);
+
+      await t.enterText(
+        find.byKey(const Key('rule_name')),
+        'Đất quá khô - Bật máy bơm nhỏ giọt',
+      );
+      await t.enterText(find.byKey(const Key('rule_min')), '40');
+      await t.enterText(find.byKey(const Key('rule_max')), '90');
+
+      // Chọn actuator
+      await t.tap(find.byKey(const Key('rule_actuator')));
+      await t.pumpAndSettle();
+      await t.tap(find.textContaining('RELAY #1').last);
+      await t.pumpAndSettle();
+
+      await t.tap(find.byKey(const Key('rule_save')));
+      await t.pumpAndSettle();
+
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/alert-rules')),
+        hasLength(1),
+      );
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/rules')),
+        hasLength(2),
+      );
+      final autoBodies = bodies
+          .where((b) => b.containsKey('operator'))
+          .toList();
+      expect(autoBodies, hasLength(2));
+      expect(
+        autoBodies.any(
+          (b) => b['operator'] == 'GreaterThan' && b['threshold'] == 90,
+        ),
+        isTrue,
+      );
+      expect(
+        autoBodies.any(
+          (b) => b['operator'] == 'LessThan' && b['threshold'] == 40,
+        ),
+        isTrue,
+      );
+
+      await dispose(t, p);
+    },
+  );
+
   testWidgets('cảnh báo đã đóng không còn nút thao tác', (t) async {
     alerts = [_alert(status: 'Resolved')];
     final p = await pump(t);
@@ -412,6 +851,73 @@ void main() {
     expect(find.text('Đóng cảnh báo'), findsNothing);
     await dispose(t, p);
   });
+
+  testWidgets(
+    'thêm quy tắc kèm thiết bị chấp hành: tạo AlertRule và sinh 2 AutoRule liên kết CF2 -> CF3',
+    (t) async {
+      final p = await pump(t);
+      p.setActuatorsForTesting([
+        ActuatorModel(
+          actuatorId: 'act-1',
+          zoneId: 'z1',
+          name: 'RELAY #1',
+          actuatorType: 'PUMP',
+          relayChannel: 1,
+        ),
+      ]);
+      await t.tap(find.byKey(const Key('add_rule')));
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('rule_name')), findsOneWidget);
+      expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
+      expect(find.byKey(const Key('rule_duration')), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_desc')), findsOneWidget);
+
+      await t.enterText(
+        find.byKey(const Key('rule_name')),
+        'Đất quá khô - Bật máy bơm nhỏ giọt',
+      );
+      await t.enterText(find.byKey(const Key('rule_min')), '40');
+      await t.enterText(find.byKey(const Key('rule_max')), '90');
+
+      // Chọn actuator
+      await t.tap(find.byKey(const Key('rule_actuator')));
+      await t.pumpAndSettle();
+      await t.tap(find.textContaining('RELAY #1').last);
+      await t.pumpAndSettle();
+
+      await t.tap(find.byKey(const Key('rule_save')));
+      await t.pumpAndSettle();
+
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/alert-rules')),
+        hasLength(1),
+      );
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/rules')),
+        hasLength(2),
+      );
+      final autoBodies = bodies
+          .where((b) => b.containsKey('operator'))
+          .toList();
+      expect(autoBodies, hasLength(2));
+      expect(
+        autoBodies.any(
+          (b) => b['operator'] == 'GreaterThan' && b['threshold'] == 90,
+        ),
+        isTrue,
+      );
+      expect(
+        autoBodies.any(
+          (b) => b['operator'] == 'LessThan' && b['threshold'] == 40,
+        ),
+        isTrue,
+      );
+
+      await dispose(t, p);
+    },
+  );
 }
 
 WidgetTester tester(WidgetTester t) => t;

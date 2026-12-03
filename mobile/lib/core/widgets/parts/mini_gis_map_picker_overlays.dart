@@ -636,7 +636,7 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                               : showOutsideWarning
                               ? 'CẢNH BÁO: Đỉnh đang nằm ngoài Thửa đất! Vui lòng kéo lại vào trong.'
                               : (_selectedVertexIndex != null
-                                    ? 'Đang chọn đỉnh #${_selectedVertexIndex! + 1}: Chạm điểm mới hoặc dùng 4 mũi tên vi chỉnh ➔'
+                                    ? 'Đang chọn đỉnh #${_selectedVertexIndex! + 1}: Chạm điểm mới trên bản đồ hoặc kéo đỉnh ➔'
                                     : 'Chạm 1 đỉnh để chọn • Chạm điểm mới để dời • Kéo đĩa giữa để di chuyển ô')),
                     style: TextStyle(
                       color: Colors.white,

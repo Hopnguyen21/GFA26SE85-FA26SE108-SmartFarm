@@ -55,196 +55,213 @@ extension _HomeScreenSensorCards on HomeScreen {
       statusBgColor = const Color(0xFFECFDF5);
     }
 
-    return InkWell(
-      onTap: zoneId.isNotEmpty
-          ? () => _showSensorHistoryModal(
-              context,
-              zoneId,
-              parameterCode,
-              title,
-              value,
-              unit,
-              icon,
-              iconColor,
-            )
-          : null,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Colors.white,
-              isWarning == true
-                  ? const Color(0xFFFFF1F2)
-                  : bgColor.withValues(alpha: 0.35),
+    return Semantics(
+      button: zoneId.isNotEmpty,
+      label: '$title: $value, trạng thái $statusLabel, $target',
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Colors.white,
+                isWarning == true
+                    ? const Color(0xFFFFF1F2)
+                    : bgColor.withValues(alpha: 0.35),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isWarning == true
+                  ? const Color(0xFFEF4444)
+                  : (isNoData
+                        ? const Color(0xFFCBD5E1)
+                        : iconColor.withValues(alpha: 0.32)),
+              width: isWarning == true ? 1.5 : 1,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: isWarning == true
+                    ? const Color(0xFFEF4444).withValues(alpha: 0.08)
+                    : iconColor.withValues(alpha: 0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
             ],
           ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isWarning == true
-                ? const Color(0xFFFCA5A5)
-                : (isNoData
-                      ? const Color(0xFFE2E8F0)
-                      : iconColor.withValues(alpha: 0.22)),
-            width: isWarning == true ? 1.5 : 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: isWarning == true
-                  ? const Color(0xFFEF4444).withValues(alpha: 0.08)
-                  : iconColor.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF475569),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Container(
-                  padding: const EdgeInsets.all(5),
-                  decoration: BoxDecoration(
-                    color: bgColor,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: iconColor.withValues(alpha: 0.15),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Icon(icon, color: iconColor, size: 15),
-                ),
-              ],
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: numStr,
-                            style: TextStyle(
-                              fontSize: isNoData ? 22 : 23,
-                              fontWeight: FontWeight.w800,
-                              color: isWarning == true
-                                  ? const Color(0xFFDC2626)
-                                  : (isNoData
-                                        ? const Color(0xFF94A3B8)
-                                        : const Color(0xFF0F172A)),
-                              letterSpacing: -0.5,
-                            ),
+          child: InkWell(
+            onTap: zoneId.isNotEmpty
+                ? () {
+                    AppHaptics.selection();
+                    _showSensorHistoryModal(
+                      context,
+                      zoneId,
+                      parameterCode,
+                      title,
+                      value,
+                      unit,
+                      icon,
+                      iconColor,
+                    );
+                  }
+                : null,
+            borderRadius: BorderRadius.circular(16),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xFF475569),
+                            fontWeight: FontWeight.w600,
                           ),
-                          if (unitStr.isNotEmpty) ...[
-                            const TextSpan(text: ' '),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: bgColor,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: iconColor.withValues(alpha: 0.15),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Icon(icon, color: iconColor, size: 15),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text.rich(
                             TextSpan(
-                              text: unitStr,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: isWarning == true
-                                    ? const Color(0xFFEF4444)
-                                    : const Color(0xFF64748B),
-                              ),
+                              children: [
+                                TextSpan(
+                                  text: numStr,
+                                  style: TextStyle(
+                                    fontSize: isNoData ? 22 : 23,
+                                    fontWeight: FontWeight.w800,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                    color: isWarning == true
+                                        ? const Color(0xFFDC2626)
+                                        : (isNoData
+                                              ? const Color(0xFF64748B)
+                                              : const Color(0xFF0F172A)),
+                                    letterSpacing: -0.5,
+                                  ),
+                                ),
+                                if (unitStr.isNotEmpty) ...[
+                                  const TextSpan(text: ' '),
+                                  TextSpan(
+                                    text: unitStr,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: isWarning == true
+                                          ? const Color(0xFFDC2626)
+                                          : const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                          ],
-                        ],
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: statusBgColor,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: statusTextColor.withValues(alpha: 0.15),
-                        width: 0.6,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 4.5,
-                          height: 4.5,
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
-                            color: statusTextColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 3.5),
-                        Flexible(
-                          child: Text(
-                            statusLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: statusTextColor,
+                            color: statusBgColor,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: statusTextColor.withValues(alpha: 0.15),
+                              width: 0.6,
                             ),
                           ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 4.5,
+                                height: 4.5,
+                                decoration: BoxDecoration(
+                                  color: statusTextColor,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 3.5),
+                              Flexible(
+                                child: Text(
+                                  statusLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: statusTextColor,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    target,
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      color: Color(0xFF64748B),
-                      fontWeight: FontWeight.w500,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          target,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF64748B),
+                            fontWeight: FontWeight.w500,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.show_chart,
+                        size: 14,
+                        color: iconColor.withValues(alpha: 0.65),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.show_chart,
-                  size: 13,
-                  color: iconColor.withValues(alpha: 0.5),
-                ),
-              ],
+                ],
+              ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -260,6 +277,13 @@ extension _HomeScreenSensorCards on HomeScreen {
     IconData icon,
     Color iconColor,
   ) {
+    final historyFuture = FarmApi.getTelemetryHistory(
+      zoneId: zoneId,
+      parameterCode: parameterCode,
+      fromUtc: DateTime.now().toUtc().subtract(const Duration(hours: 24)),
+      toUtc: DateTime.now().toUtc(),
+      interval: '1h',
+    );
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -350,15 +374,7 @@ extension _HomeScreenSensorCards on HomeScreen {
               ),
               const SizedBox(height: 16),
               FutureBuilder<List<Map<String, dynamic>>>(
-                future: FarmApi.getTelemetryHistory(
-                  zoneId: zoneId,
-                  parameterCode: parameterCode,
-                  fromUtc: DateTime.now().toUtc().subtract(
-                    const Duration(hours: 24),
-                  ),
-                  toUtc: DateTime.now().toUtc(),
-                  interval: '1h',
-                ),
+                future: historyFuture,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
                     return const SizedBox(
@@ -380,13 +396,19 @@ extension _HomeScreenSensorCards on HomeScreen {
                       ),
                     );
                   }
-                  final points = snapshot.data ?? const [];
-                  final history = points
-                      .map((p) => (p['average'] as num?)?.toDouble())
-                      .whereType<double>()
-                      .toList();
+                  final rawPoints = snapshot.data ?? const [];
+                  final validPoints = <({double val, String? start})>[];
+                  for (final p in rawPoints) {
+                    final v = (p['average'] as num?)?.toDouble();
+                    if (v != null) {
+                      validPoints.add((
+                        val: v,
+                        start: p['bucketStartUtc']?.toString(),
+                      ));
+                    }
+                  }
 
-                  if (history.isEmpty) {
+                  if (validPoints.isEmpty) {
                     return Container(
                       height: 180,
                       alignment: Alignment.center,
@@ -403,7 +425,7 @@ extension _HomeScreenSensorCards on HomeScreen {
                             'Chưa có dữ liệu lịch sử',
                             style: TextStyle(
                               fontSize: 13,
-                              color: Color(0xFF94A3B8),
+                              color: Color(0xFF64748B),
                             ),
                           ),
                         ],
@@ -411,16 +433,20 @@ extension _HomeScreenSensorCards on HomeScreen {
                     );
                   }
 
-                  final spots = history
+                  final spots = validPoints
                       .asMap()
                       .entries
-                      .map((e) => FlSpot(e.key.toDouble(), e.value))
+                      .map((e) => FlSpot(e.key.toDouble(), e.value.val))
                       .toList();
-                  final rawMin = history.reduce((a, b) => a < b ? a : b);
-                  final rawMax = history.reduce((a, b) => a > b ? a : b);
+                  final values = validPoints.map((e) => e.val).toList();
+                  final rawMin = values.reduce((a, b) => a < b ? a : b);
+                  final rawMax = values.reduce((a, b) => a > b ? a : b);
                   var minY = (rawMin * 0.9).floorToDouble();
                   var maxY = (rawMax * 1.1).ceilToDouble();
                   if (maxY <= minY) maxY = minY + 1;
+                  final labelInterval = validPoints.length > 6
+                      ? (validPoints.length / 4).ceilToDouble()
+                      : 1.0;
 
                   return SizedBox(
                     height: 180,
@@ -447,7 +473,7 @@ extension _HomeScreenSensorCards on HomeScreen {
                                   '${v.toInt()}',
                                   style: const TextStyle(
                                     fontSize: 11,
-                                    color: Color(0xFF94A3B8),
+                                    color: Color(0xFF64748B),
                                   ),
                                 ),
                               ),
@@ -456,17 +482,20 @@ extension _HomeScreenSensorCards on HomeScreen {
                               sideTitles: SideTitles(
                                 showTitles: true,
                                 reservedSize: 22,
+                                interval: labelInterval,
                                 getTitlesWidget: (v, meta) {
+                                  if (v != v.roundToDouble()) {
+                                    return const SizedBox.shrink();
+                                  }
                                   final idx = v.toInt();
-                                  if (idx >= 0 && idx < points.length) {
-                                    final start = points[idx]['bucketStartUtc']
-                                        ?.toString();
+                                  if (idx >= 0 && idx < validPoints.length) {
+                                    final start = validPoints[idx].start;
                                     if (start != null && start.isNotEmpty) {
                                       return Text(
                                         formatTimeOnly(start),
                                         style: const TextStyle(
                                           fontSize: 11,
-                                          color: Color(0xFF94A3B8),
+                                          color: Color(0xFF64748B),
                                         ),
                                       );
                                     }
@@ -484,7 +513,9 @@ extension _HomeScreenSensorCards on HomeScreen {
                           ),
                           borderData: FlBorderData(show: false),
                           minX: 0,
-                          maxX: (history.length - 1).toDouble(),
+                          maxX: validPoints.length > 1
+                              ? (validPoints.length - 1).toDouble()
+                              : 1.0,
                           minY: minY,
                           maxY: maxY,
                           lineBarsData: [

@@ -54,9 +54,18 @@ FarmProvider? _provider;
 final _calls = <http.Request>[];
 late List<Map<String, dynamic>> _docs;
 
+// Khác null: máy chủ trả câu này cho mọi lời gọi phiếu xuất/nhập kho (client được giữ lại từ lần gọi đầu,
+// nên đổi hành vi phải làm ngay trong hàm định tuyến).
+http.Response? _voucherAnswer;
+
 http.Response _route(http.Request r) {
   _calls.add(r);
   final p = r.url.path;
+  final voucher = _voucherAnswer;
+  if (voucher != null &&
+      (p.contains('/stock-outs') || p.contains('/stock-ins'))) {
+    return voucher;
+  }
   if (p == '/api/v1/farms') {
     return _json([
       {
@@ -190,6 +199,7 @@ void main() {
 
   setUp(() {
     _calls.clear();
+    _voucherAnswer = null;
     _docs = [
       _so(
         'd1',
@@ -203,7 +213,7 @@ void main() {
     ];
   });
 
-  Future<void> open(WidgetTester t) async {
+  Future<void> open(WidgetTester t, {bool openCreate = false}) async {
     t.view.physicalSize = const Size(480, 1600);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.resetPhysicalSize);
@@ -214,7 +224,7 @@ void main() {
     await t.pumpWidget(
       ChangeNotifierProvider<FarmProvider>.value(
         value: p,
-        child: const MaterialApp(home: StockOutScreen()),
+        child: MaterialApp(home: StockOutScreen(openCreate: openCreate)),
       ),
     );
     for (var i = 0; i < 20; i++) {
@@ -419,4 +429,75 @@ void main() {
       }, () => MockClient((r) async => _route(r)));
     },
   );
+
+  // Backend đã bỏ API phiếu xuất/nhập kho: đường dẫn trả 404 không có `detail`.
+  for (final (name, answer) in [
+    ('404 trống', http.Response('', 404)),
+    ('404 ProblemDetails', _json({'title': 'Not Found', 'status': 404}, 404)),
+  ]) {
+    testWidgets(
+      'máy chủ không có API ($name): báo rõ, không hiện rỗng, không cho lập phiếu',
+      (t) async {
+        _voucherAnswer = answer;
+        await http.runWithClient(() async {
+          await open(t);
+          expect(
+            find.textContaining('Máy chủ hiện không hỗ trợ phiếu xuất kho'),
+            findsOneWidget,
+          );
+          expect(find.textContaining('Không có phiếu xuất kho'), findsNothing);
+          expect(find.text('Tạo phiếu xuất kho'), findsNothing);
+          expect(find.text('Thử lại'), findsOneWidget);
+          final stockInError = await t.runAsync(
+            () => TaskApi.getStockIns(
+              'f1',
+            ).then<Object?>((_) => null).catchError((Object e) => e as Object?),
+          );
+          expect('$stockInError', contains('không hỗ trợ phiếu nhập kho'));
+          await end(t);
+        }, () => MockClient((r) async => _route(r)));
+      },
+    );
+  }
+
+  testWidgets('mở thẳng bảng lập phiếu khi máy chủ không có API: không mở', (
+    t,
+  ) async {
+    _voucherAnswer = http.Response('', 404);
+    await http.runWithClient(() async {
+      await open(t, openCreate: true);
+      expect(find.text('Chọn thiết bị xuất kho'), findsNothing);
+      expect(
+        find.textContaining('Máy chủ hiện không hỗ trợ phiếu xuất kho'),
+        findsOneWidget,
+      );
+      await end(t);
+    }, () => MockClient((r) async => _route(r)));
+  });
+
+  testWidgets('mở thẳng bảng lập phiếu khi tải được danh sách: vẫn mở', (
+    t,
+  ) async {
+    await http.runWithClient(() async {
+      await open(t, openCreate: true);
+      expect(find.text('Chọn thiết bị xuất kho'), findsOneWidget);
+      await end(t);
+    }, () => MockClient((r) async => _route(r)));
+  });
+
+  testWidgets('404 có nội dung từ máy chủ: không bị đổi thành "không hỗ trợ"', (
+    t,
+  ) async {
+    _voucherAnswer = _json({
+      'title': 'Not Found',
+      'status': 404,
+      'detail': 'Không tìm thấy trang trại.',
+    }, 404);
+    await http.runWithClient(() async {
+      await open(t);
+      expect(find.textContaining('không hỗ trợ'), findsNothing);
+      expect(find.text('Thử lại'), findsOneWidget);
+      await end(t);
+    }, () => MockClient((r) async => _route(r)));
+  });
 }

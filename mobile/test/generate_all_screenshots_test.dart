@@ -16,7 +16,6 @@ import 'package:smartfarm_mobile/core/theme/app_theme.dart';
 import 'screenshot_enrich.dart';
 
 // Group 0: Public & Auth
-import 'package:smartfarm_mobile/features/auth/landing_screen.dart';
 import 'package:smartfarm_mobile/features/auth/login_screen.dart';
 import 'package:smartfarm_mobile/features/auth/register_screen.dart';
 import 'package:smartfarm_mobile/features/auth/password_screens.dart';
@@ -921,13 +920,6 @@ void main() {
   // GROUP 0: PUBLIC & AUTHENTICATION (5 screens)
   // =========================================================================
   group('Group 0: Public & Auth', () {
-    testWidgets('00_01 Landing Screen', (t) async {
-      await renderScreen(
-        t,
-        (p) => LandingScreen(onLoginSuccess: () {}),
-        '00_01_landing.png',
-      );
-    });
     testWidgets('00_02 Login Screen', (t) async {
       await renderScreen(
         t,

@@ -3,7 +3,7 @@ part of '../zone_detail_screen.dart';
 extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
   // ─── Tab 1: Vi khí hậu ───────────────────────────────────────
   Widget _buildClimateTab(ZoneModel zone, FarmProvider provider) {
-    final isFarmer = provider.currentRole == 'FARMER';
+    final isOwner = provider.currentRole == 'OWNER';
     // Telemetry của CHÍNH Zone đang mở (theo zoneId) + ngưỡng của hồ sơ gắn cho Zone; GIS đặt ở cuối tab.
     return ZoneClimatePanel(
       key: ValueKey('climate_${zone.zoneId}'),
@@ -15,15 +15,16 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
           _buildZoneWeatherComparisonCard(zone, provider),
           const SizedBox(height: 12),
           // Thẻ khuyến nghị AI Nông học của Zone (chỉ FarmOwner quản lý & duyệt)
-          if (!isFarmer) ...[
+          if (isOwner) ...[
             ZoneAiAdviceCard(
               key: ValueKey('zone_ai_${zone.zoneId}'),
               zoneId: zone.zoneId,
+              zoneName: zone.name,
             ),
             const SizedBox(height: 12),
           ],
-          // Quy tắc cảnh báo an toàn + nhật ký cảnh báo của Zone (chỉ Owner/KTV quản lý, ẩn với Farmer).
-          if (!isFarmer) ...[
+          // Quy tắc cảnh báo an toàn + nhật ký cảnh báo của Zone (chỉ Owner quản lý, ẩn với Farmer & KTV).
+          if (isOwner) ...[
             OutlinedButton.icon(
               key: const Key('open_alert_center'),
               style: OutlinedButton.styleFrom(
@@ -55,7 +56,7 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
     );
   }
 
-  /// Thẻ so sánh Vi khí hậu bên trong nhà màng với Thời tiết ngoài trời của Farm,
+  /// Thẻ so sánh Vi khí hậu bên trong khu vực với Thời tiết ngoài trời của Farm,
   /// tính toán độ chênh lệch nhiệt ẩm (ΔT, ΔH) và cảnh báo quy tắc hoãn tưới khi mưa (BR-AUTOMATION-01).
   Widget _buildZoneWeatherComparisonCard(
     ZoneModel zone,
@@ -64,32 +65,31 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
     final weather = provider.weatherModel;
     final outTemp = weather?.temperature?.toDouble();
     final outHumidity = weather?.humidity?.toDouble();
-    // Số đo không còn hiệu lực coi như chưa có (0 được hiển thị là '--').
-    final inTemp = zone.isFresh('Temperature') ? zone.currentTemp : 0.0;
-    final inHumidity = zone.isFresh('AirHumidity') ? zone.currentHumidity : 0.0;
-    final inSoil = zone.isFresh('SoilMoisture')
+    // Số đo không còn hiệu lực coi như chưa có (null được hiển thị là '--', tránh nhầm 0°C/0% với thiếu dữ liệu).
+    final double? inTemp = zone.isFresh('Temperature')
+        ? zone.currentTemp
+        : null;
+    final double? inHumidity = zone.isFresh('AirHumidity')
+        ? zone.currentHumidity
+        : null;
+    final double? inSoil = zone.isFresh('SoilMoisture')
         ? zone.currentSoilMoisture
-        : 0.0;
+        : null;
     final hasOutdoorWeather = weather != null;
-    final hasIndoorTelemetry = inTemp > 0 || inHumidity > 0;
 
     final deltaTemp =
-        (hasOutdoorWeather &&
-            outTemp != null &&
-            hasIndoorTelemetry &&
-            inTemp > 0)
+        (hasOutdoorWeather && outTemp != null && inTemp != null)
         ? (inTemp - outTemp)
         : null;
     final deltaHumidity =
-        (hasOutdoorWeather &&
-            outHumidity != null &&
-            hasIndoorTelemetry &&
-            inHumidity > 0)
+        (hasOutdoorWeather && outHumidity != null && inHumidity != null)
         ? (inHumidity - outHumidity)
         : null;
 
     final rainProb = weather?.precipitationProbability?.toInt() ?? 0;
-    final isRainDelay = weather?.triggersRainDelay ?? (rainProb >= 70);
+    final isRainDelay =
+        weather?.triggersRainDelay ??
+        (rainProb >= BusinessParametersStore.current.rainGuardThresholdPercent);
 
     return Container(
       key: const Key('zone_weather_comparison_card'),
@@ -194,7 +194,7 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
             ],
           ),
           const SizedBox(height: 12),
-          // Bảng so sánh 2 cột: Trong nhà màng vs Ngoài trời
+          // Bảng so sánh 2 cột: Trong khu vực vs Ngoài trời
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -204,7 +204,7 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
             ),
             child: Row(
               children: [
-                // Cột trong nhà màng
+                // Cột trong khu vực
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -219,7 +219,7 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
                           SizedBox(width: 4),
                           Expanded(
                             child: Text(
-                              'Trong nhà màng',
+                              'Trong khu đất',
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 12,
@@ -232,7 +232,7 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        '${inTemp > 0 ? inTemp.toStringAsFixed(1) : '--'}°C',
+                        '${inTemp != null ? inTemp.toStringAsFixed(1) : '--'}°C',
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -240,14 +240,14 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
                         ),
                       ),
                       Text(
-                        'Độ ẩm KK: ${inHumidity > 0 ? inHumidity.toInt() : '--'}%',
+                        'Độ ẩm KK: ${inHumidity != null ? inHumidity.toInt() : '--'}%',
                         style: const TextStyle(
                           fontSize: 11,
                           color: Color(0xFF64748B),
                         ),
                       ),
                       Text(
-                        'Độ ẩm đất: ${inSoil > 0 ? inSoil.toInt() : '--'}%',
+                        'Độ ẩm đất: ${inSoil != null ? inSoil.toInt() : '--'}%',
                         style: const TextStyle(
                           fontSize: 11,
                           color: Color(0xFF64748B),
@@ -484,12 +484,12 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
                         Icon(
                           Icons.location_on,
                           size: 16,
-                          color: Color(0xFF062326),
+                          color: Color(0xFF0B5E56),
                         ),
                         SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            'Vị trí GIS Map của Nhà màng này',
+                            'Vị trí khu vực trên bản đồ',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
@@ -737,21 +737,21 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
                           'Đã mở chế độ Sửa GIS: Chạm đỉnh để chọn, chạm vị trí mới để dời đỉnh hoặc xóa đỉnh.',
                         ),
                         duration: Duration(seconds: 2),
-                        backgroundColor: Color(0xFF062326),
+                        backgroundColor: Color(0xFF0B5E56),
                       ),
                     );
                   },
                   icon: const Icon(
                     Icons.edit_location_alt,
                     size: 13,
-                    color: Color(0xFF062326),
+                    color: Color(0xFF0B5E56),
                   ),
                   label: Text(
                     hasPolygon ? 'Sửa GIS' : 'Vẽ ranh giới',
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF062326),
+                      color: Color(0xFF0B5E56),
                     ),
                   ),
                   style: OutlinedButton.styleFrom(
@@ -804,7 +804,8 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
               borderRadius: BorderRadius.circular(12),
               child: MiniGISMapPicker(
                 key: ValueKey(
-                  'zone_gis_${zone.zoneId}_${_isEditingGis}_${_nodeMarkers.length}',
+                  // Đang vẽ thì không dựng lại bản đồ khi số node thay đổi (mất nét vẽ).
+                  'zone_gis_${zone.zoneId}_${_isEditingGis}_${_isEditingGis ? 0 : _nodeMarkers.length}',
                 ),
                 initialCenter: center,
                 initialPolygon: savedPolygon.length >= 3

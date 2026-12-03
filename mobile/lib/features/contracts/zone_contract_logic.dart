@@ -14,7 +14,7 @@ bool zoneBelongsToFarm({required String zoneFarmId, required String farmId}) =>
     zoneFarmId.isNotEmpty && zoneFarmId.toLowerCase() == farmId.toLowerCase();
 
 String? validateZoneContractInput({
-  required bool isOwner,
+  required bool canCreateContract,
   required bool zoneInSelectedFarm,
   required String lesseeName,
   String? lesseePhone,
@@ -26,7 +26,9 @@ String? validateZoneContractInput({
   String? depositText,
   double? depositValue,
 }) {
-  if (!isOwner) return 'Chỉ chủ trang trại mới được lập hợp đồng Zone.';
+  if (!canCreateContract) {
+    return 'Chỉ kỹ thuật viên hoặc quản trị viên mới được lập hợp đồng Zone.';
+  }
   if (!zoneInSelectedFarm)
     return 'Zone được chọn không thuộc trang trại đang chọn.';
   if (lesseeName.trim().length < 2)

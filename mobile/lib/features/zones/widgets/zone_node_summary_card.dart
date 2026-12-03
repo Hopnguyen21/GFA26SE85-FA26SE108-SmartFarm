@@ -3,6 +3,9 @@ import '../../../core/services/api_service.dart';
 import '../zone_operations_screens.dart';
 import '../actuator_labels.dart';
 
+/// Pin node dưới mức này (%) được tô đỏ; cùng mức với web.
+const lowBatteryPercent = 30;
+
 /// Tóm tắt node cảm biến của Zone từ dữ liệu thật (GET /zones/{id}/telemetry/latest-by-device):
 /// số node online/tổng, pin thấp nhất, sóng yếu nhất. Chạm để xem chi tiết từng node.
 class ZoneNodeSummaryCard extends StatefulWidget {
@@ -24,6 +27,14 @@ class ZoneNodeSummaryCard extends StatefulWidget {
 class _ZoneNodeSummaryCardState extends State<ZoneNodeSummaryCard> {
   late Future<List<Map<String, dynamic>>> _future =
       FarmApi.getLatestTelemetryByDevice(widget.zoneId);
+
+  @override
+  void didUpdateWidget(covariant ZoneNodeSummaryCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.zoneId != widget.zoneId) {
+      _future = FarmApi.getLatestTelemetryByDevice(widget.zoneId);
+    }
+  }
 
   void _reload() => setState(
     () => _future = FarmApi.getLatestTelemetryByDevice(widget.zoneId),
@@ -195,10 +206,10 @@ class _ZoneNodeSummaryCardState extends State<ZoneNodeSummaryCard> {
                           if (minBattery != null)
                             _chip(
                               '🔋 thấp nhất $minBattery%',
-                              minBattery < 20
+                              minBattery < lowBatteryPercent
                                   ? const Color(0xFFFEF2F2)
                                   : const Color(0xFFECFDF5),
-                              minBattery < 20
+                              minBattery < lowBatteryPercent
                                   ? const Color(0xFFDC2626)
                                   : const Color(0xFF047857),
                             ),

@@ -121,11 +121,48 @@ class _IrrigationDialogState extends State<_IrrigationDialog> {
       _error = null;
       _success = null;
     });
-    final error = await widget.provider.toggleActuator(
+    var error = await widget.provider.toggleActuator(
       act.actuatorId,
       durationMinutes: _minutes,
       turnOn: true,
     );
+    if (error != null && isAutomatedConflictError(error) && mounted) {
+      final shouldOverride = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text(
+            'Đang có lệnh tự động chạy',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          content: const Text(
+            'Lịch tưới hoặc quy tắc tự động đang điều khiển thiết bị này.\n\n'
+            'Bạn có muốn dừng an toàn lệnh tự động và bật thủ công (ưu tiên cao hơn) không?',
+            style: TextStyle(fontSize: 13, height: 1.4),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFD97706),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Dừng tự động & Bật thủ công'),
+            ),
+          ],
+        ),
+      );
+      if (shouldOverride == true && mounted) {
+        error = await widget.provider.toggleActuator(
+          act.actuatorId,
+          durationMinutes: _minutes,
+          turnOn: true,
+          overrideActiveSchedules: true,
+        );
+      }
+    }
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -208,7 +245,8 @@ class _IrrigationDialogState extends State<_IrrigationDialog> {
   Widget build(BuildContext context) {
     final acts = _actuators;
     final selected = _selected;
-    final running = selected?.isRunning ?? false;
+    // Chưa xác minh được trạng thái: đưa nút tắt thay vì mời bật thêm.
+    final running = selected?.mayBeRunning ?? false;
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       title: const Text(
@@ -263,7 +301,7 @@ class _IrrigationDialogState extends State<_IrrigationDialog> {
               )
             else ...[
               const Text(
-                'Chọn Khu vực Nhà màng:',
+                'Chọn Khu đất:',
                 style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 6),
@@ -352,7 +390,13 @@ class _IrrigationDialogState extends State<_IrrigationDialog> {
                       DropdownMenuItem(
                         value: a.actuatorId,
                         child: Text(
-                          '${a.name} [${a.actuatorType}]',
+                          '${a.name} (${switch (a.actuatorType.toUpperCase()) {
+                            'PUMP' => 'Máy bơm',
+                            'VALVE' => 'Van tưới',
+                            'FAN' => 'Quạt',
+                            'GROW_LIGHT' || 'LIGHT' => 'Đèn trồng cây',
+                            _ => 'Thiết bị',
+                          }})',
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 12.5),
                         ),
@@ -366,8 +410,11 @@ class _IrrigationDialogState extends State<_IrrigationDialog> {
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                    'Thiết bị đang chạy (còn ${selected!.remainingMinutes} phút), '
-                    'hãy đợi hệ thống tự ngắt hoặc tắt trong tab Điều khiển.',
+                    selected!.statusUnverified
+                        ? 'Chưa xác minh được trạng thái thiết bị (có thể đang chạy). '
+                              'Có thể gửi lệnh tắt cho an toàn.'
+                        : 'Thiết bị đang chạy (còn ${selected.remainingMinutes} phút), '
+                              'hãy đợi hệ thống tự ngắt hoặc tắt trong tab Điều khiển.',
                     style: const TextStyle(
                       fontSize: 12,
                       color: Color(0xFF92400E),
@@ -392,7 +439,10 @@ class _IrrigationDialogState extends State<_IrrigationDialog> {
                         child: InkWell(
                           onTap: _busy
                               ? null
-                              : () => setState(() => _minutes = m),
+                              : () {
+                                  AppHaptics.selection();
+                                  setState(() => _minutes = m);
+                                },
                           borderRadius: BorderRadius.circular(10),
                           child: Container(
                             constraints: const BoxConstraints(minHeight: 44),

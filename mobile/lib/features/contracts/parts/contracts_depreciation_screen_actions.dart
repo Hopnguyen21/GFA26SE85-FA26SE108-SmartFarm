@@ -64,10 +64,20 @@ extension _ContractsDepreciationScreenStateActions
       );
       return;
     }
+    // Danh sách đang hiện chỉ của Zone đang lọc; sheet cho chọn mọi Zone nên cần hồ sơ của cả trang trại.
+    var existing = _depreciations;
+    try {
+      existing = await ContractApi.getDeviceDepreciations(
+        farmId: _selectedFarmId,
+      );
+    } catch (_) {
+      // Không tải được thì dùng danh sách đang có; máy chủ vẫn chặn trùng.
+    }
+    if (!mounted) return;
     final ok = await showCreateDepreciationSheet(
       context,
       zones: zones,
-      deviceIdsWithDepreciation: _depreciations.map((d) => d.deviceId).toSet(),
+      deviceIdsWithDepreciation: existing.map((d) => d.deviceId).toSet(),
       initialZoneId: _selectedZoneId,
     );
     if (ok != true || !mounted) return;

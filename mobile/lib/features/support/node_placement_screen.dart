@@ -101,6 +101,12 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _map.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -1080,14 +1086,15 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
                     Colors.black.withValues(alpha: 0.25),
                     const Color(0xFFD1FAE5),
                   ),
-                  Text(
-                    'Request #${widget.serviceRequestId}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFFD1FAE5),
-                      fontFamily: 'monospace',
+                  if (_zone != null && _zone!.name.trim().isNotEmpty)
+                    Text(
+                      _zone!.name.trim(),
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFD1FAE5),
+                      ),
                     ),
-                  ),
                 ],
               ),
               const SizedBox(height: 4),
@@ -1825,7 +1832,11 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
                   ),
                 ),
               ),
-            for (final d in waiting)
+            for (final d in waiting.where(
+              (d) => !match.extras.any(
+                (e) => e.deviceId.toLowerCase() == d.deviceId.toLowerCase(),
+              ),
+            ))
               _waitingCard(d, contractName: nameOf[d.deviceId]),
             for (final s in placeholders) _slotPlaceholder(s),
             for (final d in match.extras.where((d) => !_isPlaced(d)))
@@ -2663,7 +2674,7 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
         title: Text(

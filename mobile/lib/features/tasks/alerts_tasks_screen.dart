@@ -9,6 +9,8 @@ import '../../core/widgets/paged_list.dart';
 import 'package:provider/provider.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/providers/farm_provider.dart';
+import '../ai/ai_screen.dart';
+import '../alerts/zone_alert_center_screen.dart';
 import '../contracts/contracts_depreciation_screen.dart';
 import '../zones/zone_detail_screen.dart';
 import '../../core/widgets/dispose_later.dart';
@@ -39,6 +41,9 @@ class AlertsTasksScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final farmProvider = Provider.of<FarmProvider>(context);
+    final unreadNotifs = farmProvider.unreadNotificationCount;
+    final readNotifs = farmProvider.notifications.where((n) => n.isRead).length;
+    final openAlerts = farmProvider.openAlertCount;
 
     return DefaultTabController(
       length: 3,
@@ -46,7 +51,7 @@ class AlertsTasksScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF062326),
+          backgroundColor: const Color(0xFF0B5E56),
           foregroundColor: Colors.white,
           elevation: 0,
           leading: Navigator.canPop(context)
@@ -66,59 +71,81 @@ class AlertsTasksScreen extends StatelessWidget {
           ),
           actions: [
             IconButton(
-              icon: const Icon(Icons.done_all, color: Colors.white),
+              icon: Icon(
+                Icons.done_all,
+                color: unreadNotifs > 0 ? Colors.white : Colors.white38,
+              ),
               tooltip: 'Đánh dấu đọc tất cả',
-              onPressed: () => farmProvider.markAllNotificationsAsRead(),
+              onPressed: unreadNotifs == 0
+                  ? null
+                  : () async {
+                      final ok =
+                          await farmProvider.markAllNotificationsAsRead();
+                      if (context.mounted) {
+                        showAppSnack(
+                          context,
+                          ok
+                              ? 'Đã đánh dấu tất cả thông báo là đã đọc.'
+                              : 'Không thể cập nhật trạng thái thông báo. Vui lòng thử lại.',
+                          error: !ok,
+                        );
+                      }
+                    },
             ),
             IconButton(
-              icon: const Icon(
+              icon: Icon(
                 Icons.delete_sweep_outlined,
-                color: Colors.white70,
+                color: readNotifs > 0 ? Colors.white70 : Colors.white38,
               ),
               tooltip: 'Xóa thông báo đã đọc',
-              onPressed: () async {
-                final confirm = await showDialog<bool>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text(
-                      'Xác nhận dọn dẹp',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                    ),
-                    content: const Text(
-                      'Bạn có chắc muốn xóa tất cả thông báo đã đọc không?',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('Hủy'),
-                      ),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFEF4444),
+              onPressed: readNotifs == 0
+                  ? null
+                  : () async {
+                      final confirm = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text(
+                            'Xác nhận dọn dẹp',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                          content: const Text(
+                            'Bạn có chắc muốn xóa tất cả thông báo đã đọc không?',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('Hủy'),
+                            ),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFEF4444),
+                              ),
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text(
+                                'Xóa',
+                                style: TextStyle(color: Colors.white),
+                              ),
+                            ),
+                          ],
                         ),
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: const Text(
-                          'Xóa',
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-                if (confirm == true) {
-                  await farmProvider.deleteAllReadNotifications();
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Đã dọn dẹp các thông báo đã đọc'),
-                      ),
-                    );
-                  }
-                }
-              },
+                      );
+                      if (confirm == true) {
+                        final deleted =
+                            await farmProvider.deleteAllReadNotifications();
+                        if (context.mounted) {
+                          showAppSnack(
+                            context,
+                            deleted >= 0
+                                ? 'Đã dọn dẹp các thông báo đã đọc.'
+                                : 'Không thể xóa thông báo đã đọc. Vui lòng thử lại.',
+                            error: deleted < 0,
+                          );
+                        }
+                      }
+                    },
             ),
           ],
           bottom: TabBar(
@@ -133,9 +160,9 @@ class AlertsTasksScreen extends StatelessWidget {
             tabs: [
               Tab(
                 icon: Badge(
-                  isLabelVisible: farmProvider.unreadNotificationCount > 0,
+                  isLabelVisible: unreadNotifs > 0,
                   label: Text(
-                    '${farmProvider.unreadNotificationCount}',
+                    unreadNotifs > 99 ? '99+' : '$unreadNotifs',
                     style: const TextStyle(fontSize: 11, color: Colors.white),
                   ),
                   backgroundColor: const Color(0xFFEF4444),
@@ -143,8 +170,16 @@ class AlertsTasksScreen extends StatelessWidget {
                 ),
                 text: 'Thông Báo',
               ),
-              const Tab(
-                icon: Icon(Icons.warning_amber_rounded, size: 18),
+              Tab(
+                icon: Badge(
+                  isLabelVisible: openAlerts > 0,
+                  label: Text(
+                    openAlerts > 99 ? '99+' : '$openAlerts',
+                    style: const TextStyle(fontSize: 11, color: Colors.white),
+                  ),
+                  backgroundColor: const Color(0xFFEF4444),
+                  child: const Icon(Icons.warning_amber_rounded, size: 18),
+                ),
                 text: 'Cảnh Báo',
               ),
               const Tab(

@@ -158,13 +158,18 @@ class _TechnicianMaintenanceScreenState
       try {
         final locs = await FarmApi.getDeviceMapLocations(zoneId);
         _nodesByZone[zoneId] = locs.length;
-      } catch (_) {}
+      } catch (_) {
+        _nodesByZone.remove(zoneId);
+      }
     }
 
     Future<void> quote(Map<String, dynamic> r) async {
       final id = '${r['id']}';
       try {
         final q = await SupportApi.getQuotation(id);
+        _quoteTotalById.remove(id);
+        _quoteDepById.remove(id);
+        _quoteRemById.remove(id);
         _quoteStatusById[id] = effectiveQuotationStatus(q?.status, r);
         if (q != null) {
           _quoteTotalById[id] = q.totalAmount;
@@ -173,6 +178,10 @@ class _TechnicianMaintenanceScreenState
         }
       } catch (_) {
         // Đọc báo giá lỗi: nếu phiếu có cờ đã cọc/nghiệm thu thì vẫn biết, ngược lại để trống (không đoán).
+        _quoteStatusById.remove(id);
+        _quoteTotalById.remove(id);
+        _quoteDepById.remove(id);
+        _quoteRemById.remove(id);
         final f = effectiveQuotationStatus(null, r);
         if (f != null) _quoteStatusById[id] = f;
       }
@@ -180,6 +189,7 @@ class _TechnicianMaintenanceScreenState
 
     // Trạng thái triển khai gắn kèm, chỉ nhận khi cùng Farm/Zone với phiếu (giống cảnh báo liên kết sai trên web).
     Future<void> deployment(Map<String, dynamic> r) async {
+      _depStatusById.remove('${r['id']}');
       final depId = '${r['deploymentRequestId'] ?? ''}';
       if (depId.isEmpty || depId.startsWith('00000000-')) return;
       try {
@@ -253,7 +263,7 @@ class _TechnicianMaintenanceScreenState
     if (!_isTech) {
       return Scaffold(
         appBar: AppBar(
-          backgroundColor: const Color(0xFF062326),
+          backgroundColor: const Color(0xFF0B5E56),
           foregroundColor: Colors.white,
           title: const Text(
             'Yêu cầu dịch vụ',
@@ -269,7 +279,7 @@ class _TechnicianMaintenanceScreenState
     return Scaffold(
       backgroundColor: AppColors.surfaceMuted,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         title: const Text(
           'Yêu cầu dịch vụ',
@@ -444,7 +454,7 @@ class _TechnicianMaintenanceScreenState
             total: open.length,
             onPage: (p) => setState(() => _page = p),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 80),
         ],
       ),
     );
@@ -609,12 +619,9 @@ class _TechnicianMaintenanceScreenState
     return parseTime((h.first as Map)['createdAtUtc']);
   }
 
-  /// Ngày tạo lấy từ mục lịch sử đầu tiên (API phiếu không trả ngày tạo riêng); không có thì không hiện.
+  /// Ngày tạo lấy từ createdAtUtc của phiếu trước, sau đó mới fallback về mục lịch sử đầu tiên.
   String? _createdDate(Map<String, dynamic> r) {
-    final h = r['history'];
-    if (h is! List || h.isEmpty || h.first is! Map) return null;
-    final t = (h.first as Map)['createdAtUtc'];
-    final dt = parseTime(t)?.toLocal();
+    final dt = _createdAt(r)?.toLocal();
     if (dt == null) return null;
     return formatDate(dt);
   }
@@ -1190,7 +1197,7 @@ class _ServiceRequestDetailScreenState
             color: Colors.white,
           ),
           label: Text(
-            'Xem Node (${_nodes ?? 4})',
+            _nodes == null ? 'Xem Node' : 'Xem Node ($_nodes)',
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
           ),
         ),
@@ -1424,9 +1431,12 @@ class _ServiceRequestDetailScreenState
         ),
       ),
     );
-    for (final c in ctrls.values) {
-      c.dispose();
-    }
+    // Hộp thoại còn đang chạy hiệu ứng đóng nên chưa huỷ ô nhập ngay được.
+    Future.delayed(const Duration(milliseconds: 500), () {
+      for (final c in ctrls.values) {
+        c.dispose();
+      }
+    });
     return res;
   }
 
@@ -1478,7 +1488,7 @@ class _ServiceRequestDetailScreenState
     final v = await _form('Ghi nhận kết quả sửa chữa', [
       ('work', 'Công việc đã thực hiện', true),
     ]);
-    if (v == null) return;
+    if (v == null || !mounted) return;
     await _run(
       () => SupportApi.serviceRequestAction(widget.requestId, 'work', {
         'workPerformed': v['work'],
@@ -1559,10 +1569,12 @@ class _ServiceRequestDetailScreenState
       if (!succeeded && errCode.text.trim().isNotEmpty)
         'errorCode': errCode.text.trim(),
     };
-    rssi.dispose();
-    latency.dispose();
-    errCode.dispose();
-    if (ok != true) return;
+    Future.delayed(const Duration(milliseconds: 500), () {
+      rssi.dispose();
+      latency.dispose();
+      errCode.dispose();
+    });
+    if (ok != true || !mounted) return;
     await _run(
       () => SupportApi.serviceRequestAction(
         widget.requestId,
@@ -1575,8 +1587,12 @@ class _ServiceRequestDetailScreenState
 
   /// Thay nóng: chọn thiết bị mới trong cùng zone → xác nhận cũ/mới/zone → gọi API hot-swap.
   Future<void> _hotSwap(Map<String, dynamic> r) async {
-    final zoneId = '${r['zoneId']}';
-    final oldId = '${r['currentDeviceId'] ?? r['originalDeviceId'] ?? ''}';
+    final zoneId = '${r['zoneId'] ?? ''}'.trim();
+    if (zoneId.isEmpty) {
+      _snack('Yêu cầu chưa gắn khu vực (Zone).');
+      return;
+    }
+    final oldId = '${r['currentDeviceId'] ?? r['originalDeviceId'] ?? ''}'.trim();
     if (oldId.isEmpty) {
       _snack('Yêu cầu chưa gắn thiết bị cần thay.');
       return;
@@ -1588,8 +1604,15 @@ class _ServiceRequestDetailScreenState
       if (mounted) _snack(userFacingError(e));
       return;
     }
+    final oldDevice = devices
+        .where((d) => '${d['deviceId']}'.toLowerCase() == oldId.toLowerCase())
+        .firstOrNull;
+    final oldLabel =
+        '${oldDevice?['deviceName'] ?? oldDevice?['hardwareAddress'] ?? 'Thiết bị đang gắn'}'
+            .trim();
+    final zoneLabel = _where(r) ?? 'Khu vực của yêu cầu';
     final candidates = devices
-        .where((d) => '${d['deviceId']}' != oldId)
+        .where((d) => '${d['deviceId']}'.toLowerCase() != oldId.toLowerCase())
         .toList();
     if (!mounted) return;
     if (candidates.isEmpty) {
@@ -1611,10 +1634,10 @@ class _ServiceRequestDetailScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Thiết bị cũ: $oldId',
+                  'Thiết bị cũ: ${oldLabel.isEmpty ? 'Thiết bị đang gắn' : oldLabel}',
                   style: const TextStyle(fontSize: 13),
                 ),
-                Text('Zone: $zoneId', style: const TextStyle(fontSize: 13)),
+                Text('Khu vực: $zoneLabel', style: const TextStyle(fontSize: 13)),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   initialValue: newId,
@@ -1623,11 +1646,18 @@ class _ServiceRequestDetailScreenState
                     labelText: 'Thiết bị thay thế',
                   ),
                   items: [
-                    for (final d in candidates)
+                    for (var i = 0; i < candidates.length; i++)
                       DropdownMenuItem(
-                        value: '${d['deviceId']}',
+                        value: '${candidates[i]['deviceId']}',
                         child: Text(
-                          '${d['hardwareAddress'] ?? d['deviceId']} · ${d['status'] ?? ''}',
+                          () {
+                            final d = candidates[i];
+                            final label =
+                                '${d['deviceName'] ?? d['hardwareAddress'] ?? ''}'
+                                    .trim();
+                            final st = nodeStatusInfo('${d['status'] ?? ''}').label;
+                            return '${label.isNotEmpty ? label : 'Thiết bị #${i + 1}'} · $st';
+                          }(),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -1663,8 +1693,8 @@ class _ServiceRequestDetailScreenState
       ),
     );
     final noteText = notes.text.trim();
-    notes.dispose();
-    if (confirmed != true || newId == null) return;
+    Future.delayed(const Duration(milliseconds: 500), notes.dispose);
+    if (confirmed != true || newId == null || !mounted) return;
     await _run(
       () => SupportApi.hotSwapDevice(
         zoneId: zoneId,
@@ -1681,7 +1711,7 @@ class _ServiceRequestDetailScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         title: Text(
           _req != null && serviceKindOf(_req!) == ServiceKind.installation
@@ -1823,8 +1853,14 @@ class _ServiceRequestDetailScreenState
                 child: QuotationPanel(
                   serviceRequestId: widget.requestId,
                   deploymentRequestId: depId.isEmpty ? null : depId,
-                  farmName: _zoneOf(r)?.farmName,
-                  zoneName: _zoneOf(r)?.name,
+                  farmName: _zoneOf(r)?.farmName ??
+                      ('${r['farmName'] ?? ''}'.trim().isEmpty
+                          ? null
+                          : '${r['farmName']}'.trim()),
+                  zoneName: _zoneOf(r)?.name ??
+                      ('${r['zoneName'] ?? ''}'.trim().isEmpty
+                          ? null
+                          : '${r['zoneName']}'.trim()),
                   onChanged: () => _loadExtras(r),
                   zone: _zoneOf(r),
                 ),
@@ -1882,14 +1918,16 @@ class _ServiceRequestDetailScreenState
     final title = serviceTitle(r);
     final description = '${r['description'] ?? ''}'.trim();
     final history = (r['history'] as List?) ?? const [];
-    final created = history.isEmpty
-        ? ''
-        : '${(history.first as Map)['createdAtUtc'] ?? ''}';
+    final ownCreated = '${r['createdAtUtc'] ?? ''}'.trim();
+    final created = ownCreated.isNotEmpty
+        ? ownCreated
+        : (history.isNotEmpty && history.first is Map
+              ? '${(history.first as Map)['createdAtUtc'] ?? ''}'
+              : '');
     final createdDt = parseTime(created)?.toLocal();
     final createdDate = createdDt != null
         ? formatDate(createdDt)
         : (created.length >= 10 ? created.substring(0, 10) : '');
-    final id = '${r['id'] ?? widget.requestId}';
     Widget meta(IconData icon, String text) => Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Row(
@@ -1971,7 +2009,6 @@ class _ServiceRequestDetailScreenState
               meta(Icons.hub_outlined, '$_nodes node đã chấm trên bản đồ'),
             if (createdDate.isNotEmpty)
               meta(Icons.event_outlined, 'Ngày tạo: $createdDate'),
-            meta(Icons.tag, id.length > 8 ? id.substring(0, 8) : id),
             if (description.isNotEmpty && description != title) ...[
               const SizedBox(height: 10),
               Container(

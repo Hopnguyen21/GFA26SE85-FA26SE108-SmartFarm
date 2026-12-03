@@ -11,7 +11,7 @@ abstract final class DocumentApi {
     if (response == null || response.statusCode != 200) {
       throw Exception(ApiService._apiErrorMessage(response));
     }
-    final decoded = jsonDecode(response.body);
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     final rawList = decoded is List
         ? decoded
         : (decoded is Map ? decoded['value'] : null);
@@ -37,7 +37,7 @@ abstract final class DocumentApi {
       throw Exception(ApiService._apiErrorMessage(response));
     }
     return AgricultureDocumentModel.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
+      jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
     );
   }
 
@@ -93,7 +93,7 @@ abstract final class DocumentApi {
     if (response.statusCode != 201 && response.statusCode != 200) {
       throw Exception(ApiService._apiErrorMessage(response));
     }
-    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    final body = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     final id = (body['id'] ?? body['documentId'])?.toString();
     if (id == null || id.isEmpty) {
       throw Exception('Máy chủ không trả về ID tài liệu.');
@@ -136,7 +136,7 @@ abstract final class DocumentApi {
     }
     return response.body.isEmpty
         ? <String, dynamic>{}
-        : jsonDecode(response.body) as Map<String, dynamic>;
+        : jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }
 
   static Future<List<int>> downloadAgricultureOriginalFile(String id) async {

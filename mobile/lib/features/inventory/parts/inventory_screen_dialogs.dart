@@ -97,6 +97,18 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
                       Navigator.pop(ctx);
                       return;
                     }
+                    if (diff > 0 && provider.currentRole != 'OWNER') {
+                      if (messenger.mounted) {
+                        messenger.showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Chỉ Chủ trang trại mới có quyền nhập thêm vật tư vào kho.',
+                            ),
+                          ),
+                        );
+                      }
+                      return;
+                    }
                     busy = true;
                     try {
                       String? error;
@@ -107,6 +119,21 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
                         );
                       } else {
                         // Xuất kho phải ghi rõ Zone sử dụng để giữ lịch sử.
+                        final farmZones = provider.allZones
+                            .where((z) => z.farmId == provider.selectedFarmId)
+                            .toList();
+                        if (farmZones.isEmpty) {
+                          if (messenger.mounted) {
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Trang trại chưa có phân khu (Zone) nào để xuất vật tư.',
+                                ),
+                              ),
+                            );
+                          }
+                          return;
+                        }
                         final zoneId = await showDialog<String>(
                           context: ctx,
                           builder: (dCtx) => SimpleDialog(
@@ -116,9 +143,7 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
                             ),
                             children: [
                               // Chỉ Zone của trang trại đang chọn: sổ kho thuộc từng trang trại, Zone trang trại khác sẽ bị backend từ chối.
-                              for (final z in provider.allZones.where(
-                                (z) => z.farmId == provider.selectedFarmId,
-                              ))
+                              for (final z in farmZones)
                                 SimpleDialogOption(
                                   onPressed: () =>
                                       Navigator.pop(dCtx, z.zoneId),
@@ -134,15 +159,22 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
                           zoneId,
                         );
                       }
+                      if (error != null) {
+                        if (messenger.mounted) {
+                          messenger.showSnackBar(SnackBar(content: Text(error)));
+                        }
+                        return;
+                      }
                       if (ctx.mounted) Navigator.pop(ctx);
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            error ??
-                                'Đã cập nhật tồn kho: $newQty ${item.unit}',
+                      if (messenger.mounted) {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Đã cập nhật tồn kho: $newQty ${item.unit}',
+                            ),
                           ),
-                        ),
-                      );
+                        );
+                      }
                     } finally {
                       busy = false;
                     }
@@ -372,17 +404,21 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
                           adding = false;
                         }
                         if (error != null) {
-                          messenger.showSnackBar(
-                            SnackBar(content: Text(error)),
-                          );
+                          if (messenger.mounted) {
+                            messenger.showSnackBar(
+                              SnackBar(content: Text(error)),
+                            );
+                          }
                           return;
                         }
                         if (ctx.mounted) Navigator.pop(ctx);
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text('Đã thêm "$name" vào kho vật tư'),
-                          ),
-                        );
+                        if (messenger.mounted) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text('Đã thêm "$name" vào kho vật tư'),
+                            ),
+                          );
+                        }
                       },
                       icon: const Icon(Icons.add, size: 18),
                       label: const Text(
@@ -412,6 +448,7 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
   }
 
   void _showStockInsModal(BuildContext context, FarmProvider provider) {
+    final stockInsFuture = TaskApi.getStockIns(provider.selectedFarmId);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -462,7 +499,7 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
             const SizedBox(height: 16),
             Expanded(
               child: FutureBuilder<List<Map<String, dynamic>>>(
-                future: TaskApi.getStockIns(provider.selectedFarmId),
+                future: stockInsFuture,
                 builder: (fCtx, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
                     return const Center(child: CircularProgressIndicator());

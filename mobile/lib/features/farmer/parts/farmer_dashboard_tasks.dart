@@ -49,7 +49,7 @@ const _statusChip = <String, (String, Color, Color)>{
     Color(0xFFEDE9FE),
     Color(0xFF4C1D95),
   ),
-  'Approved': ('Đã được duyệt', Color(0xFFD1FAE5), Color(0xFF064E3B)),
+  'Approved': ('Đã được duyệt', Color(0xFFD1FAE5), Color(0xFF0B5E56)),
   'Failed': ('Bạn báo không hoàn thành', Color(0xFFFFE4E6), Color(0xFF881337)),
   'Overdue': ('Chưa hoàn thành', Color(0xFFFEF3C7), Color(0xFF78350F)),
   'Cancelled': ('Đã gỡ khỏi công việc', Color(0xFFF1F5F9), Color(0xFF475569)),
@@ -113,39 +113,51 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                     Semantics(
                       button: true,
                       selected: _filter == f,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => _rebuild(() => _filter = f),
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 44),
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _filter == f ? Colors.white : null,
-                            borderRadius: BorderRadius.circular(9),
-                            boxShadow: _filter == f
-                                ? [
-                                    BoxShadow(
-                                      color: const Color(
-                                        0xFF0F172A,
-                                      ).withValues(alpha: 0.08),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 1),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Text(
-                            '${labels[f]} (${counts[f]})',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: _filter == f
-                                  ? const Color(0xFF0F172A)
-                                  : const Color(0xFF475569),
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(9),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () {
+                            AppHaptics.selection();
+                            _rebuild(() => _filter = f);
+                          },
+                          borderRadius: BorderRadius.circular(9),
+                          child: AnimatedContainer(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 160),
+                            curve: Curves.easeOut,
+                            constraints: const BoxConstraints(minHeight: 44),
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _filter == f ? Colors.white : null,
+                              borderRadius: BorderRadius.circular(9),
+                              boxShadow: _filter == f
+                                  ? [
+                                      BoxShadow(
+                                        color: const Color(
+                                          0xFF0F172A,
+                                        ).withValues(alpha: 0.08),
+                                        blurRadius: 4,
+                                        offset: const Offset(0, 1),
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                            child: Text(
+                              '${labels[f]} (${counts[f]})',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: _filter == f
+                                    ? const Color(0xFF0F172A)
+                                    : const Color(0xFF475569),
+                              ),
                             ),
                           ),
                         ),
@@ -318,7 +330,11 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
               style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
             ),
           ],
-          if ((t.requirements ?? '').isNotEmpty) ...[
+          if (formatTaskRequirements(
+                t.requirements,
+                description: t.description,
+              )
+              case final req?) ...[
             const SizedBox(height: 6),
             Container(
               width: double.infinity,
@@ -339,7 +355,9 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                   const SizedBox(width: 5),
                   Expanded(
                     child: Text(
-                      'Yêu cầu: ${t.requirements!}',
+                      'Yêu cầu: $req',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 11.5,
                         color: Color(0xFF475569),
@@ -594,7 +612,12 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                 ),
               ],
               TextButton(
-                onPressed: () => _openAlertsTasks(2),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => TaskDetailScreen(taskId: t.taskId),
+                  ),
+                ),
                 style: TextButton.styleFrom(
                   minimumSize: const Size(0, 44),
                   foregroundColor: const Color(0xFF475569),

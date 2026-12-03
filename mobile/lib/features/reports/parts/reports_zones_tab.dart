@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers/farm_provider.dart';
@@ -9,7 +10,7 @@ class ReportsZonesTab extends StatelessWidget {
   final FarmProvider farmProvider;
   final Map<String, dynamic>? water;
   final Map<String, dynamic>? power;
-  final VoidCallback onRefresh;
+  final FutureOr<void> Function() onRefresh;
 
   const ReportsZonesTab({
     super.key,
@@ -34,9 +35,10 @@ class ReportsZonesTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Lấy danh sách Zone của trang trại đang chọn
-    final zones = farmProvider.zones.isNotEmpty
-        ? farmProvider.zones
-        : farmProvider.allZones;
+    // Tổng nước/điện là của cả trang trại: không lọc theo thửa, không lấy Zone trang trại khác.
+    final zones = farmProvider.allZones
+        .where((z) => z.farmId == farmProvider.selectedFarmId)
+        .toList();
 
     final waterByZoneId = _sumBucketsByZoneId(water);
     final powerByZoneId = _sumBucketsByZoneId(power);
@@ -46,7 +48,7 @@ class ReportsZonesTab extends StatelessWidget {
     final totalAreaM2 = zones.fold<double>(0.0, (acc, z) => acc + z.areaM2);
 
     return RefreshIndicator(
-      onRefresh: () async => onRefresh(),
+      onRefresh: () async => await onRefresh(),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -482,7 +484,7 @@ class ReportsZonesTab extends StatelessWidget {
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF062326),
+                      backgroundColor: const Color(0xFF0B5E56),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       shape: RoundedRectangleBorder(

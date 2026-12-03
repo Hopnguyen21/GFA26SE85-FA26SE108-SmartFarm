@@ -29,7 +29,7 @@ extension _MiniGISMapPickerStateGeocode on _MiniGISMapPickerState {
 
     _addressPending = false;
     final levelTag = widget.level == 'ZONE'
-        ? 'Nhà màng (Zone)'
+        ? 'Khu vực'
         : widget.level == 'FIELD'
         ? 'Thửa đất (Field)'
         : 'Trang trại (Farm)';

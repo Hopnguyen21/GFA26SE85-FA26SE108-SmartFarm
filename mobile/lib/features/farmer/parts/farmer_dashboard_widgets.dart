@@ -19,14 +19,14 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF062326), Color(0xFF0B4637), Color(0xFF047857)],
+          colors: [Color(0xFF0B5E56), Color(0xFF0B4637), Color(0xFF047857)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF062326).withValues(alpha: 0.25),
+            color: const Color(0xFF0B5E56).withValues(alpha: 0.25),
             blurRadius: 16,
             offset: const Offset(0, 8),
           ),
@@ -96,7 +96,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
           ),
           const SizedBox(height: 4),
           Text(
-            'Hôm nay bạn đang phụ trách $zoneCount khu vực nhà màng. '
+            'Hôm nay bạn đang phụ trách $zoneCount khu đất. '
             'Có $todoCount công việc cần thực hiện '
             '(${overdueCount > 0 ? '$overdueCount việc quá hạn' : 'tất cả đúng tiến độ'}).',
             style: const TextStyle(
@@ -401,12 +401,13 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
         : (provider.isLoadingWeather ? 'Đang cập nhật...' : 'Chưa có dữ liệu');
 
     final rainNum =
-        w?['precipitationProbability'] as num? ??
+        num.tryParse('${w?['precipitationProbability'] ?? ''}') ??
         (w?['dailyForecast'] is List &&
                 (w!['dailyForecast'] as List).isNotEmpty &&
                 (w['dailyForecast'] as List).first is Map
-            ? (w['dailyForecast'] as List).first['precipitationProbability']
-                  as num?
+            ? num.tryParse(
+                '${(w['dailyForecast'] as List).first['precipitationProbability'] ?? ''}',
+              )
             : null);
 
     return Container(
@@ -493,7 +494,8 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                     '${rainNum.toInt()}%',
                   ),
                 ),
-                if (rainNum >= 70)
+                if (rainNum >=
+                    BusinessParametersStore.current.rainGuardThresholdPercent)
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 5,
@@ -854,12 +856,15 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               OutlinedButton(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const FarmInvitationsScreen(),
-                  ),
-                ),
+                onPressed: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const FarmInvitationsScreen(),
+                    ),
+                  );
+                  if (mounted) await _checkInvitations();
+                },
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFF0369A1),
                   side: const BorderSide(color: Color(0xFF93C5FD)),
@@ -938,7 +943,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Phát hiện ${open.length} cảnh báo vi phạm ngưỡng vi khí hậu tại nhà màng!',
+                  'Phát hiện ${open.length} cảnh báo vi phạm ngưỡng vi khí hậu tại khu đất!',
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
@@ -968,7 +973,9 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                         child: Text(
                           a.zoneName.isNotEmpty
                               ? a.zoneName
-                              : (zoneNames[a.zoneId] ?? 'Khu vực'),
+                              : (zoneNames[a.zoneId.toLowerCase()] ??
+                                    zoneNames[a.zoneId] ??
+                                    'Khu vực'),
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 12,
@@ -982,14 +989,28 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                           vertical: 1,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFFE4E6),
+                          color: switch (a.severity.toUpperCase()) {
+                            'CRITICAL' => const Color(0xFFFFE4E6),
+                            'INFO' => const Color(0xFFE0F2FE),
+                            _ => const Color(0xFFFEF3C7),
+                          },
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
-                          a.severity,
-                          style: const TextStyle(
+                          switch (a.severity.toUpperCase()) {
+                            'CRITICAL' => 'Khẩn cấp',
+                            'WARNING' => 'Cảnh báo',
+                            'INFO' => 'Thông tin',
+                            _ => a.severity,
+                          },
+                          style: TextStyle(
                             fontSize: 11,
-                            color: Color(0xFFBE123C),
+                            fontWeight: FontWeight.w600,
+                            color: switch (a.severity.toUpperCase()) {
+                              'CRITICAL' => const Color(0xFFBE123C),
+                              'INFO' => const Color(0xFF0369A1),
+                              _ => const Color(0xFFB45309),
+                            },
                           ),
                         ),
                       ),

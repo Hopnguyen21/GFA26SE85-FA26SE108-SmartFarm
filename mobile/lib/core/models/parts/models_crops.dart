@@ -204,7 +204,7 @@ DefaultCropProfile defaultCropProfileFromApi(
     description: '${p['description'] ?? crop?['description'] ?? ''}',
     origin: 'Việt Nam (TCVN 11892-1:2017)',
     difficulty: 'Trung bình',
-    suitableRegion: 'Nhà màng / Nhà kính công nghệ cao',
+    suitableRegion: 'Khu vực trồng công nghệ cao',
     compatibleActuators: const ['PUMP', 'VALVE', 'FAN'],
     commonPests: pests,
     growthStages: stages,

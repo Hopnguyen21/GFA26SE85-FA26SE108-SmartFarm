@@ -102,7 +102,7 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
     'Silt': 'Đất phù sa',
   };
   static const _zoneTypes = {
-    'Greenhouse': 'Nhà màng',
+    'Greenhouse': 'Khu vực',
     'OpenField': 'Ngoài trời',
     'NetHouse': 'Nhà lưới',
   };
@@ -243,10 +243,9 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
         _loadingProfiles = false;
       });
     } catch (e) {
-      if (mounted) {
-        setState(() => _loadingProfiles = false);
-        showAppSnack(context, friendlyError(e), error: true);
-      }
+      if (!mounted || _cropId != id) return;
+      setState(() => _loadingProfiles = false);
+      showAppSnack(context, friendlyError(e), error: true);
     }
   }
 
@@ -380,7 +379,7 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
                 'estimateSnapshotJson': jsonEncode(
                   buildWizardEstimateSnapshot(
                     est,
-                    areaM2: double.tryParse(_zoneArea.text.trim()),
+                    areaM2: _num(_zoneArea),
                   ),
                 ),
               'ownerNotes': () {
@@ -408,8 +407,14 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
       // Tải lại từ máy chủ rồi chuyển sang trang trại vừa tạo.
       await provider.fetchFromApi();
       final newFarmId = outcome.idOf('farmId');
-      if (newFarmId != null && provider.farms.any((f) => f.farmId == newFarmId))
-        provider.selectFarm(newFarmId);
+      final matchedFarm = newFarmId == null
+          ? null
+          : provider.farms
+                .where((f) => f.farmId.toLowerCase() == newFarmId.toLowerCase())
+                .firstOrNull;
+      if (matchedFarm != null) {
+        provider.selectFarm(matchedFarm.farmId);
+      }
       if (mounted) {
         setState(() {
           _submitted = true;
@@ -1305,7 +1310,7 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
       return Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF062326),
+          backgroundColor: const Color(0xFF0B5E56),
           foregroundColor: Colors.white,
           elevation: 0,
           title: const Text(
@@ -1353,7 +1358,7 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
         title: const Text(
@@ -1460,7 +1465,7 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
         title: Text(
@@ -1528,22 +1533,10 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
                               ? null
                               : (deploymentStatusLabels[raw] ?? raw);
                         }
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              status == null
-                                  ? 'Đã tạo'
-                                  : 'Đã tạo · Trạng thái: $status',
-                            ),
-                            SelectableText(
-                              'ID: ${item.id}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                          ],
+                        return Text(
+                          status == null
+                              ? 'Đã tạo thành công'
+                              : 'Đã tạo · Trạng thái: $status',
                         );
                       },
                     )
@@ -1561,7 +1554,7 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
                 label: const Text('Tạo vụ trồng cho Zone'),
                 onPressed: () async {
                   final zone = provider.allZones
-                      .where((z) => z.zoneId == zoneId)
+                      .where((z) => z.zoneId.toLowerCase() == zoneId.toLowerCase())
                       .firstOrNull;
                   if (zone == null) {
                     showAppSnack(

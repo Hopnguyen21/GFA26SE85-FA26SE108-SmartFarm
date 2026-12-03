@@ -64,7 +64,8 @@ class _GrowthStagesScreenState extends State<GrowthStagesScreen> {
         ],
       ),
     );
-    c.dispose();
+    // Hộp thoại còn đang chạy hiệu ứng đóng nên chưa huỷ ngay được.
+    Future.delayed(const Duration(milliseconds: 500), c.dispose);
     if (days == null || !mounted) return;
     try {
       await CropApi.updateStageDuration('${st['stageId']}', days);
@@ -213,9 +214,11 @@ class _GrowthStagesScreenState extends State<GrowthStagesScreen> {
         },
       ),
     );
-    for (final r in rows) {
-      r.dispose();
-    }
+    Future.delayed(const Duration(milliseconds: 500), () {
+      for (final r in rows) {
+        r.dispose();
+      }
+    });
     if (payload == null || !mounted) return;
     try {
       final res = await CropApi.updateStageRequirements(
@@ -254,7 +257,7 @@ class _GrowthStagesScreenState extends State<GrowthStagesScreen> {
             color: Colors.white,
           ),
         ),
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
       ),

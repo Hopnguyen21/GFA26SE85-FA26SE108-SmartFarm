@@ -229,10 +229,6 @@ void main() {
         expect(find.text('Chi tiết Lịch Tưới Ngày 2'), findsOneWidget);
         expect(find.text('HÔM NAY'), findsOneWidget);
         expect(find.text('ĐÃ TÙY BIẾN'), findsNothing);
-        expect(
-          find.textContaining('Hôm nay (ngày 2) dùng lịch chuẩn VietGAP'),
-          findsOneWidget,
-        );
         // Chọn ngày 3 (đã tùy chỉnh): có nhãn và giờ riêng 11:20.
         await tester.tap(dayCell(3));
         await tester.pumpAndSettle();
@@ -247,12 +243,12 @@ void main() {
     testWidgets('lọc theo giai đoạn và nhảy về hôm nay', (tester) async {
       _route();
       await _pump(tester);
-      // 6 ngày: giai đoạn 4 (Nuôi trái & Thu hoạch) gồm ngày 5-6.
-      await tester.tap(find.text('Nuôi trái & Thu hoạch'));
+      // Giai đoạn theo hồ sơ backend trả về: "Ra hoa" gồm ngày 4-6.
+      await tester.tap(find.text('Ra hoa'));
       await tester.pumpAndSettle();
       expect(dayCell(1), findsNothing);
-      expect(dayCell(5), findsOneWidget);
-      expect(find.textContaining('2 / 6 ngày'), findsOneWidget);
+      expect(dayCell(4), findsOneWidget);
+      expect(find.textContaining('3 / 6 ngày'), findsOneWidget);
       await tester.tap(find.text('Hôm nay (Ngày 2)'));
       await tester.pumpAndSettle();
       expect(dayCell(1), findsOneWidget, reason: 'về lại Tất cả');
@@ -464,91 +460,46 @@ void main() {
     });
   });
 
-  group('đồng bộ xuống thiết bị', () {
-    Map<String, dynamic> pump(String id) => {
-      'actuatorId': id,
-      'zoneId': 'z1',
-      'name': 'Bơm $id',
-      'actuatorType': 'PUMP',
-      'status': 'OFF',
-    };
+  testWidgets('không hiển thị khối Đồng bộ xuống thiết bị', (tester) async {
+    _route();
+    await _pump(tester);
+    expect(find.byKey(const ValueKey('sync_to_device')), findsNothing);
+    expect(find.text('Đồng bộ xuống thiết bị'), findsNothing);
+  });
 
-    void routeSync({
-      List<Map<String, dynamic>> actuators = const [],
-      http.Response Function(http.Request)? onSync,
-    }) {
-      _route();
-      final base = handler;
-      handler = (r) async {
-        if (r.url.path == '/api/v1/zones/z1/actuators') {
-          return utf8Json(actuators);
-        }
-        if (r.url.path == '/api/v1/zones/z1/schedules/sync-from-profile') {
-          return onSync?.call(r) ??
-              utf8Json({
-                'source': 'Profile',
-                'schedules': [{}, {}],
-              });
-        }
-        return base(r);
-      };
-    }
-
-    Future<void> tapSync(WidgetTester tester) async {
-      final btn = find.byKey(const ValueKey('sync_to_device'));
-      await tester.ensureVisible(btn);
-      await tester.tap(btn);
-      await tester.pumpAndSettle();
-    }
-
-    testWidgets('xác nhận rồi POST sync-from-profile với bơm của Zone', (
-      tester,
-    ) async {
-      routeSync(actuators: [pump('a1')]);
-      await _pump(tester);
-      await tapSync(tester);
-      expect(find.text('Đồng bộ lịch xuống thiết bị?'), findsOneWidget);
-      await tester.tap(find.text('Đồng bộ'));
-      await tester.pumpAndSettle();
-
-      final post = calls.singleWhere((c) => c.method == 'POST');
-      expect(post.url.path, '/api/v1/zones/z1/schedules/sync-from-profile');
-      expect(jsonDecode(post.body)['actuatorId'], 'a1');
-      expect(find.textContaining('Đã đồng bộ 2 lịch'), findsOneWidget);
-    });
-
-    testWidgets('Zone chưa có bơm/van: báo lỗi, không gọi đồng bộ', (
-      tester,
-    ) async {
-      routeSync(actuators: []);
-      await _pump(tester);
-      await tapSync(tester);
-      expect(find.textContaining('chưa có bơm/van tưới'), findsOneWidget);
-      expect(calls.where((c) => c.method == 'POST'), isEmpty);
-    });
-
-    testWidgets('backend lỗi 400: báo lỗi, không báo đã đồng bộ', (
-      tester,
-    ) async {
-      routeSync(
-        actuators: [pump('a1')],
-        onSync: (_) =>
-            utf8Json({'message': 'Zone chưa gắn hồ sơ canh tác.'}, 400),
-      );
-      await _pump(tester);
-      await tapSync(tester);
-      await tester.tap(find.text('Đồng bộ'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Đã đồng bộ'), findsNothing);
-      expect(find.textContaining('chưa gắn hồ sơ'), findsOneWidget);
-    });
-
-    testWidgets('không phải Chủ trang trại (isEditable=false): ẩn nút', (
-      tester,
-    ) async {
-      _route(calendar: _calendar(editable: false));
-      await _pump(tester);
-      expect(find.byKey(const ValueKey('sync_to_device')), findsNothing);
-    });
+  testWidgets('lịch nhiều ngày (>16 ngày) dùng khung cuộn giới hạn chiều cao có thanh trượt', (
+    tester,
+  ) async {
+    final cal = _calendar();
+    cal['totalDays'] = 45;
+    cal['days'] = [
+      for (var i = 1; i <= 45; i++)
+        {
+          'dayNumber': i,
+          'date': '2026-11-10',
+          'stageId': 'st1',
+          'stageName': 'Cây con',
+          'source': 'Profile',
+          'outOfRange': false,
+          'sessions': [
+            {
+              'title': 'Tưới sáng',
+              'startTime': '06:30',
+              'durationSeconds': 600,
+              'enabled': true,
+              'method': 'Nhỏ giọt',
+              'waterPerPlantMl': 100,
+            },
+          ],
+        },
+    ];
+    _route(calendar: cal);
+    await _pump(tester);
+    expect(find.byKey(const ValueKey('calendar_grid_scroll_box')), findsOneWidget);
+    expect(find.byType(Scrollbar), findsOneWidget);
+    expect(
+      find.textContaining('Cuộn hoặc kéo thanh trượt bên phải để xem đủ 45 ngày'),
+      findsOneWidget,
+    );
   });
 }

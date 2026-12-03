@@ -99,7 +99,9 @@ abstract final class AccountApi {
       '${ApiService.baseUrl}/api/v1/users/me',
       {'fullName': fullName, 'phone': phone, 'avatarUrl': ?avatarUrl},
     );
-    if (resp == null || resp.statusCode != 200) return null;
+    if (resp == null || resp.statusCode != 200) {
+      throw Exception(ApiService._apiErrorMessage(resp));
+    }
     return jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
   }
 

@@ -71,7 +71,8 @@ class _AsyncListState<T> extends State<_AsyncList<T>> {
     setState(() {
       _future = f;
     });
-    await f.catchError((_) => null as T);
+    // Lỗi đã được FutureBuilder hiển thị; ở đây chỉ chờ tải xong.
+    await f.then<void>((_) {}, onError: (Object _) {});
   }
 
   @override

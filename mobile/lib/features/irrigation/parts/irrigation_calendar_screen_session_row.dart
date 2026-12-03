@@ -3,16 +3,28 @@ part of '../irrigation_calendar_screen.dart';
 extension _IrrigationCalendarScreenStateSessionRow
     on _IrrigationCalendarScreenState {
   Widget _buildInteractiveSessionRow(DayIrrigationSession s) {
-    final iconColor = s.session == 'MORNING'
+    final hour = int.tryParse(s.startTime.split(':').first) ?? 12;
+    final lowerTitle = s.title.toLowerCase();
+    final isMorning =
+        s.session == 'MORNING' ||
+        lowerTitle.contains('sáng') ||
+        (hour >= 4 && hour < 11);
+    final isNoon =
+        !isMorning &&
+        (s.session == 'NOON' ||
+            lowerTitle.contains('trưa') ||
+            (hour >= 11 && hour < 16));
+
+    final iconColor = isMorning
         ? const Color(0xFFF59E0B)
-        : s.session == 'NOON'
+        : isNoon
         ? const Color(0xFFEF4444)
         : const Color(0xFF6366F1);
 
-    final iconData = s.session == 'MORNING'
+    final iconData = isMorning
         ? Icons.wb_sunny_outlined
-        : s.session == 'NOON'
-        ? Icons.cloud_outlined
+        : isNoon
+        ? Icons.wb_twilight_rounded
         : Icons.nights_stay_outlined;
 
     return Container(
@@ -107,7 +119,9 @@ extension _IrrigationCalendarScreenStateSessionRow
             value: s.enabled,
             activeThumbColor: const Color(0xFF10B981),
             activeTrackColor: const Color(0xFF10B981).withValues(alpha: 0.3),
-            onChanged: (val) {
+            onChanged: _saving
+                ? null
+                : (val) {
               final sessions = _getSessionsForDay(_selectedCalendarDay);
               final updated = sessions.map((item) {
                 if (item.session == s.session) {

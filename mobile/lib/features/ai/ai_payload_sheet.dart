@@ -19,6 +19,17 @@ class AiPayloadSheet extends StatelessWidget {
         builder: (_) => AiPayloadSheet(snapshot: snapshot),
       );
 
+  static String _paramLabel(String raw) => switch (raw.toLowerCase()) {
+    'temperature' => 'Nhiệt độ không khí',
+    'airhumidity' || 'humidity' => 'Độ ẩm không khí',
+    'soilmoisture' => 'Độ ẩm đất',
+    'lightintensity' || 'light' => 'Cường độ ánh sáng',
+    'co2' => 'Nồng độ CO₂',
+    'ph' || 'soilph' => 'Độ pH đất',
+    'ec' || 'soilec' => 'Độ dẫn điện (EC)',
+    _ => raw,
+  };
+
   @override
   Widget build(BuildContext context) {
     final s = snapshot;
@@ -152,7 +163,7 @@ class AiPayloadSheet extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      t.parameter,
+                      _paramLabel(t.parameter),
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
@@ -181,7 +192,7 @@ class AiPayloadSheet extends StatelessWidget {
                   ),
                   if (fresh != null)
                     Text(
-                      fresh ? 'Tươi mới' : 'Cũ (stale)',
+                      fresh ? 'Dữ liệu mới' : 'Dữ liệu cũ',
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
@@ -214,7 +225,7 @@ class AiPayloadSheet extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                r.parameter,
+                _paramLabel(r.parameter),
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 13,

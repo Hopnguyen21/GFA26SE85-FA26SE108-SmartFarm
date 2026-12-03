@@ -226,7 +226,8 @@ class _ActuatorDialogState extends State<_ActuatorDialog> {
         if (code.toLowerCase() == t.toLowerCase()) return code;
       }
       if (t.toLowerCase().contains('pump')) return 'Pump';
-      return actuatorPresets.first.$1;
+      // Loại lạ được giữ nguyên để lưu cấu hình không âm thầm đổi thành bơm.
+      return t;
     }
 
     _rows = [for (final t in widget.current) _ActuatorRow(normalize(t))];
@@ -362,6 +363,13 @@ class _ActuatorDialogState extends State<_ActuatorDialog> {
                           items: [
                             for (final (code, name) in actuatorPresets)
                               DropdownMenuItem(value: code, child: Text(name)),
+                            if (!actuatorPresets.any(
+                              (p) => p.$1 == _rows[i].type,
+                            ))
+                              DropdownMenuItem(
+                                value: _rows[i].type,
+                                child: Text(_rows[i].type),
+                              ),
                           ],
                           onChanged: _saving
                               ? null

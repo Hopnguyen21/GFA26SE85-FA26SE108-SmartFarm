@@ -45,7 +45,8 @@ class _StockOutScreenState extends State<StockOutScreen> {
         final sel = farms.where((f) => f.farmId == p.selectedFarmId);
         _farmId = (sel.isNotEmpty ? sel.first : farms.first).farmId;
         _load().then((_) {
-          if (mounted && widget.openCreate) _create();
+          // Không tải được danh sách (vd. máy chủ không hỗ trợ) thì không mở bảng lập phiếu.
+          if (mounted && widget.openCreate && _error == null) _create();
         });
       } else {
         setState(() {});
@@ -54,6 +55,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     final farmId = _farmId;
     if (farmId == null) return;
     setState(() {
@@ -106,8 +108,7 @@ class _StockOutScreenState extends State<StockOutScreen> {
     final id = d.serviceRequestId?.toLowerCase();
     if (id == null) return null;
     final m = _requests.where((r) => r.id.toLowerCase() == id).firstOrNull;
-    return m?.title ??
-        'Yêu cầu #${id.substring(0, id.length < 8 ? id.length : 8)}';
+    return m?.title ?? 'Yêu cầu lắp đặt';
   }
 
   Color _color(StockOutStatus s) => switch (s) {
@@ -266,7 +267,10 @@ class _StockOutScreenState extends State<StockOutScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(_error!, textAlign: TextAlign.center),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(_error!, textAlign: TextAlign.center),
+            ),
             TextButton(onPressed: _load, child: const Text('Thử lại')),
           ],
         ),
@@ -316,11 +320,11 @@ class _StockOutScreenState extends State<StockOutScreen> {
             color: Colors.white,
           ),
         ),
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
       ),
-      floatingActionButton: _farmId == null
+      floatingActionButton: _farmId == null || _error != null
           ? null
           : FloatingActionButton.extended(
               backgroundColor: const Color(0xFF047857),
@@ -461,6 +465,7 @@ class _StockOutDetailScreenState extends State<_StockOutDetailScreen> {
       false;
 
   Future<void> _run(Future<void> Function() action, String done) async {
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
       await action();
@@ -517,7 +522,8 @@ class _StockOutDetailScreenState extends State<_StockOutDetailScreen> {
       ),
     );
     final reason = ctl.text.trim();
-    if (ok != true) return;
+    Future.delayed(const Duration(milliseconds: 500), ctl.dispose);
+    if (!mounted || ok != true) return;
     await _run(
       () async => StockOutApi.setStatus(
         widget.farmId,
@@ -605,7 +611,7 @@ class _StockOutDetailScreenState extends State<_StockOutDetailScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         title: Text(
           'Phiếu xuất kho #${d.code}',
@@ -758,7 +764,8 @@ class _CreateStockOutSheetState extends State<_CreateStockOutSheet> {
     }
   }
 
-  num _stock(Map<String, dynamic>? h) => (h?['quantityInStock'] as num?) ?? 0;
+  num _stock(Map<String, dynamic>? h) =>
+      (h?['quantityInStock'] as num?) ?? (h?['quantity'] as num?) ?? 0;
 
   Future<void> _submit() async {
     final valid = [

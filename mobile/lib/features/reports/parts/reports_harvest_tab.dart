@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/providers/farm_provider.dart';
 import '../../../core/utils/crop_emoji.dart';
@@ -7,7 +8,7 @@ import '../../zones/widgets/record_yield_dialog.dart';
 class ReportsHarvestTab extends StatelessWidget {
   final FarmProvider farmProvider;
   final List<Map<String, dynamic>> plantingSeasons;
-  final VoidCallback onRefresh;
+  final FutureOr<void> Function() onRefresh;
 
   const ReportsHarvestTab({
     super.key,
@@ -66,9 +67,9 @@ class ReportsHarvestTab extends StatelessWidget {
     final sortedHarvest = harvestSeasons.toList()
       ..sort((a, b) {
         final aDate =
-            '${a['actualEndDate'] ?? a['endDate'] ?? a['startDate'] ?? ''}';
+            '${a['actualEndDate'] ?? a['endDate'] ?? a['expectedEndDate'] ?? a['startDate'] ?? ''}';
         final bDate =
-            '${b['actualEndDate'] ?? b['endDate'] ?? b['startDate'] ?? ''}';
+            '${b['actualEndDate'] ?? b['endDate'] ?? b['expectedEndDate'] ?? b['startDate'] ?? ''}';
         return bDate.compareTo(aDate);
       });
 
@@ -78,8 +79,9 @@ class ReportsHarvestTab extends StatelessWidget {
       (acc, s) => acc + ((s['actualYieldKg'] as num?)?.toDouble() ?? 0.0),
     );
 
-    // Tính tổng diện tích của các vụ có sản lượng để tính năng suất trung bình kg/m²
+    // Tính tổng diện tích và sản lượng tương ứng của các vụ có diện tích hợp lệ để tính năng suất trung bình kg/m²
     double totalAreaForYield = 0.0;
+    double yieldForArea = 0.0;
     for (final s in withYield) {
       final zId = '${s['zoneId'] ?? ''}'.toLowerCase();
       final zone = farmProvider.allZones
@@ -87,10 +89,11 @@ class ReportsHarvestTab extends StatelessWidget {
           .firstOrNull;
       if (zone != null && zone.areaM2 > 0) {
         totalAreaForYield += zone.areaM2;
+        yieldForArea += ((s['actualYieldKg'] as num?)?.toDouble() ?? 0.0);
       }
     }
     final avgYieldPerM2 = totalAreaForYield > 0
-        ? (totalYieldKg / totalAreaForYield)
+        ? (yieldForArea / totalAreaForYield)
         : 0.0;
 
     // Các vụ đang canh tác (InProgress) có thể ghi nhận thu hoạch nhanh
@@ -99,7 +102,7 @@ class ReportsHarvestTab extends StatelessWidget {
         .toList();
 
     return RefreshIndicator(
-      onRefresh: () async => onRefresh(),
+      onRefresh: () async => await onRefresh(),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -589,114 +592,116 @@ class ReportsHarvestTab extends StatelessWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Chọn Vụ Đang Canh Tác Để Ghi Nhận Thu Hoạch:',
-              style: TextStyle(
-                fontSize: 15.5,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF0F172A),
-              ),
-            ),
-            const SizedBox(height: 14),
-            for (final s in inProgressSeasons) ...[
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    final zId = '${s['zoneId'] ?? ''}'.toLowerCase();
-                    final zone = farmProvider.allZones
-                        .where((z) => z.zoneId.toLowerCase() == zId)
-                        .firstOrNull;
-                    if (zone != null) {
-                      final ok = await showHarvestYieldDialog(
-                        context,
-                        zoneId: zone.zoneId,
-                        zoneName: zone.name,
-                        areaM2: zone.areaM2,
-                        cropLabel: '${s['cropName']}',
-                        season: s,
-                      );
-                      if (ok == true) {
-                        onRefresh();
-                      }
-                    }
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 8,
-                      horizontal: 4,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: const Color(
-                              0xFF047857,
-                            ).withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            cropEmoji('${s['cropName']}'),
-                            style: const TextStyle(fontSize: 22),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${s['name']}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13.5,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${s['cropName']} · Bắt đầu: ${_fmtDate(s['startDate'])}',
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Color(0xFF94A3B8),
-                        ),
-                      ],
-                    ),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFCBD5E1),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
-              const Divider(height: 1, color: Color(0xFFF1F5F9)),
+              const SizedBox(height: 16),
+              const Text(
+                'Chọn Vụ Đang Canh Tác Để Ghi Nhận Thu Hoạch:',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 14),
+              for (final s in inProgressSeasons) ...[
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () async {
+                      Navigator.pop(ctx);
+                      final zId = '${s['zoneId'] ?? ''}'.toLowerCase();
+                      final zone = farmProvider.allZones
+                          .where((z) => z.zoneId.toLowerCase() == zId)
+                          .firstOrNull;
+                      if (zone != null) {
+                        final ok = await showHarvestYieldDialog(
+                          context,
+                          zoneId: zone.zoneId,
+                          zoneName: zone.name,
+                          areaM2: zone.areaM2,
+                          cropLabel: '${s['cropName'] ?? 'Cây trồng'}',
+                          season: s,
+                        );
+                        if (ok == true) {
+                          onRefresh();
+                        }
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 8,
+                        horizontal: 4,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: const Color(
+                                0xFF047857,
+                              ).withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              cropEmoji('${s['cropName'] ?? ''}'),
+                              style: const TextStyle(fontSize: 22),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${s['name'] ?? 'Vụ trồng'}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${s['cropName'] ?? '—'} · Bắt đầu: ${_fmtDate(s['startDate'])}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: Color(0xFF94A3B8),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

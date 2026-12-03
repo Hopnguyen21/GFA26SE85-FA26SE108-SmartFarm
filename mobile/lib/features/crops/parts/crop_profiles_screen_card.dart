@@ -8,8 +8,12 @@ class _CropProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final firstStage = profile.growthStages.first;
-    final lastStage = profile.growthStages.last;
+    final firstStage = profile.growthStages.isNotEmpty
+        ? profile.growthStages.first
+        : null;
+    final lastStage = profile.growthStages.isNotEmpty
+        ? profile.growthStages.last
+        : null;
 
     return Container(
       decoration: BoxDecoration(
@@ -79,12 +83,12 @@ class _CropProfileCard extends StatelessWidget {
                                   vertical: 3.5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF064E3B),
+                                  color: const Color(0xFF0B5E56),
                                   borderRadius: BorderRadius.circular(8),
                                   boxShadow: [
                                     BoxShadow(
                                       color: const Color(
-                                        0xFF064E3B,
+                                        0xFF0B5E56,
                                       ).withValues(alpha: 0.2),
                                       blurRadius: 4,
                                       offset: const Offset(0, 1),
@@ -266,130 +270,134 @@ class _CropProfileCard extends StatelessWidget {
                 const SizedBox(height: 14),
 
                 // ── Hàng 2: Khối thông số vi khí hậu trực quan ──
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Row(
-                    children: [
-                      // Độ ẩm đất
-                      Expanded(
-                        child: _metricColumn(
-                          icon: Icons.water_drop,
-                          iconColor: const Color(0xFF0284C7),
-                          label: 'Độ ẩm đất',
-                          value: firstStage.requirements.soilMoistureMax <= 0
-                              ? '—'
-                              : '${firstStage.requirements.soilMoistureMin.toInt()}%–${firstStage.requirements.soilMoistureMax.toInt()}%',
-                          caption: firstStage.requirements.soilMoistureMax <= 0
-                              ? 'Chưa có ngưỡng'
-                              : 'Ngưỡng an toàn',
+                if (firstStage != null && lastStage != null) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Row(
+                      children: [
+                        // Độ ẩm đất
+                        Expanded(
+                          child: _metricColumn(
+                            icon: Icons.water_drop,
+                            iconColor: const Color(0xFF0284C7),
+                            label: 'Độ ẩm đất',
+                            value: firstStage.requirements.soilMoistureMax <= 0
+                                ? '—'
+                                : '${firstStage.requirements.soilMoistureMin.toInt()}%–${firstStage.requirements.soilMoistureMax.toInt()}%',
+                            caption:
+                                firstStage.requirements.soilMoistureMax <= 0
+                                ? 'Chưa có ngưỡng'
+                                : 'Ngưỡng an toàn',
+                          ),
                         ),
-                      ),
-                      Container(
-                        width: 1,
-                        height: 36,
-                        color: const Color(0xFFE2E8F0),
-                      ),
-                      // Nhiệt độ
-                      Expanded(
-                        child: _metricColumn(
-                          icon: Icons.thermostat,
-                          iconColor: const Color(0xFFEA580C),
-                          label: 'Nhiệt độ',
-                          value: firstStage.requirements.tempMax <= 0
-                              ? '—'
-                              : '${firstStage.requirements.tempMin.toInt()}–${firstStage.requirements.tempMax.toInt()}°C',
-                          caption: firstStage.requirements.tempMax <= 0
-                              ? 'Chưa có ngưỡng'
-                              : 'Tối ưu sinh trưởng',
+                        Container(
+                          width: 1,
+                          height: 36,
+                          color: const Color(0xFFE2E8F0),
                         ),
-                      ),
-                      Container(
-                        width: 1,
-                        height: 36,
-                        color: const Color(0xFFE2E8F0),
-                      ),
-                      // Lượng tưới
-                      Expanded(
-                        child: _metricColumn(
-                          icon: Icons.alarm,
-                          iconColor: const Color(0xFF047857),
-                          label: 'Chế độ tưới',
-                          value:
-                              firstStage.requirements.irrigationDurationMin > 0
-                              ? '${firstStage.requirements.irrigationDurationMin}p / lần'
-                              : '—',
-                          caption:
-                              firstStage
-                                      .requirements
-                                      .irrigationFrequencyPerDay >
-                                  0
-                              ? '${firstStage.requirements.irrigationFrequencyPerDay} lần/ngày'
-                              : 'xem lịch tưới',
+                        // Nhiệt độ
+                        Expanded(
+                          child: _metricColumn(
+                            icon: Icons.thermostat,
+                            iconColor: const Color(0xFFEA580C),
+                            label: 'Nhiệt độ',
+                            value: firstStage.requirements.tempMax <= 0
+                                ? '—'
+                                : '${firstStage.requirements.tempMin.toInt()}–${firstStage.requirements.tempMax.toInt()}°C',
+                            caption: firstStage.requirements.tempMax <= 0
+                                ? 'Chưa có ngưỡng'
+                                : 'Tối ưu sinh trưởng',
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                // ── Hàng 3: Timeline chu kỳ tóm tắt (Giai đoạn đầu -> thu hoạch) ──
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF0FDF4),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: const Color(0xFFDCFCE7),
-                      width: 1,
+                        Container(
+                          width: 1,
+                          height: 36,
+                          color: const Color(0xFFE2E8F0),
+                        ),
+                        // Lượng tưới
+                        Expanded(
+                          child: _metricColumn(
+                            icon: Icons.alarm,
+                            iconColor: const Color(0xFF047857),
+                            label: 'Chế độ tưới',
+                            value:
+                                firstStage.requirements.irrigationDurationMin >
+                                    0
+                                ? '${firstStage.requirements.irrigationDurationMin}p / lần'
+                                : '—',
+                            caption:
+                                firstStage
+                                        .requirements
+                                        .irrigationFrequencyPerDay >
+                                    0
+                                ? '${firstStage.requirements.irrigationFrequencyPerDay} lần/ngày'
+                                : 'xem lịch tưới',
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      Text(
-                        firstStage.iconEmoji,
-                        style: const TextStyle(fontSize: 14),
+
+                  const SizedBox(height: 12),
+
+                  // ── Hàng 3: Timeline chu kỳ tóm tắt (Giai đoạn đầu -> thu hoạch) ──
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color(0xFFDCFCE7),
+                        width: 1,
                       ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          '${firstStage.name} → ${lastStage.name}',
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF166534),
+                    ),
+                    child: Row(
+                      children: [
+                        Text(
+                          firstStage.iconEmoji,
+                          style: const TextStyle(fontSize: 14),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            '${firstStage.name} → ${lastStage.name}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF166534),
+                            ),
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                      const Icon(
-                        Icons.arrow_forward_ios,
-                        size: 11,
-                        color: Color(0xFF059669),
-                      ),
-                      const SizedBox(width: 4),
-                      const Text(
-                        'Xem chi tiết',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF047857),
+                        const Icon(
+                          Icons.arrow_forward_ios,
+                          size: 11,
+                          color: Color(0xFF059669),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 4),
+                        const Text(
+                          'Xem chi tiết',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF047857),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

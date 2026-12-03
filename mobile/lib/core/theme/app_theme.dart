@@ -4,8 +4,9 @@ import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
 /// Bảng màu dùng chung. Giá trị khớp với màu đang dùng khắp app để chuyển dần sang token mà không đổi diện mạo.
 abstract final class AppColors {
-  // Thương hiệu
-  static const Color ink = Color(0xFF062326); // nền AppBar, nút chính
+  // Thương hiệu (giữ nguyên sắc xanh cổ vịt đặc trưng của #062326 nhưng sáng hơn nhẹ để dịu mắt hơn)
+  static const Color ink = Color(0xFF0B5E56); // nền AppBar, nút chính
+  static const Color inkLight = Color(0xFF117A6B); // đầu gradient sáng hơn cho banner/hero
   static const Color primary = Color(0xFF10B981); // xanh nhấn (emerald)
   // Đậm hơn emerald-600 (3.8:1) để chữ nhỏ (thành tiền, nhãn xanh) đạt tương phản 5.5:1 trên nền trắng (WCAG AA 4.5:1).
   static const Color primaryDark = Color(0xFF047857);
@@ -15,9 +16,12 @@ abstract final class AppColors {
   static const Color text = Color(0xFF0F172A);
   static const Color textMuted = Color(0xFF64748B);
   static const Color textFaint = Color(0xFF94A3B8);
+  // Chữ phụ trên nền thương hiệu (AppBar / Hero): tương phản >8:1 trên #0F3D42 (WCAG AAA).
+  static const Color textOnDarkMuted = Color(0xFFD5E5E7);
   static const Color border = Color(0xFFE2E8F0);
   static const Color borderStrong = Color(0xFFCBD5E1);
   static const Color surfaceMuted = Color(0xFFF8FAFC);
+  static const Color surfaceAlt = Color(0xFFF1F5F9);
 
   // Trạng thái
   static const Color info = Color(0xFF0284C7);
@@ -26,6 +30,16 @@ abstract final class AppColors {
   static const Color warningSoft = Color(0xFFFFFBEB);
   static const Color danger = Color(0xFFDC2626);
   static const Color dangerSoft = Color(0xFFFEF2F2);
+}
+
+/// Nhịp thời gian chuyển động thống nhất toàn app (tôn trọng cài đặt giảm chuyển động của hệ thống).
+abstract final class AppDurations {
+  static const Duration fast = Duration(milliseconds: 150);
+  static const Duration normal = Duration(milliseconds: 220);
+  static const Duration slow = Duration(milliseconds: 320);
+
+  static Duration of(BuildContext context, Duration normalDuration) =>
+      MediaQuery.disableAnimationsOf(context) ? Duration.zero : normalDuration;
 }
 
 /// Khoảng cách và bo góc thống nhất.
@@ -163,7 +177,7 @@ ThemeData buildAppTheme() {
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
-      style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: AppColors.ink,

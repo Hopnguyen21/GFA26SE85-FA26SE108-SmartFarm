@@ -104,7 +104,7 @@ extension _HomeScreenSelectors on HomeScreen {
                     children: provider.farms.map((farm) {
                       final isSelected = farm.farmId == provider.selectedFarmId;
                       // Số Zone do backend đếm cho TỪNG farm; danh sách Zone đã tải chỉ có farm đang chọn nên không dùng được
-                      // cho các farm khác (trước đây hiện sai "0 nhà màng").
+                      // cho các farm khác (trước đây hiện sai "0 khu vực").
                       final farmZones =
                           farm.zonesCount ??
                           provider.allZones
@@ -172,7 +172,7 @@ extension _HomeScreenSelectors on HomeScreen {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '$farmZones nhà màng • ${(farm.totalAreaM2 / 10000).toStringAsFixed(1)} ha',
+                                  '$farmZones khu đất • ${(farm.totalAreaM2 / 10000).toStringAsFixed(1)} ha',
                                   style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
@@ -370,7 +370,7 @@ extension _HomeScreenSelectors on HomeScreen {
                               ),
                             ),
                             subtitle: Text(
-                              'Hiển thị toàn bộ ${provider.allZones.where((z) => z.farmId == provider.selectedFarmId).length} nhà màng trong trang trại',
+                              'Hiển thị toàn bộ ${provider.allZones.where((z) => z.farmId == provider.selectedFarmId).length} khu đất trong trang trại',
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: Color(0xFF64748B),
@@ -446,7 +446,7 @@ extension _HomeScreenSelectors on HomeScreen {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '$fieldZones nhà màng • ${(field.areaM2 / 10000).toStringAsFixed(1)} ha',
+                                    '$fieldZones khu đất • ${(field.areaM2 / 10000).toStringAsFixed(1)} ha',
                                     style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
@@ -493,7 +493,7 @@ extension _HomeScreenSelectors on HomeScreen {
     );
   }
 
-  // ─── Modal Chọn / Chuyển Nhà Màng (Zone) ───
+  // ─── Modal Chọn / Chuyển Khu vực (Zone) ───
   void _showZoneSelectorModal(BuildContext context, FarmProvider provider) {
     showModalBottomSheet(
       context: context,
@@ -546,7 +546,7 @@ extension _HomeScreenSelectors on HomeScreen {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Chọn Nhà Màng Canh Tác (Zone)',
+                            'Chọn Khu Đất Canh Tác (Zone)',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,

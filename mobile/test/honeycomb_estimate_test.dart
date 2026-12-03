@@ -690,7 +690,7 @@ void main() {
   group('Gateway đã có của trang trại', () {
     final catalog = [...realDb()];
     test(
-      'Zone chưa gắn thiết bị nhưng trang trại đã có gateway: không dự toán mua thêm gateway',
+      'Zone chưa gắn thiết bị dù trang trại có gateway ở khu vực khác: vẫn dự toán Gateway riêng cho Zone (đồng bộ Web)',
       () {
         final withFarmGw = ZoneInstalledDevices.fromJson(
           const [],
@@ -698,21 +698,18 @@ void main() {
             {'gatewayId': 'GW-1', 'status': 'Offline'},
           ],
         );
-        expect(withFarmGw.gateways, 1);
+        expect(withFarmGw.gateways, 0);
         expect(withFarmGw.farmGateways, 1);
         final e = est(catalog, area: 405, installed: withFarmGw);
-        expect(e.gateways, 1); // nhu cầu theo thuật toán vẫn là 1
-        expect(e.gatewayCost, 0);
-        expect(e.linesOf(EstimateRole.gateway).single.covered, isTrue);
-        expect(e.linesOf(EstimateRole.gateway).single.installed, 1);
-        // đối chứng: không có gateway nào thì có dòng gateway cần mua
-        final none = est(catalog, area: 405);
-        expect(none.linesOf(EstimateRole.gateway).single.covered, isFalse);
+        expect(e.gateways, 1);
+        expect(e.gatewayCost, greaterThan(0));
+        expect(e.linesOf(EstimateRole.gateway).single.covered, isFalse);
+        expect(e.linesOf(EstimateRole.gateway).single.installed, 0);
       },
     );
 
     test(
-      'gateway đã ngừng/thu hồi và id trùng không bị tính; trùng với gateway của thiết bị chỉ tính một lần',
+      'gateway đã gắn trực tiếp cho thiết bị trong chính Zone được tính; gateway ngừng/thu hồi của farm không bị đếm',
       () {
         final i = ZoneInstalledDevices.fromJson(
           [
@@ -731,16 +728,28 @@ void main() {
         );
         expect(i.gateways, 1);
         expect(i.farmGateways, 1);
+        final e = est(catalog, area: 405, installed: i);
+        expect(e.gatewayCost, 0);
+        expect(e.linesOf(EstimateRole.gateway).single.covered, isTrue);
       },
     );
 
-    test('Zone lớn cần 2 gateway, trang trại có 1: chỉ bổ sung 1', () {
+    test('Zone lớn cần 2 gateway, chính Zone đã gắn 1: chỉ bổ sung 1', () {
       final i = ZoneInstalledDevices.fromJson(
-        const [],
+        [
+          {
+            'deviceType': 'SensorNode',
+            'gatewayId': 'GW-1',
+            'sensors': <String>[],
+          },
+        ],
         farmGateways: [
           {'gatewayId': 'GW-1', 'status': 'Online'},
+          {'gatewayId': 'GW-OTHER-ZONE', 'status': 'Online'},
         ],
       );
+      expect(i.gateways, 1);
+      expect(i.farmGateways, 2);
       final e = est(catalog, area: 15001, installed: i);
       expect(e.gateways, 2);
       expect(e.linesOf(EstimateRole.gateway).single.quantity, 1);

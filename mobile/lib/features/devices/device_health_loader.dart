@@ -77,10 +77,11 @@ Future<List<DeviceHealthModel>> loadDeviceHealth(FarmProvider provider) async {
 
     for (final g in gateways) {
       final gwInterval = (g['telemetryIntervalSec'] as num?)?.toInt() ?? 60;
+      final gwSerial = '${g['gatewaySerial'] ?? ''}'.trim();
       result.add(
         DeviceHealthModel(
-          nodeId: '${g['gatewaySerial'] ?? g['gatewayId']}',
-          name: '${'Gateway ${g['gatewaySerial'] ?? ''}'.trim()}${where(null)}',
+          nodeId: gwSerial.isNotEmpty ? gwSerial : 'Chưa có mã phần cứng',
+          name: '${'Gateway $gwSerial'.trim()}${where(null)}',
           type: 'GATEWAY',
           lastSeenAt: DateTime.tryParse(
             '${g['lastSeenAtUtc'] ?? ''}',
@@ -94,11 +95,20 @@ Future<List<DeviceHealthModel>> loadDeviceHealth(FarmProvider provider) async {
       final isActuator = '${d['deviceType']}' == 'ActuatorNode';
       final devInterval =
           (d['heartbeatIntervalSeconds'] as num?)?.toInt() ?? 60;
+      final hw = '${d['hardwareAddress'] ?? ''}'.trim();
+      final rawLora =
+          d['loRaAddress'] ??
+          d['loraAddress'] ??
+          loc?['loRaAddress'] ??
+          loc?['loraAddress'];
+      final parsedLora = rawLora is num
+          ? rawLora.toInt()
+          : int.tryParse('${rawLora ?? ''}');
       result.add(
         DeviceHealthModel(
-          nodeId: '${d['hardwareAddress'] ?? d['deviceId']}',
+          nodeId: hw.isNotEmpty ? hw : 'Chưa có mã phần cứng',
           name:
-              '${'${isActuator ? 'Node chấp hành' : 'Node cảm biến'} ${d['hardwareAddress'] ?? ''}'.trim()}${where('${d['zoneId'] ?? ''}')}',
+              '${'${isActuator ? 'Node chấp hành' : 'Node cảm biến'} $hw'.trim()}${where('${d['zoneId'] ?? ''}')}',
           type: isActuator ? 'ACTUATOR_NODE' : 'SENSOR_NODE',
           lastSeenAt: DateTime.tryParse(
             '${d['lastSeenAtUtc'] ?? ''}',
@@ -106,14 +116,9 @@ Future<List<DeviceHealthModel>> loadDeviceHealth(FarmProvider provider) async {
           expectedIntervalSeconds: devInterval > 0 ? devInterval : 60,
           signalRssi: (loc?['rssi'] as num?)?.toDouble(),
           batteryPercent: (loc?['batteryLevel'] as num?)?.toInt(),
-          deviceId: '${d['deviceId']}',
+          deviceId: d['deviceId']?.toString(),
           zoneId: '${d['zoneId'] ?? ''}'.isEmpty ? null : '${d['zoneId']}',
-          loraAddress:
-              (d['loRaAddress'] ??
-                      d['loraAddress'] ??
-                      loc?['loRaAddress'] ??
-                      loc?['loraAddress'])
-                  as int?,
+          loraAddress: parsedLora,
         ),
       );
     }

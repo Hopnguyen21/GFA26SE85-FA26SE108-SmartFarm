@@ -315,7 +315,7 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [Color(0xFF064E3B), Color(0xFF047857)],
+              colors: [Color(0xFF0B5E56), Color(0xFF047857)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),

@@ -37,6 +37,16 @@ abstract final class AutomationApi {
     );
   }
 
+  /// DELETE /zones/{zoneId}/rules/{ruleId} (Owner): xóa mềm (lưu trữ) luật tự động hóa (API #79).
+  static Future<void> archiveAutoRule(String zoneId, String ruleId) async {
+    final resp = await ApiService._deleteWithAuth(
+      '${ApiService.baseUrl}/api/v1/zones/$zoneId/rules/$ruleId',
+    );
+    if (resp == null || (resp.statusCode != 200 && resp.statusCode != 204)) {
+      throw Exception(ApiService._apiErrorMessage(resp));
+    }
+  }
+
   /// GET /control/environmental-configs?zoneId=: cấu hình ngưỡng điều khiển ĐÃ LƯU của Zone (độ ẩm đất min/max, nhiệt độ tối đa...).
   /// null khi Zone chưa có cấu hình.
   static Future<Map<String, dynamic>?> getEnvironmentalConfig(
@@ -248,13 +258,26 @@ abstract final class AutomationApi {
     return data is Map<String, dynamic> ? data : <String, dynamic>{};
   }
 
-  /// Tạo lịch tưới thật: POST /zones/{zoneId}/schedules (cron 5 trường, chạy hằng ngày lúc HH:mm).
+  /// DELETE /zones/{zoneId}/schedules/{scheduleId} (Owner): xóa mềm (lưu trữ) lịch tưới (API #53).
+  static Future<void> archiveSchedule(String zoneId, String scheduleId) async {
+    final resp = await ApiService._deleteWithAuth(
+      '${ApiService.baseUrl}/api/v1/zones/$zoneId/schedules/$scheduleId',
+    );
+    if (resp == null || (resp.statusCode != 200 && resp.statusCode != 204)) {
+      throw Exception(ApiService._apiErrorMessage(resp));
+    }
+  }
+
+  /// Tạo lịch tưới thật: POST /zones/{zoneId}/schedules (cron 5 trường, hỗ trợ chọn thứ trong tuần và hoãn mưa).
   static Future<Map<String, dynamic>> createSchedule({
     required String zoneId,
     required String actuatorId,
     required String name,
     required String startTime, // HH:mm
     required int durationMinutes,
+    List<int>? daysOfWeek, // 0=CN, 1=T2..6=T7; null hoặc đủ 7 ngày => '*'
+    bool enableRainDelay = true,
+    double? rainThresholdPercent,
   }) async {
     final parts = startTime.split(':');
     final h = int.tryParse(parts.first);
@@ -268,16 +291,29 @@ abstract final class AutomationApi {
         mi > 59) {
       throw Exception('Giờ bắt đầu phải có dạng HH:mm (vd 06:30).');
     }
+    if (durationMinutes < 1 || durationMinutes > 30) {
+      throw Exception('Thời lượng tưới phải từ 1 đến 30 phút (giới hạn an toàn phần cứng).');
+    }
+    final validDays = (daysOfWeek ?? const <int>[])
+        .where((d) => d >= 0 && d <= 6)
+        .toSet()
+        .toList()
+      ..sort();
+    final dowExpr =
+        (validDays.isEmpty || validDays.length >= 7) ? '*' : validDays.join(',');
+    final rainPct = (rainThresholdPercent ??
+            BusinessParametersStore.current.rainGuardThresholdPercent)
+        .clamp(0, 100);
+
     final resp = await ApiService._postWithAuth(
       '${ApiService.baseUrl}/api/v1/zones/$zoneId/schedules',
       {
         'name': name,
         'actuatorId': actuatorId,
-        'cronExpression': '$mi $h * * *',
+        'cronExpression': '$mi $h * * $dowExpr',
         'durationSeconds': (durationMinutes * 60).clamp(1, 1800),
-        'enableRainDelay': true,
-        'rainThresholdPercent':
-            BusinessParametersStore.current.rainGuardThresholdPercent,
+        'enableRainDelay': enableRainDelay,
+        'rainThresholdPercent': rainPct,
         'isActive': true,
       },
     );

@@ -15,8 +15,9 @@ extension _FarmsManagementScreenAddField on FarmsManagementScreen {
     final nameCtrl = TextEditingController(
       text: 'Lô đất C$nextNum (Khu Canh Tác Mới)',
     );
+    var autoName = nameCtrl.text;
     final descCtrl = TextEditingController(
-      text: 'Quy hoạch cụm nhà màng thông minh chuẩn VietGAP',
+      text: 'Quy hoạch cụm khu đất thông minh chuẩn VietGAP',
     );
     final areaCtrl = TextEditingController(text: '12000');
 
@@ -244,6 +245,8 @@ extension _FarmsManagementScreenAddField on FarmsManagementScreen {
                               )
                               .toList(),
                           height: 320,
+                          // Khung mặc định đã vẽ sẵn trên bản đồ cũng là ranh giới hợp lệ.
+                          emitInitialPolygon: true,
                           onPolygonChanged: (pts) {
                             fieldPolygon = pts;
                           },
@@ -253,8 +256,11 @@ extension _FarmsManagementScreenAddField on FarmsManagementScreen {
                           onRegionNameResolved: (regionShortName) {
                             final newName =
                                 'Lô đất C$nextNum - Khu $regionShortName';
-                            if (nameCtrl.text != newName) {
+                            // Chỉ tự đặt tên khi người dùng chưa tự gõ.
+                            if (nameCtrl.text.trim().isEmpty ||
+                                nameCtrl.text == autoName) {
                               nameCtrl.text = newName;
+                              autoName = newName;
                             }
                           },
                         ),

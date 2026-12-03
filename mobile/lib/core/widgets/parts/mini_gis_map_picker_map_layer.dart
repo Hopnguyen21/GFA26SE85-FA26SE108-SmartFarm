@@ -346,7 +346,7 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
                                     0xFF0C4A6E,
                                   ).withValues(alpha: 0.85)
                                 : const Color(
-                                    0xFF064E3B,
+                                    0xFF0B5E56,
                                   ).withValues(alpha: 0.85),
                             borderRadius: BorderRadius.circular(4),
                             border: Border.all(

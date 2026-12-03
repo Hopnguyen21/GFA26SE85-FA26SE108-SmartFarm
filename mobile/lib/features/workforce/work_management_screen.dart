@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/app_theme.dart';
 import '../tasks/alerts_tasks_screen.dart';
 import 'workforce_screen.dart';
 
@@ -13,7 +14,7 @@ class WorkManagementScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF062326),
+          backgroundColor: const Color(0xFF0B5E56),
           foregroundColor: Colors.white,
           elevation: 0,
           title: const Text(
@@ -25,11 +26,19 @@ class WorkManagementScreen extends StatelessWidget {
             ),
           ),
           bottom: TabBar(
-            indicatorColor: Color(0xFF10B981),
+            indicatorColor: const Color(0xFF6EE7B7),
             indicatorWeight: 3,
-            labelColor: Color(0xFF10B981),
-            unselectedLabelColor: Color(0xFF94A3B8),
-            labelStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            dividerColor: Colors.white.withValues(alpha: 0.14),
+            labelColor: Colors.white,
+            unselectedLabelColor: AppColors.textOnDarkMuted,
+            labelStyle: const TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+            ),
+            unselectedLabelStyle: const TextStyle(
+              fontWeight: FontWeight.w500,
+              fontSize: 13,
+            ),
             tabs: [
               _tab(Icons.checklist, 'Công Việc'),
               _tab(Icons.groups_2_outlined, 'Nhân Công'),

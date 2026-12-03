@@ -112,14 +112,13 @@ abstract final class TaskApi {
   }
 
   /// NÉM lỗi (mạng/401/403/500) thay vì trả danh sách rỗng, để màn hình phân biệt "chưa có phiếu" với "không tải được".
-  static Future<List<Map<String, dynamic>>> getStockIns(String farmId) async =>
-      ApiService._asMapList(
-        ApiService._decodeOrThrow(
-          await ApiService._getWithAuth(
-            '${ApiService.baseUrl}/api/v1/farms/$farmId/stock-ins',
-          ),
-        ),
-      );
+  static Future<List<Map<String, dynamic>>> getStockIns(String farmId) async {
+    final resp = await ApiService._getWithAuth(
+      '${ApiService.baseUrl}/api/v1/farms/$farmId/stock-ins',
+    );
+    _requireStockVoucherApi(resp, 'phiếu nhập kho');
+    return ApiService._asMapList(ApiService._decodeOrThrow(resp));
+  }
 
   /// POST /farms/{f}/tasks/{t}/assignees (Owner): giao thêm Farmer cho task.
   static Future<TaskModel> addTaskAssignees(
@@ -194,7 +193,7 @@ abstract final class TaskApi {
         '${ApiService.baseUrl}/api/v1/notifications/unread-count',
       );
       if (resp != null && resp.statusCode == 200) {
-        final decoded = jsonDecode(resp.body);
+        final decoded = jsonDecode(utf8.decode(resp.bodyBytes));
         if (decoded is Map && decoded.containsKey('unreadCount')) {
           return (decoded['unreadCount'] as num?)?.toInt() ?? 0;
         }
@@ -206,15 +205,11 @@ abstract final class TaskApi {
   /// Đánh dấu một thông báo đã đọc
   static Future<bool> markNotificationAsRead(String notificationId) async {
     try {
-      final resp = await ApiService._client
-          .put(
-            Uri.parse(
-              '${ApiService.baseUrl}/api/v1/notifications/$notificationId/read',
-            ),
-            headers: ApiService._headers,
-          )
-          .timeout(const Duration(seconds: 6));
-      return resp.statusCode == 200 || resp.statusCode == 204;
+      final resp = await ApiService._putWithAuth(
+        '${ApiService.baseUrl}/api/v1/notifications/$notificationId/read',
+        const {},
+      );
+      return resp != null && (resp.statusCode == 200 || resp.statusCode == 204);
     } catch (_) {
       return false;
     }
@@ -223,13 +218,11 @@ abstract final class TaskApi {
   /// Đánh dấu tất cả thông báo đã đọc
   static Future<bool> markAllNotificationsAsRead() async {
     try {
-      final resp = await ApiService._client
-          .put(
-            Uri.parse('${ApiService.baseUrl}/api/v1/notifications/read-all'),
-            headers: ApiService._headers,
-          )
-          .timeout(const Duration(seconds: 6));
-      return resp.statusCode == 200 || resp.statusCode == 204;
+      final resp = await ApiService._putWithAuth(
+        '${ApiService.baseUrl}/api/v1/notifications/read-all',
+        const {},
+      );
+      return resp != null && (resp.statusCode == 200 || resp.statusCode == 204);
     } catch (_) {
       return false;
     }
@@ -238,15 +231,10 @@ abstract final class TaskApi {
   /// Xóa một thông báo
   static Future<bool> deleteNotification(String notificationId) async {
     try {
-      final resp = await ApiService._client
-          .delete(
-            Uri.parse(
-              '${ApiService.baseUrl}/api/v1/notifications/$notificationId',
-            ),
-            headers: ApiService._headers,
-          )
-          .timeout(const Duration(seconds: 6));
-      return resp.statusCode == 200 || resp.statusCode == 204;
+      final resp = await ApiService._deleteWithAuth(
+        '${ApiService.baseUrl}/api/v1/notifications/$notificationId',
+      );
+      return resp != null && (resp.statusCode == 200 || resp.statusCode == 204);
     } catch (_) {
       return false;
     }
@@ -255,16 +243,18 @@ abstract final class TaskApi {
   /// Xóa tất cả thông báo đã đọc. Trả số thông báo đã xóa; **-1 khi thất bại** (để UI biết mà đồng bộ lại, không nhầm với "xóa 0").
   static Future<int> deleteAllReadNotifications() async {
     try {
-      final resp = await ApiService._client
-          .delete(
-            // Backend: DELETE /notifications/read (xóa các thông báo ĐÃ ĐỌC); "read-all" chỉ có ở PUT (đánh dấu đã đọc).
-            Uri.parse('${ApiService.baseUrl}/api/v1/notifications/read'),
-            headers: ApiService._headers,
-          )
-          .timeout(const Duration(seconds: 6));
-      if (resp.statusCode == 200) {
-        final data = jsonDecode(resp.body);
-        return (data['deletedCount'] as num?)?.toInt() ?? 0;
+      final resp = await ApiService._deleteWithAuth(
+        // Backend: DELETE /notifications/read (xóa các thông báo ĐÃ ĐỌC); "read-all" chỉ có ở PUT (đánh dấu đã đọc).
+        '${ApiService.baseUrl}/api/v1/notifications/read',
+      );
+      if (resp != null && (resp.statusCode == 200 || resp.statusCode == 204)) {
+        if (resp.body.isNotEmpty) {
+          final data = jsonDecode(utf8.decode(resp.bodyBytes));
+          if (data is Map && data.containsKey('deletedCount')) {
+            return (data['deletedCount'] as num?)?.toInt() ?? 0;
+          }
+        }
+        return 0;
       }
     } catch (_) {}
     return -1;

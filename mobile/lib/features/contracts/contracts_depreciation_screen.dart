@@ -68,7 +68,7 @@ class _ContractsDepreciationScreenState
     _tabController = TabController(
       length: 3,
       vsync: this,
-      initialIndex: widget.initialTabIndex,
+      initialIndex: widget.initialTabIndex.clamp(0, 2),
     );
     _tabController.addListener(() {
       if (mounted) setState(() {});
@@ -94,27 +94,33 @@ class _ContractsDepreciationScreenState
     super.dispose();
   }
 
+  /// Số thứ tự lượt tải: kết quả đến muộn của Farm/Zone đã đổi thì bỏ.
+  int _loadSeq = 0;
+
   Future<void> _loadData() async {
+    final seq = ++_loadSeq;
+    final farmId = _selectedFarmId;
+    final zoneId = _selectedZoneId;
     setState(() => _isLoading = true);
     try {
       final contracts = await ContractApi.getZoneContracts(
-        farmId: _selectedFarmId,
-        zoneId: _selectedZoneId,
+        farmId: farmId,
+        zoneId: zoneId,
       );
       final depreciations = await ContractApi.getDeviceDepreciations(
-        farmId: _selectedFarmId,
-        zoneId: _selectedZoneId,
+        farmId: farmId,
+        zoneId: zoneId,
       );
       final alerts = await ContractApi.getExpiringContracts(
-        farmId: _selectedFarmId,
-        zoneId: widget.lockedZone?.zoneId ?? _selectedZoneId,
+        farmId: farmId,
+        zoneId: widget.lockedZone?.zoneId ?? zoneId,
         daysThreshold: 30,
       );
       // Ngữ cảnh Zone: lọc lại phía app theo zoneId để chắc chắn không lộ dữ liệu Zone khác (kể cả khi API cũ chưa hỗ trợ lọc).
-      final zid = (widget.lockedZone?.zoneId ?? _selectedZoneId)?.toLowerCase();
+      final zid = (widget.lockedZone?.zoneId ?? zoneId)?.toLowerCase();
       bool inZone(String id) => zid == null || id.toLowerCase() == zid;
 
-      if (mounted) {
+      if (mounted && seq == _loadSeq) {
         setState(() {
           _contracts = [
             for (final c in contracts)
@@ -132,7 +138,7 @@ class _ContractsDepreciationScreenState
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && seq == _loadSeq) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -162,7 +168,7 @@ class _ContractsDepreciationScreenState
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         elevation: 0,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,21 +188,23 @@ class _ContractsDepreciationScreenState
           ],
         ),
         actions: [
-          IconButton(
-            icon: const Icon(
-              Icons.card_membership_outlined,
-              color: Colors.white,
+          // Backend chỉ cho quản trị viên/kỹ thuật viên xem danh mục gói.
+          if (provider.currentRole == 'TECHNICIAN')
+            IconButton(
+              icon: const Icon(
+                Icons.card_membership_outlined,
+                color: Colors.white,
+              ),
+              tooltip: 'Gói Dịch Vụ Mẫu',
+              onPressed: () {
+                showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (_) => const ContractPackagesSheet(),
+                );
+              },
             ),
-            tooltip: 'Gói Dịch Vụ Mẫu',
-            onPressed: () {
-              showModalBottomSheet<void>(
-                context: context,
-                isScrollControlled: true,
-                backgroundColor: Colors.transparent,
-                builder: (_) => const ContractPackagesSheet(),
-              );
-            },
-          ),
           IconButton(
             icon: const Icon(Icons.refresh, color: Colors.white),
             tooltip: 'Làm mới',
@@ -324,7 +332,7 @@ class _ContractsDepreciationScreenState
     final isTech = provider.currentRole == 'TECHNICIAN';
     if (currentTab == 0 && isOwner) {
       return FloatingActionButton.extended(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_circle_outline, color: Color(0xFF10B981)),
         label: const Text(
@@ -335,7 +343,7 @@ class _ContractsDepreciationScreenState
       );
     } else if (currentTab == 1 && (isOwner || isTech)) {
       return FloatingActionButton.extended(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         icon: const Icon(Icons.post_add, color: Color(0xFF10B981)),
         label: const Text(

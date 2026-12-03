@@ -450,7 +450,7 @@ class ApiService {
           .timeout(const Duration(seconds: 8));
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
         final token = data['accessToken'] as String?;
         final rToken = data['refreshToken'] as String?;
         final role = (data['user'] is Map ? data['user']['role'] : data['role'])
@@ -492,7 +492,8 @@ class ApiService {
     try {
       final body = jsonDecode(utf8.decode(response.bodyBytes));
       if (body is Map<String, dynamic>) {
-        final d = body['detail']?.toString().trim() ??
+        final d =
+            body['detail']?.toString().trim() ??
             body['message']?.toString().trim();
         if (d != null &&
             d.isNotEmpty &&
@@ -530,9 +531,13 @@ class ApiService {
           .timeout(const Duration(seconds: 8));
 
       if (response.statusCode == 201 || response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return jsonDecode(utf8.decode(response.bodyBytes));
       }
-      return {'error': response.statusCode, 'body': response.body};
+      return {
+        'error': response.statusCode,
+        'body': response.body,
+        'message': errorMessageFor(response),
+      };
     } catch (e) {
       return {'error': 'network', 'message': _viMessage(e.toString())};
     }
@@ -622,17 +627,24 @@ class ApiService {
           .timeout(const Duration(seconds: 6));
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        _accessToken = data['accessToken'];
-        _refreshToken = data['refreshToken'] ?? _refreshToken;
-        if (_accessToken != null && _refreshToken != null) {
-          await saveTokens(
-            accessToken: _accessToken!,
-            refreshToken: _refreshToken!,
-            email: _userEmail,
-            role: _userRole,
-          );
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
+        final newAccess = data is Map ? data['accessToken']?.toString() : null;
+        final newRefresh =
+            (data is Map ? data['refreshToken']?.toString() : null) ??
+            _refreshToken;
+        if (newAccess == null || newAccess.isEmpty || newRefresh == null) {
+          await clearTokens();
+          _refreshCompleter!.complete(false);
+          return false;
         }
+        _accessToken = newAccess;
+        _refreshToken = newRefresh;
+        await saveTokens(
+          accessToken: _accessToken!,
+          refreshToken: _refreshToken!,
+          email: _userEmail,
+          role: _userRole,
+        );
         _refreshCompleter!.complete(true);
         return true;
       }
@@ -725,10 +737,8 @@ class ApiService {
         'Tài khoản đã bị tạm khóa do nhập sai mật khẩu nhiều lần. Vui lòng thử lại sau 15 phút hoặc liên hệ quản trị viên.',
     'the account is not active':
         'Tài khoản hiện đang bị khóa hoặc chưa được kích hoạt.',
-    'invalid email or password':
-        'Email hoặc mật khẩu không chính xác.',
-    'current password is incorrect':
-        'Mật khẩu hiện tại không chính xác.',
+    'invalid email or password': 'Email hoặc mật khẩu không chính xác.',
+    'current password is incorrect': 'Mật khẩu hiện tại không chính xác.',
     'an operating zone cannot change area or boundary':
         'Zone đang ở trạng thái Vận hành nên không đổi được ranh giới/diện tích. Chuyển Zone về Ngừng hoạt động (Inactive) rồi sửa lại.',
     'exceeds the farm area':
@@ -751,6 +761,35 @@ class ApiService {
         'Hóa đơn này đã được thanh toán đầy đủ.',
     'hóa đơn đã bị hủy, không thể tạo liên kết thanh toán':
         'Hóa đơn đã bị hủy, không thể tạo liên kết thanh toán.',
+    // Từ chối khi duyệt khuyến nghị AI và khi thiếu quyền trên Zone.
+    'already has an owner decision':
+        'Khuyến nghị này đã được quyết định trước đó.',
+    'not actionable or does not meet the confidence threshold':
+        'Khuyến nghị không có hành động thực hiện được hoặc chưa đạt độ tin cậy tối thiểu.',
+    'recommendation has expired':
+        'Khuyến nghị đã hết hạn. Hãy yêu cầu AI phân tích mới.',
+    'recommended actuator is no longer available':
+        'Thiết bị được đề xuất không còn dùng được trong Zone này.',
+    'soil-moisture telemetry is stale':
+        'Số đo độ ẩm đất đã cũ. Hãy yêu cầu AI phân tích mới sau khi có số đo mới.',
+    'planting season or growth stage changed':
+        'Vụ trồng hoặc giai đoạn sinh trưởng đã thay đổi. Hãy yêu cầu AI phân tích mới.',
+    'recommendation is not valid for this control action':
+        'Khuyến nghị không còn hợp lệ cho thao tác điều khiển này.',
+    'active command conflicts with this ai-approved action':
+        'Đang có lệnh điều khiển khác trong Zone. Hãy chờ lệnh đó kết thúc rồi duyệt lại.',
+    'does not have control permission for this zone':
+        'Bạn chưa được cấp quyền điều khiển Zone này.',
+    'farmer is not assigned to this zone':
+        'Bạn chưa được phân công vào Zone này.',
+    'farmer does not have access to this zone':
+        'Bạn chưa được phân công vào Zone này.',
+    'user does not belong to the requested tenant':
+        'Tài khoản của bạn không có quyền thực hiện thao tác này.',
+    'access is forbidden':
+        'Tài khoản của bạn không có quyền thực hiện thao tác này.',
+    'access forbidden':
+        'Tài khoản của bạn không có quyền thực hiện thao tác này.',
   };
 
   static String _viMessage(String text) {

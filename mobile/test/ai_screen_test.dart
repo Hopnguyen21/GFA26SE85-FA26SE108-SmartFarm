@@ -27,6 +27,7 @@ Map<String, dynamic> _rec({String status = 'Ready'}) => {
   'details': 'Độ ẩm đất thấp, nên bật bơm (ActuatorId: $_guid) trong 5 phút.',
   'isActionable': true,
   'proposedAction': 'TurnOn',
+  'proposedActuatorId': 'a1',
   'proposedDurationSeconds': 300,
   'confidence': 0.9,
   'status': status,
@@ -52,6 +53,7 @@ void main() {
   final posts = <Map<String, dynamic>>[];
   var history = <Map<String, dynamic>>[];
   var applyCode = 200;
+  Map<String, dynamic>? applyProblem;
   var applyCommandStatus = 'Sent';
   var logStatus = 'Acknowledged';
   var askBody = <String, dynamic>{
@@ -60,12 +62,19 @@ void main() {
     'isActionable': false,
   };
   var askCode = 201;
+  var askDelay = Duration.zero;
+  List<Map<String, dynamic>>? zoneDevices;
+  var actuatorType = 'IrrigationPump';
 
   Future<http.Response> handler(http.Request r) async {
     final p = r.url.path;
     if (p == '/api/v1/zones/z1/ai/context') {
       return _json({
         'zoneName': 'Zone 1',
+        'zoneDevices': ?zoneDevices,
+        'actuators': [
+          {'actuatorId': 'A1', 'actuatorType': actuatorType},
+        ],
         'cropName': 'Cà chua',
         'growthStageName': 'Ra hoa',
         'seasonAgeDays': 12,
@@ -91,6 +100,7 @@ void main() {
     }
     if (p == '/api/v1/zones/z1/ai/ask') {
       posts.add({'path': p, ...jsonDecode(r.body) as Map<String, dynamic>});
+      if (askDelay > Duration.zero) await Future<void>.delayed(askDelay);
       if (askCode != 201)
         return _json({'detail': 'AI tạm thời quá tải.'}, askCode);
       return _json(askBody, askCode);
@@ -98,6 +108,7 @@ void main() {
     if (p == '/api/v1/zones/z1/ai/apply-recommendation') {
       final b = jsonDecode(r.body) as Map<String, dynamic>;
       posts.add({'path': p, ...b});
+      if (applyProblem != null) return _json(applyProblem!, applyCode);
       if (applyCode == 409) {
         return _json({'detail': 'Độ ẩm đất đang cao, không nên tưới.'}, 409);
       }
@@ -136,9 +147,13 @@ void main() {
     posts.clear();
     history = [_rec()];
     applyCode = 200;
+    applyProblem = null;
     applyCommandStatus = 'Sent';
     logStatus = 'Acknowledged';
     askCode = 201;
+    askDelay = Duration.zero;
+    zoneDevices = null;
+    actuatorType = 'IrrigationPump';
   });
 
   FarmProvider provider() {
@@ -198,6 +213,48 @@ void main() {
     expect(cleanTechnicalIds(null), '');
   });
 
+  test('localizeAiMissingData việt hóa danh sách dữ liệu thiếu của backend', () {
+    expect(
+      localizeAiMissingData(
+        'Thiếu thông tin: active planting season, planting season crop matching the Zone crop, crop, growth profile, growth stage, fresh telemetry, weather.',
+      ),
+      'Thiếu thông tin: vụ trồng đang canh tác, vụ trồng đúng với cây của Zone, cây trồng, hồ sơ sinh trưởng, giai đoạn sinh trưởng, số đo cảm biến mới, dữ liệu thời tiết.',
+    );
+    // Các dòng "giới hạn" được nối bằng dấu chấm phẩy; tên lạ giữ nguyên.
+    expect(
+      localizeAiMissingData(
+        'Thiếu hoặc chưa cập nhật: fresh telemetry; Thiếu hoặc chưa cập nhật: soil map',
+      ),
+      'Thiếu hoặc chưa cập nhật: số đo cảm biến mới; Thiếu hoặc chưa cập nhật: soil map',
+    );
+    // Ngoài hai cụm mở đầu đó thì không đụng vào nội dung.
+    const other = 'Cây crop weather: fresh telemetry';
+    expect(localizeAiMissingData(other), other);
+  });
+
+  testWidgets(
+    'câu trả lời thiếu dữ liệu: hiện tiếng Việt, không lộ "fresh telemetry"',
+    (t) async {
+      history = [
+        {
+          'recommendationId': 'r3',
+          'question': 'Có cần tưới nước hiện tại không?',
+          'details':
+              'Chưa có số đo cảm biến mới cho Zone này. Thiếu thông tin: fresh telemetry.',
+          'isActionable': false,
+          'status': 'InsufficientData',
+        },
+      ];
+      await run(t, (p) async {
+        expect(
+          find.textContaining('Thiếu thông tin: số đo cảm biến mới.'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('fresh telemetry'), findsNothing);
+      });
+    },
+  );
+
   test('parseAiMarkdownSpans tách chữ in đậm và code inline', () {
     const style = TextStyle(fontSize: 14, color: Colors.black);
     final spans = parseAiMarkdownSpans(
@@ -233,6 +290,37 @@ void main() {
       expect(find.text('🌤️ Thời tiết'), findsNothing);
     }, size: const Size(400, 621));
   });
+
+  testWidgets(
+    'bối cảnh AI: số trạm đo chỉ đếm node cảm biến trong zoneDevices',
+    (t) async {
+      const rest = '1 thông số vi khí hậu · 🌤️ Thời tiết';
+      zoneDevices = [
+        {'deviceType': 'SensorNode'},
+        {'deviceType': 'ActuatorNode'},
+        {'deviceType': 'SensorNode'},
+      ];
+      await run(t, (p) async {
+        expect(find.text('2 trạm đo · $rest'), findsOneWidget);
+      });
+      // Zone không có node cảm biến: hiện đúng 0, không tự nâng thành 1.
+      zoneDevices = [
+        {'deviceType': 'ActuatorNode'},
+      ];
+      await run(t, (p) async {
+        expect(find.text('0 trạm đo · $rest'), findsOneWidget);
+      });
+      zoneDevices = [];
+      await run(t, (p) async {
+        expect(find.text('0 trạm đo · $rest'), findsOneWidget);
+      });
+      // API không gửi danh sách thiết bị: không nêu số trạm.
+      zoneDevices = null;
+      await run(t, (p) async {
+        expect(find.text(rest), findsOneWidget);
+      });
+    },
+  );
 
   testWidgets(
     'câu trả lời có dữ liệu backend gửi AI: nút mở bảng "Dữ liệu AI đã dùng"',
@@ -281,7 +369,7 @@ void main() {
       expect(find.text('Có cần tưới không?'), findsOneWidget);
       expect(find.text('ĐỀ XUẤT GIẢI PHÁP'), findsOneWidget);
       expect(find.text('90% Tin cậy'), findsOneWidget);
-      expect(find.text('Bật máy bơm tưới nước'), findsOneWidget);
+      expect(find.text('Bật bơm'), findsOneWidget);
       expect(find.textContaining('5 phút (300s)'), findsOneWidget);
       expect(find.text('Bỏ qua'), findsOneWidget);
       expect(find.text('Duyệt bật bơm (5p)'), findsOneWidget);
@@ -350,6 +438,147 @@ void main() {
     },
   );
 
+  for (final (code, problem, expected) in <(int, Map<String, dynamic>, String)>[
+    (
+      403,
+      {'title': 'Access forbidden', 'detail': 'Access is forbidden.'},
+      'Tài khoản của bạn không có quyền thực hiện thao tác này.',
+    ),
+    (
+      400,
+      {
+        'title': 'Validation failed',
+        'detail': 'One or more validation errors occurred.',
+        'errors': {
+          'durationSeconds': ['Thời lượng vượt giới hạn thiết bị.'],
+        },
+      },
+      'Thời lượng vượt giới hạn thiết bị.',
+    ),
+    (
+      500,
+      <String, dynamic>{},
+      'Máy chủ đang gặp lỗi (HTTP 500). Vui lòng thử lại sau.',
+    ),
+    (
+      409,
+      {'detail': 'Recommendation has expired; request a new analysis.'},
+      'Hệ thống từ chối: Khuyến nghị đã hết hạn.',
+    ),
+  ]) {
+    testWidgets('duyệt bị từ chối ($code): hiện lý do thật', (t) async {
+      applyCode = code;
+      applyProblem = problem;
+      await run(t, (p) async {
+        await t.tap(find.text('Duyệt bật bơm (5p)'));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 50));
+        final said = p.chatMessages.last.text;
+        expect(said, startsWith('⚠️ Chưa thể duyệt khuyến nghị: '));
+        expect(said, contains(expected));
+        expect(said, isNot(contains('Lỗi máy chủ (')));
+        expect(find.text('Thiết bị đã xác nhận lệnh'), findsNothing);
+      });
+    });
+  }
+
+  test('aiDeviceNoun: gọi đúng loại, không biết thì không đoán là bơm', () {
+    expect(
+      {
+        for (final type in [
+          'IrrigationPump',
+          'WaterPump',
+          'VentilationFan',
+          'MistSprayer',
+          'IrrigationValve',
+          'GrowLight',
+          'GROW_LIGHT',
+          'Heater',
+          null,
+        ])
+          '$type': aiDeviceNoun(type),
+      },
+      {
+        'IrrigationPump': 'bơm',
+        'WaterPump': 'bơm',
+        'VentilationFan': 'quạt',
+        'MistSprayer': 'phun sương',
+        'IrrigationValve': 'van',
+        'GrowLight': 'đèn',
+        'GROW_LIGHT': 'đèn',
+        'Heater': 'thiết bị',
+        'null': 'thiết bị',
+      },
+    );
+  });
+
+  for (final (type, noun) in const [
+    ('VentilationFan', 'quạt'),
+    ('MistSprayer', 'phun sương'),
+    ('Valve', 'van'),
+  ]) {
+    testWidgets('đề xuất điều khiển $noun: không ghi là bơm', (t) async {
+      actuatorType = type;
+      await run(t, (p) async {
+        expect(find.text('Duyệt bật $noun (5p)'), findsOneWidget);
+        expect(find.text('Bật $noun'), findsOneWidget);
+        expect(find.textContaining('Duyệt bật bơm'), findsNothing);
+      });
+    });
+  }
+
+  testWidgets('nêu tên thiết bị và cổng ở thẻ đề xuất lẫn hàng đợi', (t) async {
+    actuatorType = 'VentilationFan';
+    await run(t, (p) async {
+      p.setActuatorsForTesting([
+        ActuatorModel.fromJson({
+          'actuatorId': 'a1',
+          'zoneId': 'z1',
+          'name': 'Quạt thông gió mái',
+          'actuatorType': 'VentilationFan',
+          'relayChannel': 2,
+        }),
+      ], apiConnected: false);
+      await t.pump();
+      expect(find.text('Bật Quạt thông gió mái · cổng 2'), findsOneWidget);
+
+      await t.tap(find.text('Hàng đợi Duyệt Khuyến nghị'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(
+        find.text('Hành động: Bật Quạt thông gió mái · cổng 2'),
+        findsOneWidget,
+      );
+      expect(find.text('Duyệt bật quạt (5p)'), findsNWidgets(2));
+      expect(t.takeException(), isNull);
+    });
+  });
+
+  testWidgets('thiết bị đề xuất không có trong Zone: gọi là "thiết bị"', (
+    t,
+  ) async {
+    history = [
+      {..._rec(), 'proposedActuatorId': 'khong-con'},
+    ];
+    await run(t, (p) async {
+      expect(find.text('Duyệt bật thiết bị (5p)'), findsOneWidget);
+      expect(find.text('Bật thiết bị'), findsOneWidget);
+    });
+  });
+
+  testWidgets('đề xuất tắt: nút và hành động ghi "tắt" đúng thiết bị', (
+    t,
+  ) async {
+    actuatorType = 'VentilationFan';
+    history = [
+      {..._rec(), 'proposedAction': 'TurnOff'},
+    ];
+    await run(t, (p) async {
+      expect(find.text('Duyệt tắt quạt'), findsOneWidget);
+      expect(find.text('Tắt quạt'), findsOneWidget);
+    });
+  });
+
   testWidgets(
     'khuyến nghị đã duyệt trong lịch sử: không khẳng định thiết bị đã chạy',
     (t) async {
@@ -362,6 +591,93 @@ void main() {
       });
     },
   );
+
+  testWidgets('backend không trả độ tin cậy: không hiện 85% dựng sẵn', (
+    t,
+  ) async {
+    history = [_rec()..remove('confidence')];
+    await run(t, (p) async {
+      expect(find.text('ĐỀ XUẤT GIẢI PHÁP'), findsOneWidget);
+      expect(find.textContaining('Tin cậy'), findsNothing);
+      await t.tap(find.text('Hàng đợi Duyệt Khuyến nghị'));
+      await t.pump();
+      expect(find.textContaining('Tin cậy'), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+  });
+
+  testWidgets('khuyến nghị hết hạn: không ghi cứng thời hạn 15 phút', (
+    t,
+  ) async {
+    history = [_rec(status: 'Expired')];
+    await run(t, (p) async {
+      expect(find.text('Khuyến nghị đã hết hạn'), findsOneWidget);
+      expect(find.textContaining('(15p)'), findsNothing);
+    });
+  });
+
+  testWidgets('Enter / phím "Gửi" trên bàn phím gửi câu hỏi như web', (
+    t,
+  ) async {
+    await run(t, (p) async {
+      final field = t.widget<TextField>(find.byType(TextField));
+      expect(field.textInputAction, TextInputAction.send);
+      expect(field.keyboardType, TextInputType.text);
+
+      await t.enterText(find.byType(TextField), 'Có cần tưới không?');
+      await t.testTextInput.receiveAction(TextInputAction.send);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(posts.map((x) => x['question']), ['Có cần tưới không?']);
+      expect(field.controller!.text, isEmpty);
+    });
+  });
+
+  testWidgets('câu hỏi dài vẫn xuống dòng, tối đa 4 dòng, không tràn', (
+    t,
+  ) async {
+    await run(t, (p) async {
+      final before = t.getSize(find.byType(TextField)).height;
+      await t.enterText(find.byType(TextField), 'Có cần tưới không? ' * 40);
+      await t.pump();
+      final after = t.getSize(find.byType(TextField)).height;
+      expect(after, greaterThan(before));
+      expect(after, lessThan(before * 4));
+      expect(t.takeException(), isNull);
+    }, size: const Size(360, 800));
+  });
+
+  testWidgets('AI trả lời sau 75 giây vẫn nhận được (chờ 90 giây như web)', (
+    t,
+  ) async {
+    askDelay = const Duration(seconds: 75);
+    await run(t, (p) async {
+      await t.enterText(find.byType(TextField), 'Hỏi chậm');
+      await t.testTextInput.receiveAction(TextInputAction.send);
+      await t.pump();
+      await t.pump(const Duration(seconds: 61));
+      expect(p.chatMessages.last.text, 'Hỏi chậm');
+      await t.pump(const Duration(seconds: 15));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(p.chatMessages.last.text, 'Trời nắng, giữ lịch tưới hiện tại.');
+    });
+  });
+
+  testWidgets('AI quá 90 giây thì báo quá thời gian chờ', (t) async {
+    askDelay = const Duration(seconds: 100);
+    await run(t, (p) async {
+      await t.enterText(find.byType(TextField), 'Hỏi quá chậm');
+      await t.testTextInput.receiveAction(TextInputAction.send);
+      await t.pump();
+      await t.pump(const Duration(seconds: 89));
+      expect(p.chatMessages.last.text, 'Hỏi quá chậm');
+      await t.pump(const Duration(seconds: 2));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(p.chatMessages.last.text, contains('quá thời gian chờ'));
+      // Cho phản hồi giả đến muộn kết thúc để không còn Timer treo.
+      await t.pump(const Duration(seconds: 15));
+    });
+  });
 
   testWidgets('gợi ý nhanh gửi câu hỏi đầy đủ; lỗi backend hiện đúng lý do', (
     t,

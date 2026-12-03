@@ -106,6 +106,16 @@ extension _IrrigationCalendarScreenStateLogic
     }
   }
 
+  /// Màn hình hiển thị theo phút: ca không bị đổi thời lượng thì giữ nguyên số giây đã lưu.
+  int _secondsToSave(StageSchedule stage, DayIrrigationSession s) {
+    final i = int.tryParse(s.session.replaceFirst('S', '')) ?? -1;
+    if (i >= 0 && i < stage.sessions.length) {
+      final saved = stage.sessions[i].durationSeconds;
+      if ((saved / 60).round().clamp(1, 30) == s.durationMinutes) return saved;
+    }
+    return s.durationMinutes * 60;
+  }
+
   void _toast(String text, {bool error = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -124,6 +134,8 @@ extension _IrrigationCalendarScreenStateLogic
     List<DayIrrigationSession> sessions, {
     bool allStages = false,
   }) async {
+    // Lần lưu sau dựng từ dữ liệu chưa tải lại sẽ ghi đè lần trước.
+    if (_saving) return;
     if (!_canEditSchedule) {
       _toast(
         'Hồ sơ hệ thống chỉ để xem. Tạo bản sao riêng của trang trại để chỉnh lịch tưới.',
@@ -141,7 +153,7 @@ extension _IrrigationCalendarScreenStateLogic
         ProfileSession(
           title: s.title,
           startTime: s.startTime,
-          durationSeconds: s.durationMinutes * 60,
+          durationSeconds: _secondsToSave(stage, s),
           enabled: s.enabled,
           method: s.method.trim().isEmpty ? null : s.method.trim(),
           waterPerPlantMl: s.volumeMl > 0 ? s.volumeMl : null,

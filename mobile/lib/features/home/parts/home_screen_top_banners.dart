@@ -11,12 +11,23 @@ extension _HomeScreenTopBanners on HomeScreen {
       Container(
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
-        decoration: const BoxDecoration(
-          color: Color(0xFF062326),
-          borderRadius: BorderRadius.only(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF0B5E56), Color(0xFF117A6B)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+          borderRadius: const BorderRadius.only(
             bottomLeft: Radius.circular(24),
             bottomRight: Radius.circular(24),
           ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0B5E56).withValues(alpha: 0.18),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -47,9 +58,9 @@ extension _HomeScreenTopBanners on HomeScreen {
                               TextSpan(
                                 children: [
                                   const TextSpan(
-                                    text: 'NHÀ MÀNG (ZONE): ',
+                                    text: 'KHU ĐẤT (ZONE): ',
                                     style: TextStyle(
-                                      color: Color(0xFF10B981),
+                                      color: Color(0xFFA7F3D0),
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
                                       letterSpacing: 0.5,
@@ -61,7 +72,7 @@ extension _HomeScreenTopBanners on HomeScreen {
                                         .first,
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 11,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
@@ -73,7 +84,7 @@ extension _HomeScreenTopBanners on HomeScreen {
                           ),
                           const Icon(
                             Icons.arrow_drop_down,
-                            color: Color(0xFF10B981),
+                            color: Color(0xFFA7F3D0),
                             size: 18,
                           ),
                         ],
@@ -82,15 +93,19 @@ extension _HomeScreenTopBanners on HomeScreen {
                     const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
+                        horizontal: 10,
+                        vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF064E3B),
+                        color: farmProvider.currentZone.telemetryIsFresh
+                            ? const Color(0xFF10B981).withValues(alpha: 0.26)
+                            : Colors.black.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: const Color(0xFF10B981),
-                          width: 0.5,
+                          color: farmProvider.currentZone.telemetryIsFresh
+                              ? const Color(0xFF6EE7B7).withValues(alpha: 0.75)
+                              : Colors.white.withValues(alpha: 0.3),
+                          width: 0.9,
                         ),
                       ),
                       child: Text(
@@ -99,8 +114,8 @@ extension _HomeScreenTopBanners on HomeScreen {
                             : 'Mất tín hiệu',
                         style: TextStyle(
                           color: farmProvider.currentZone.telemetryIsFresh
-                              ? const Color(0xFF10B981)
-                              : const Color(0xFF94A3B8),
+                              ? const Color(0xFFECFDF5)
+                              : Colors.white,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                         ),
@@ -113,7 +128,7 @@ extension _HomeScreenTopBanners on HomeScreen {
             const SizedBox(height: 10),
             // Horizontal Zone Carousel with smooth touch scrolling
             SizedBox(
-              height: 38,
+              height: 44,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 physics: const BouncingScrollPhysics(),
@@ -124,43 +139,48 @@ extension _HomeScreenTopBanners on HomeScreen {
                 separatorBuilder: (context, index) => const SizedBox(width: 8),
                 itemBuilder: (context, index) {
                   if (index == farmProvider.zones.length) {
-                    return InkWell(
-                      onTap: () {
-                        CropProfilesScreen.showCreateZone(
-                          context,
-                          farmProvider,
-                        );
-                      },
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
+                    return Material(
+                      color: const Color(0xFF10B981).withValues(alpha: 0.16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        side: const BorderSide(
+                          color: Color(0xFF10B981),
+                          width: 1,
                         ),
-                        decoration: BoxDecoration(
-                          color: const Color(
-                            0xFF10B981,
-                          ).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: const Color(0xFF10B981),
-                            width: 1,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () {
+                          AppHaptics.selection();
+                          CropProfilesScreen.showCreateZone(
+                            context,
+                            farmProvider,
+                          );
+                        },
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
                           ),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.add, size: 14, color: Color(0xFF10B981)),
-                            SizedBox(width: 4),
-                            Text(
-                              '+ Zone Mới',
-                              style: TextStyle(
-                                color: Color(0xFF10B981),
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.add,
+                                size: 15,
+                                color: Color(0xFF34D399),
                               ),
-                            ),
-                          ],
+                              SizedBox(width: 4),
+                              Text(
+                                '+ Zone Mới',
+                                style: TextStyle(
+                                  color: Color(0xFF6EE7B7),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );
@@ -168,51 +188,62 @@ extension _HomeScreenTopBanners on HomeScreen {
 
                   final z = farmProvider.zones[index];
                   final isSelected = index == farmProvider.selectedZoneIndex;
-                  return InkWell(
-                    onTap: () => farmProvider.selectZone(index),
-                    borderRadius: BorderRadius.circular(20),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? const Color(0xFF10B981)
-                            : Colors.white.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
+                  return Semantics(
+                    button: true,
+                    selected: isSelected,
+                    child: Material(
+                      color: isSelected
+                          ? Colors.white
+                          : Colors.white.withValues(alpha: 0.14),
+                      elevation: isSelected ? 2 : 0,
+                      shadowColor: Colors.black.withValues(alpha: 0.15),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        side: BorderSide(
                           color: isSelected
-                              ? const Color(0xFF10B981)
-                              : Colors.white.withValues(alpha: 0.15),
+                              ? Colors.white
+                              : Colors.white.withValues(alpha: 0.24),
                           width: 1,
                         ),
                       ),
-                      child: Center(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (isSelected) ...[
-                              const Icon(
-                                Icons.check,
-                                size: 12,
-                                color: Color(0xFF062326),
-                              ),
-                              const SizedBox(width: 4),
-                            ],
-                            Text(
-                              z.name.split(' - ')[0],
-                              style: TextStyle(
-                                color: isSelected
-                                    ? const Color(0xFF062326)
-                                    : Colors.white,
-                                fontSize: 12,
-                                fontWeight: isSelected
-                                    ? FontWeight.bold
-                                    : FontWeight.w500,
-                              ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () {
+                          AppHaptics.selection();
+                          farmProvider.selectZone(index);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          child: Center(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isSelected) ...[
+                                  const Icon(
+                                    Icons.check,
+                                    size: 14,
+                                    color: Color(0xFF0B5E56),
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                Text(
+                                  z.name.split(' - ')[0],
+                                  style: TextStyle(
+                                    color: isSelected
+                                        ? const Color(0xFF0B5E56)
+                                        : Colors.white,
+                                    fontSize: 12.5,
+                                    fontWeight: isSelected
+                                        ? FontWeight.bold
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -237,25 +268,24 @@ extension _HomeScreenTopBanners on HomeScreen {
       // ─── FE-ALIGNED HERO SHOWCASE BANNER (banner.jpg) ───
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => ZoneDetailScreen(zone: zone)),
+        child: Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: Color(0xFFA7F3D0), width: 1.2),
           ),
-          child: Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFA7F3D0), width: 1.2),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF062326).withValues(alpha: 0.08),
-                  blurRadius: 14,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
+          elevation: 2,
+          shadowColor: const Color(0xFF0B5E56).withValues(alpha: 0.12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: zone.zoneId.isEmpty
+                ? null
+                : () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ZoneDetailScreen(zone: zone),
+                    ),
+                  ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -275,7 +305,7 @@ extension _HomeScreenTopBanners on HomeScreen {
                         fit: BoxFit.cover,
                         errorBuilder: (ctx, err, stack) => Container(
                           height: 140,
-                          color: const Color(0xFF062326),
+                          color: const Color(0xFF0B5E56),
                           child: const Center(
                             child: Icon(
                               Icons.eco,
@@ -294,7 +324,7 @@ extension _HomeScreenTopBanners on HomeScreen {
                               end: Alignment.bottomCenter,
                               colors: [
                                 Colors.black.withValues(alpha: 0.15),
-                                const Color(0xFF062326).withValues(alpha: 0.85),
+                                const Color(0xFF0B5E56).withValues(alpha: 0.85),
                               ],
                             ),
                           ),
@@ -311,7 +341,7 @@ extension _HomeScreenTopBanners on HomeScreen {
                           ),
                           decoration: BoxDecoration(
                             color: const Color(
-                              0xFF062326,
+                              0xFF0B5E56,
                             ).withValues(alpha: 0.85),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
@@ -421,7 +451,7 @@ extension _HomeScreenTopBanners on HomeScreen {
                   ),
                 ),
                 const Padding(
-                  padding: EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  padding: EdgeInsets.fromLTRB(12, 10, 12, 10),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -432,14 +462,14 @@ extension _HomeScreenTopBanners on HomeScreen {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: Color(0xFF047857),
-                            fontSize: 12,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
                       Icon(
                         Icons.chevron_right,
-                        size: 16,
+                        size: 17,
                         color: Color(0xFF047857),
                       ),
                     ],
@@ -488,7 +518,7 @@ class _FarmFieldDropdownSelectorState
         crossFadeState: _isExpanded
             ? CrossFadeState.showSecond
             : CrossFadeState.showFirst,
-        duration: const Duration(milliseconds: 220),
+        duration: AppDurations.of(context, AppDurations.normal),
         sizeCurve: Curves.easeInOut,
       ),
     );
@@ -505,15 +535,15 @@ class _FarmFieldDropdownSelectorState
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.08),
+          color: Colors.black.withValues(alpha: 0.18),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
         ),
         child: Row(
           children: [
             const Icon(
               Icons.corporate_fare,
-              color: Color(0xFF10B981),
+              color: Color(0xFF6EE7B7),
               size: 16,
             ),
             const SizedBox(width: 8),
@@ -526,16 +556,16 @@ class _FarmFieldDropdownSelectorState
                     TextSpan(
                       text: 'TRANG TRẠI: ',
                       style: const TextStyle(
-                        color: Color(0xFF94A3B8),
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
+                        color: AppColors.textOnDarkMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
                       ),
                       children: [
                         TextSpan(
                           text: farm.name,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 11.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -549,8 +579,8 @@ class _FarmFieldDropdownSelectorState
                     children: [
                       const Icon(
                         Icons.layers_outlined,
-                        color: Color(0xFF38BDF8),
-                        size: 11,
+                        color: Color(0xFF7DD3FC),
+                        size: 12,
                       ),
                       const SizedBox(width: 4),
                       Expanded(
@@ -559,9 +589,9 @@ class _FarmFieldDropdownSelectorState
                               ? 'Thửa: ${field.name}'
                               : 'Tất cả thửa ($totalFields lô đất)',
                           style: const TextStyle(
-                            color: Color(0xFFBAE6FD),
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w500,
+                            color: Color(0xFFE0F2FE),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -574,12 +604,12 @@ class _FarmFieldDropdownSelectorState
             ),
             const SizedBox(width: 6),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: const Color(0xFF10B981).withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(6),
+                color: Colors.white.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.3),
+                  color: Colors.white.withValues(alpha: 0.28),
                   width: 0.8,
                 ),
               ),
@@ -589,7 +619,7 @@ class _FarmFieldDropdownSelectorState
                   Text(
                     'Đổi / Lọc',
                     style: TextStyle(
-                      color: Color(0xFF10B981),
+                      color: Color(0xFFECFDF5),
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
                     ),
@@ -598,7 +628,7 @@ class _FarmFieldDropdownSelectorState
                   Icon(
                     Icons.keyboard_arrow_down,
                     size: 14,
-                    color: Color(0xFF10B981),
+                    color: Color(0xFFA7F3D0),
                   ),
                 ],
               ),
@@ -617,11 +647,9 @@ class _FarmFieldDropdownSelectorState
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
+        color: Colors.black.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: const Color(0xFF10B981).withValues(alpha: 0.4),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -631,33 +659,37 @@ class _FarmFieldDropdownSelectorState
             onTap: () => setState(() => _isExpanded = false),
             borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Row(
                     children: [
-                      Icon(Icons.tune, size: 13, color: Color(0xFF10B981)),
-                      SizedBox(width: 5),
+                      Icon(Icons.tune, size: 14, color: Color(0xFF6EE7B7)),
+                      SizedBox(width: 6),
                       Text(
                         'BỘ LỌC TRANG TRẠI & THỬA ĐẤT',
                         style: TextStyle(
-                          color: Color(0xFF94A3B8),
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
+                          color: AppColors.textOnDarkMuted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
                         ),
                       ),
                     ],
                   ),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
+                      horizontal: 8,
+                      vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.24),
+                        width: 0.8,
+                      ),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
@@ -665,16 +697,16 @@ class _FarmFieldDropdownSelectorState
                         Text(
                           'Thu gọn',
                           style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 10.5,
+                            color: Colors.white,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         SizedBox(width: 2),
                         Icon(
                           Icons.keyboard_arrow_up,
-                          size: 13,
-                          color: Colors.white70,
+                          size: 14,
+                          color: Colors.white,
                         ),
                       ],
                     ),
@@ -683,18 +715,18 @@ class _FarmFieldDropdownSelectorState
               ),
             ),
           ),
-          const Divider(height: 8, color: Colors.white12),
+          Divider(height: 10, color: Colors.white.withValues(alpha: 0.16)),
           // Farm Switcher Row
           InkWell(
             onTap: widget.onShowFarmModal,
             borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
               child: Row(
                 children: [
                   const Icon(
                     Icons.corporate_fare,
-                    color: Color(0xFF10B981),
+                    color: Color(0xFF6EE7B7),
                     size: 16,
                   ),
                   const SizedBox(width: 6),
@@ -705,9 +737,9 @@ class _FarmFieldDropdownSelectorState
                           const TextSpan(
                             text: 'TRANG TRẠI: ',
                             style: TextStyle(
-                              color: Color(0xFF94A3B8),
+                              color: AppColors.textOnDarkMuted,
                               fontSize: 11,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           TextSpan(
@@ -724,14 +756,19 @@ class _FarmFieldDropdownSelectorState
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
+                      horizontal: 8,
+                      vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(6),
+                      color: const Color(0xFF10B981).withValues(alpha: 0.28),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: const Color(0xFF6EE7B7).withValues(alpha: 0.55),
+                        width: 0.8,
+                      ),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
@@ -739,15 +776,16 @@ class _FarmFieldDropdownSelectorState
                         Text(
                           'Đổi Farm',
                           style: TextStyle(
-                            color: Color(0xFF10B981),
+                            color: Color(0xFFECFDF5),
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
+                        SizedBox(width: 2),
                         Icon(
                           Icons.keyboard_arrow_down,
-                          size: 12,
-                          color: Color(0xFF10B981),
+                          size: 13,
+                          color: Color(0xFFECFDF5),
                         ),
                       ],
                     ),
@@ -756,18 +794,18 @@ class _FarmFieldDropdownSelectorState
               ),
             ),
           ),
-          const Divider(height: 10, color: Colors.white12),
+          Divider(height: 10, color: Colors.white.withValues(alpha: 0.16)),
           // Field Switcher Row
           InkWell(
             onTap: widget.onShowFieldModal,
             borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
               child: Row(
                 children: [
                   const Icon(
                     Icons.layers_outlined,
-                    color: Color(0xFF38BDF8),
+                    color: Color(0xFF7DD3FC),
                     size: 16,
                   ),
                   const SizedBox(width: 6),
@@ -778,9 +816,9 @@ class _FarmFieldDropdownSelectorState
                           const TextSpan(
                             text: 'THỬA ĐẤT: ',
                             style: TextStyle(
-                              color: Color(0xFF94A3B8),
+                              color: AppColors.textOnDarkMuted,
                               fontSize: 11,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           TextSpan(
@@ -788,8 +826,8 @@ class _FarmFieldDropdownSelectorState
                                 field?.name ??
                                 'Tất cả các thửa ($totalFields lô đất)',
                             style: const TextStyle(
-                              color: Color(0xFFBAE6FD),
-                              fontSize: 11,
+                              color: Color(0xFFE0F2FE),
+                              fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -799,14 +837,19 @@ class _FarmFieldDropdownSelectorState
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
+                      horizontal: 8,
+                      vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0284C7).withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(6),
+                      color: const Color(0xFF0284C7).withValues(alpha: 0.34),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: const Color(0xFF7DD3FC).withValues(alpha: 0.55),
+                        width: 0.8,
+                      ),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
@@ -814,15 +857,16 @@ class _FarmFieldDropdownSelectorState
                         Text(
                           'Lọc Lô',
                           style: TextStyle(
-                            color: Color(0xFF38BDF8),
+                            color: Color(0xFFE0F2FE),
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
+                        SizedBox(width: 2),
                         Icon(
                           Icons.keyboard_arrow_down,
-                          size: 12,
-                          color: Color(0xFF38BDF8),
+                          size: 13,
+                          color: Color(0xFFE0F2FE),
                         ),
                       ],
                     ),

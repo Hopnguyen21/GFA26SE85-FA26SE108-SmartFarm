@@ -48,7 +48,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         title: const Text(
           'Chi tiết công việc',
@@ -70,7 +70,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               if (task != null) ...[
                 if (_error != null && !_loading)
                   _notice('Chưa tải được dữ liệu mới: $_error'),
-                _card(task, isOwner: provider.currentRole != 'FARMER'),
+                _card(task, isOwner: provider.currentRole == 'OWNER'),
               ] else if (!_loading) ...[
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 32),
@@ -109,38 +109,87 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     ),
   );
 
-  Widget _card(TaskModel task, {required bool isOwner}) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: const Color(0xFFE2E8F0)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          task.title,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          '${task.zoneName} · ${dueLabel(task.dueAtUtc).text}',
-          style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
-        ),
-        if ((task.description ?? '').isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(task.description!, style: const TextStyle(fontSize: 13)),
-        ],
-        if ((task.requirements ?? '').isNotEmpty) ...[
-          const SizedBox(height: 6),
+  Widget _card(TaskModel task, {required bool isOwner}) {
+    final titleSameAsZone =
+        task.title.trim().toLowerCase() == task.zoneName.trim().toLowerCase();
+    final subtitle = titleSameAsZone
+        ? dueLabel(task.dueAtUtc).text
+        : '${task.zoneName} · ${dueLabel(task.dueAtUtc).text}';
+    final req = formatTaskRequirements(
+      task.requirements,
+      description: task.description,
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Text(
-            'Yêu cầu: ${task.requirements!}',
+            task.title,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
             style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
           ),
+          if ((task.description ?? '').isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(task.description!, style: const TextStyle(fontSize: 13)),
+          ],
+          if (req != null && req.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.assignment_outlined,
+                        size: 14,
+                        color: Color(0xFF64748B),
+                      ),
+                      SizedBox(width: 5),
+                      Text(
+                        'Yêu cầu công việc:',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF334155),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    req,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: Color(0xFF475569),
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          TaskActions(task: task, isOwner: isOwner),
         ],
-        TaskActions(task: task, isOwner: isOwner),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }

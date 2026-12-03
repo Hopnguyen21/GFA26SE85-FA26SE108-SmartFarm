@@ -164,7 +164,7 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || widget.zone.zoneId != zoneId) return;
       setState(() {
         _error = userFacingError(e);
         _loading = false;
@@ -453,17 +453,51 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
             _row('Kết thúc thực tế', formatDate(s['actualEndDate'])),
           if (progress != null)
             _row('Tiến độ', '$progress%')
-          else if (timeProgress != null)
+          else if (timeProgress != null) ...[
             _row(
               'Tiến độ thời gian',
               '${timeProgress.percent}% · ngày ${timeProgress.day}/${timeProgress.totalDays}',
             ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 4),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: (timeProgress.percent / 100).clamp(0.0, 1.0),
+                  minHeight: 6,
+                  backgroundColor: const Color(0xFFD1FAE5),
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    Color(0xFF0B5E56),
+                  ),
+                ),
+              ),
+            ),
+          ],
           if (yieldKg != null) _row('Sản lượng', '$yieldKg kg'),
+          const SizedBox(height: 8),
           Wrap(
-            spacing: 4,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               TextButton.icon(
-                icon: const Icon(Icons.timeline, size: 16),
+                style: TextButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF0B5E56),
+                  side: const BorderSide(color: Color(0xFFA7F3D0)),
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                icon: const Icon(Icons.timeline, size: 15),
                 label: Text(
                   profileId == null ? 'Giai đoạn (thiếu hồ sơ)' : 'Giai đoạn',
                 ),
@@ -487,7 +521,7 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
               ),
               if (startBlocked)
                 const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                   child: Text(
                     'Zone đang có vụ đang canh tác: thu hoạch hoặc kết thúc vụ đó trước khi bắt đầu vụ này.',
                     style: TextStyle(fontSize: 12, color: Color(0xFFB45309)),
@@ -496,7 +530,7 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
               if (canStart)
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF15803D),
+                    backgroundColor: const Color(0xFF0B5E56),
                     foregroundColor: Colors.white,
                     minimumSize: const Size(0, 36),
                     padding: const EdgeInsets.symmetric(
@@ -506,13 +540,34 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  icon: const Icon(Icons.play_arrow, size: 18),
+                  icon: const Icon(Icons.play_arrow, size: 17),
                   label: const Text('Bắt đầu vụ'),
                   onPressed: () => _startSeason(s, seasonId),
                 ),
               if (canChangeStage)
-                TextButton.icon(
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF0B5E56),
+                    side: const BorderSide(color: Color(0xFFA7F3D0)),
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   icon: const Icon(Icons.skip_next_outlined, size: 16),
                   label: const Text('Chuyển giai đoạn'),
                   onPressed: () async {
@@ -525,8 +580,25 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                   },
                 ),
               if (open && seasonId != null)
-                TextButton.icon(
-                  icon: const Icon(Icons.calendar_month_outlined, size: 16),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF0B5E56),
+                    side: const BorderSide(color: Color(0xFFA7F3D0)),
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  icon: const Icon(Icons.calendar_month_outlined, size: 15),
                   label: const Text('Lịch tưới theo ngày'),
                   onPressed: () => Navigator.push(
                     context,
@@ -539,8 +611,24 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                   ),
                 ),
               if (canRecord)
-                TextButton.icon(
-                  icon: const Icon(Icons.scale_outlined, size: 16),
+                FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFD1FAE5),
+                    foregroundColor: const Color(0xFF065F46),
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  icon: const Icon(Icons.scale_outlined, size: 15),
                   label: Text(
                     yieldKg == null ? 'Ghi sản lượng' : 'Sửa sản lượng',
                   ),
@@ -559,9 +647,14 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
             ],
           ),
           if (statusCode == 'InProgress' && canYield)
-            const Text(
-              'Kết thúc vụ: dùng "Ghi sản lượng" và tích "Kết thúc vụ".',
-              style: TextStyle(fontSize: 10.5, color: _muted),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                isHarvest
+                    ? 'Kết thúc vụ: dùng "Ghi sản lượng" và tích "Kết thúc vụ".'
+                    : 'Nút "Ghi sản lượng" (kết thúc vụ) hiện khi vụ tới giai đoạn thu hoạch.',
+                style: const TextStyle(fontSize: 10.5, color: _muted),
+              ),
             ),
         ],
       ),

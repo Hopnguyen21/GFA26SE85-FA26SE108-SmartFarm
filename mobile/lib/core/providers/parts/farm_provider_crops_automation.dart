@@ -51,7 +51,10 @@ extension FarmProviderCropsAutomation on FarmProvider {
 
   /// Bật/tắt rule qua API. Trả về thông báo lỗi, hoặc null khi thành công.
   Future<String?> toggleAutomationRule(String ruleId) async {
-    final rule = _automationRules.firstWhere((r) => r.ruleId == ruleId);
+    final rule = _automationRules
+        .where((r) => r.ruleId == ruleId)
+        .firstOrNull;
+    if (rule == null) return 'Không tìm thấy quy tắc tự động này.';
     final raw = rule.raw;
     if (raw == null || rule.zoneId == null)
       return 'Rule này chưa có trên hệ thống.';
@@ -82,6 +85,41 @@ extension FarmProviderCropsAutomation on FarmProvider {
     }
   }
 
+  /// Cập nhật AutoRule qua PUT /zones/{zoneId}/rules/{ruleId}. Trả về thông báo lỗi, null nếu thành công.
+  Future<String?> updateAutomationRule(
+    String zoneId,
+    String ruleId,
+    Map<String, dynamic> body,
+  ) async {
+    try {
+      await AutomationApi.updateAutoRule(zoneId, ruleId, body);
+      await _loadInventoryAndRules();
+      _notify();
+      return null;
+    } catch (e) {
+      return userFacingError(e);
+    }
+  }
+
+  /// Xóa mềm (lưu trữ) AutoRule qua DELETE /zones/{zoneId}/rules/{ruleId}. Trả về thông báo lỗi, null nếu thành công.
+  Future<String?> archiveAutomationRule(String ruleId) async {
+    final rule = _automationRules
+        .where((r) => r.ruleId == ruleId)
+        .firstOrNull;
+    final zoneId = rule?.zoneId;
+    if (zoneId == null || zoneId.isEmpty) {
+      return 'Không xác định được Zone của luật tự động.';
+    }
+    try {
+      await AutomationApi.archiveAutoRule(zoneId, ruleId);
+      _automationRules.removeWhere((r) => r.ruleId == ruleId);
+      _notify();
+      return null;
+    } catch (e) {
+      return userFacingError(e);
+    }
+  }
+
   /// Cập nhật dải ngưỡng tự động cho Zone và tự động sinh / cập nhật AutoRule tương ứng
   Future<String?> updateZoneThresholds({
     required String zoneId,
@@ -96,6 +134,7 @@ extension FarmProviderCropsAutomation on FarmProvider {
         maxSoil: maxSoil,
         maxTemp: maxTemp,
       );
+      unawaited(refreshSchedulesAndRules());
       return null;
     } catch (e) {
       return userFacingError(e);

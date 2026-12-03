@@ -25,6 +25,19 @@ class EstimateSnapshotDialog extends StatelessWidget {
     }
   }
 
+  num _asNum(Object? v) {
+    if (v is num) return v;
+    return num.tryParse('${v ?? ''}') ?? 0;
+  }
+
+  String _roleLabel(String role) => switch (role.toLowerCase()) {
+    'sensornode' || 'sensor_node' => 'Node cảm biến',
+    'actuatornode' || 'actuator_node' => 'Node chấp hành',
+    'gateway' => 'Bộ điều khiển trung tâm (Gateway)',
+    '' => 'Thiết bị',
+    _ => role,
+  };
+
   String _formatVnd(num value) {
     final s = value.round().toString();
     final parts = <String>[];
@@ -148,7 +161,7 @@ class EstimateSnapshotDialog extends StatelessWidget {
                               Expanded(
                                 child: _statCard(
                                   'Diện tích',
-                                  '${_formatNumber(data['areaM2'] ?? 0)} m²',
+                                  '${_formatNumber(_asNum(data['areaM2']))} m²',
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -217,7 +230,7 @@ class EstimateSnapshotDialog extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  _formatVnd(data['totalCostVnd'] ?? 0),
+                                  _formatVnd(_asNum(data['totalCostVnd'])),
                                   style: const TextStyle(
                                     fontSize: 19,
                                     fontWeight: FontWeight.w900,
@@ -252,22 +265,18 @@ class EstimateSnapshotDialog extends StatelessWidget {
                               borderRadius: BorderRadius.circular(12),
                               child: Column(
                                 children: [
-                                  for (
-                                    int i = 0;
-                                    i <
-                                        (data['estimateItems'] as List? ??
-                                                const [])
-                                            .length;
-                                    i++
-                                  ) ...[
-                                    if (i > 0)
+                                  for (final entry in (data['estimateItems']
+                                              as List? ??
+                                          const [])
+                                      .whereType<Map>()
+                                      .indexed) ...[
+                                    if (entry.$1 > 0)
                                       const Divider(
                                         height: 1,
                                         color: Color(0xFFF1F5F9),
                                       ),
                                     _itemRow(
-                                      (data['estimateItems'] as List)[i]
-                                          as Map<String, dynamic>,
+                                      Map<String, dynamic>.from(entry.$2),
                                     ),
                                   ],
                                 ],
@@ -347,10 +356,13 @@ class EstimateSnapshotDialog extends StatelessWidget {
   }
 
   Widget _itemRow(Map<String, dynamic> item) {
-    final name = '${item['name'] ?? item['role'] ?? ''}';
     final role = '${item['role'] ?? ''}';
+    final name = '${item['name'] ?? _roleLabel(role)}';
     final qty = item['quantity'] ?? 1;
-    final unitPrice = item['unitPrice'] as num?;
+    final rawPrice = item['unitPrice'];
+    final unitPrice = rawPrice is num
+        ? rawPrice
+        : num.tryParse('${rawPrice ?? ''}');
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -371,7 +383,7 @@ class EstimateSnapshotDialog extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '$role · $qty thiết bị',
+                  '${_roleLabel(role)} · $qty thiết bị',
                   style: const TextStyle(
                     fontSize: 11,
                     color: Color(0xFF64748B),

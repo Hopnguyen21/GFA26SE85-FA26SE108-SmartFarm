@@ -49,6 +49,23 @@ class ZoneTelemetrySnapshot {
 
   bool get isEmpty => metrics.isEmpty;
 
+  /// Cùng số đo nhưng không còn coi là mới (dùng khi app không làm mới được nữa).
+  ZoneTelemetrySnapshot asStale() => ZoneTelemetrySnapshot(
+    latestReceivedAtUtc: latestReceivedAtUtc,
+    hasFreshTelemetry: false,
+    metrics: {
+      for (final e in metrics.entries)
+        e.key: TelemetryMetric(
+          code: e.value.code,
+          value: e.value.value,
+          unit: e.value.unit,
+          capturedAtUtc: e.value.capturedAtUtc,
+          isFresh: false,
+          thresholdStatus: e.value.thresholdStatus,
+        ),
+    },
+  );
+
   factory ZoneTelemetrySnapshot.fromJson(Map<String, dynamic> j) {
     final metrics = <String, TelemetryMetric>{};
     for (final m in jsonList(jsonField(j, 'metrics'))) {

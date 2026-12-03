@@ -36,7 +36,9 @@ extension FarmProviderChatSchedules on FarmProvider {
         zoneIds.map((id) => AutomationApi.fetchZoneSchedules(id)),
       );
       final list = lists.expand((x) => x).toList();
-      if (zoneId != null) {
+      if (zoneId == null && targetFarm != _selectedFarmId) {
+        // Đã đổi trang trại trong lúc chờ: bỏ kết quả, lượt tải của trang trại mới sẽ cập nhật.
+      } else if (zoneId != null) {
         // Chỉ làm mới một Zone: thay lịch của Zone đó, giữ lịch các Zone khác.
         final z = zoneId.toLowerCase();
         _schedules = [
@@ -102,6 +104,53 @@ extension FarmProviderChatSchedules on FarmProvider {
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Xóa mềm (lưu trữ) một lịch tưới qua DELETE /zones/{zoneId}/schedules/{scheduleId}. Trả về thông báo lỗi, null nếu thành công.
+  Future<String?> archiveSchedule(
+    String scheduleId, {
+    required String zoneId,
+  }) async {
+    if (zoneId.isEmpty) return 'Không xác định được Zone của lịch tưới.';
+    try {
+      await AutomationApi.archiveSchedule(zoneId, scheduleId);
+      _schedules.removeWhere((s) => s.scheduleId == scheduleId);
+      _notify();
+      await fetchSchedules(zoneId: zoneId);
+      return null;
+    } catch (e) {
+      return userFacingError(e);
+    }
+  }
+
+  /// Cập nhật nội dung lịch tưới qua PUT /zones/{zoneId}/schedules/{scheduleId}. Trả về thông báo lỗi, null nếu thành công.
+  Future<String?> updateScheduleDetails({
+    required String zoneId,
+    required String scheduleId,
+    required String name,
+    required String cronExpression,
+    required int durationSeconds,
+    required bool enableRainDelay,
+    required double rainThresholdPercent,
+    required bool isActive,
+  }) async {
+    if (zoneId.isEmpty) return 'Không xác định được Zone của lịch tưới.';
+    try {
+      await AutomationApi.updateSchedule(
+        zoneId,
+        scheduleId,
+        name: name,
+        cronExpression: cronExpression,
+        durationSeconds: durationSeconds,
+        enableRainDelay: enableRainDelay,
+        rainThresholdPercent: rainThresholdPercent,
+        isActive: isActive,
+      );
+      await fetchSchedules(zoneId: zoneId);
+      return null;
+    } catch (e) {
+      return userFacingError(e);
     }
   }
 }

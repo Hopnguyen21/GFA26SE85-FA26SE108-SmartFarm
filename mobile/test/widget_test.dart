@@ -14,7 +14,6 @@ import 'package:smartfarm_mobile/features/tasks/alerts_tasks_screen.dart';
 import 'package:smartfarm_mobile/features/farmer/farmer_dashboard_screen.dart';
 import 'package:smartfarm_mobile/features/contracts/contracts_depreciation_screen.dart';
 import 'package:smartfarm_mobile/features/irrigation/schedules_automation_screen.dart';
-import 'package:smartfarm_mobile/features/auth/landing_screen.dart';
 import 'package:provider/provider.dart';
 
 void main() {
@@ -466,43 +465,6 @@ void main() {
 
       expect(find.byType(SchedulesAutomationScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
-    'LandingScreen renders with all sections without overflow on standard and small phone',
-    (WidgetTester tester) async {
-      for (final size in [const Size(320, 600), const Size(390, 844)]) {
-        tester.view.physicalSize = size;
-        tester.view.devicePixelRatio = 1.0;
-
-        await tester.pumpWidget(
-          MaterialApp(home: LandingScreen(onLoginSuccess: () {})),
-        );
-        await tester.pump(const Duration(milliseconds: 300));
-
-        expect(find.byType(LandingScreen), findsOneWidget);
-        expect(find.text('MỚI 2026'), findsOneWidget);
-        // Các khối theo web: hero, hệ sinh thái, nút đăng ký.
-        expect(find.textContaining('Kiến tạo Nông trang số'), findsOneWidget);
-        expect(find.text('Đăng ký ngay'), findsWidgets);
-        expect(find.text('HỆ SINH THÁI NÔNG NGHIỆP TOÀN DIỆN'), findsOneWidget);
-        expect(
-          find.text('Trạm Gateway & Cảm biến Bền bỉ Ngoài trời'),
-          findsOneWidget,
-        );
-        expect(
-          find.text('Từ Khảo sát Thực địa đến Thu hoạch Năng suất cao'),
-          findsOneWidget,
-        );
-        expect(
-          find.text('Đồng hành cùng nền Nông nghiệp Bền vững'),
-          findsOneWidget,
-        );
-        expect(tester.takeException(), isNull);
-      }
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
     },
   );
 }

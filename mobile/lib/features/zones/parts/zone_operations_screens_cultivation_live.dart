@@ -77,7 +77,7 @@ class _ZoneCultivationLiveState extends State<ZoneCultivationLive> {
                 color: done
                     ? _green
                     : current
-                    ? const Color(0xFF062326)
+                    ? const Color(0xFF0B5E56)
                     : const Color(0xFFF1F5F9),
               ),
               child: Icon(
