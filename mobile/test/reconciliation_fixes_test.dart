@@ -212,17 +212,20 @@ void main() {
     test(
       'Owner role has full control over all zones and calls users list',
       () async {
+        ApiService.setTokens(
+          accessToken: 'token-owner',
+          refreshToken: 'ref-owner',
+          email: 'owner@smartfarm.vn',
+          role: 'FarmOwner',
+        );
         handler = (r) {
           if (r.url.path == '/api/v1/users/me') {
-            return http.Response(
-              jsonEncode({
-                'userId': 'owner-001',
-                'fullName': 'Chủ Trang Trại A',
-                'email': 'owner@smartfarm.vn',
-                'role': 'FarmOwner',
-              }),
-              200,
-            );
+            return jsonResp({
+              'userId': 'owner-001',
+              'fullName': 'Chủ Trang Trại A',
+              'email': 'owner@smartfarm.vn',
+              'role': 'FarmOwner',
+            });
           }
           if (r.url.path == '/api/v1/farms') {
             return http.Response(

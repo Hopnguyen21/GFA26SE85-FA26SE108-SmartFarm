@@ -39,9 +39,26 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final provider = Provider.of<FarmProvider>(context, listen: false);
       _fetchLiveHistory(provider.currentZone.zoneId);
     });
+  }
+
+  static String _deviceTypeLabel(String raw) => switch (raw.toLowerCase()) {
+    'sensornode' || 'sensor' => 'Cảm biến',
+    'actuatornode' || 'actuator' => 'Điều khiển',
+    'gateway' => 'Gateway',
+    _ => 'Thiết bị',
+  };
+
+  static String _deviceDisplayLabel(Map<String, dynamic> d, int index) {
+    final name = '${d['deviceName'] ?? d['name'] ?? ''}'.trim();
+    final typeLabel = _deviceTypeLabel('${d['deviceType'] ?? ''}');
+    if (name.isNotEmpty) return '$name ($typeLabel)';
+    final hw = '${d['hardwareAddress'] ?? d['serialNumber'] ?? ''}'.trim();
+    if (hw.isNotEmpty) return '$typeLabel $hw';
+    return '$typeLabel #${index + 1}';
   }
 
   Future<void> _fetchLiveHistory(String zoneId) async {
@@ -49,11 +66,14 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
     if (_lastLoadedZoneId != zoneId) {
       _lastLoadedZoneId = zoneId;
       _selectedDeviceId = null;
+      _zoneDevices = const [];
       try {
         final devs = await FarmApi.getDeviceMapLocations(zoneId);
-        if (mounted) setState(() => _zoneDevices = devs);
+        if (!mounted || _lastLoadedZoneId != zoneId) return;
+        setState(() => _zoneDevices = devs);
       } catch (_) {}
     }
+    if (!mounted || _lastLoadedZoneId != zoneId) return;
     final seq = ++_historySeq;
     final key = historyKey(
       zoneId,
@@ -152,6 +172,13 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
   Widget build(BuildContext context) {
     final provider = Provider.of<FarmProvider>(context);
     final zoneId = provider.currentZone.zoneId;
+    if (zoneId.isNotEmpty && !_isLoadingLive && _lastLoadedZoneId != zoneId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_isLoadingLive && _lastLoadedZoneId != zoneId) {
+          _fetchLiveHistory(zoneId);
+        }
+      });
+    }
 
     final currentData = _liveData ?? const <double>[];
     final currentLabels = _liveLabels ?? const <String>[];
@@ -223,7 +250,7 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         elevation: 0,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -345,7 +372,12 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                     Expanded(
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String?>(
-                          value: _selectedDeviceId,
+                          value: _selectedDeviceId != null &&
+                                  _zoneDevices.any(
+                                    (d) => '${d['deviceId']}' == _selectedDeviceId,
+                                  )
+                              ? _selectedDeviceId
+                              : null,
                           isDense: true,
                           isExpanded: true,
                           style: const TextStyle(
@@ -357,11 +389,11 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                               value: null,
                               child: Text('Tất cả thiết bị trong Zone'),
                             ),
-                            for (final d in _zoneDevices)
+                            for (var i = 0; i < _zoneDevices.length; i++)
                               DropdownMenuItem(
-                                value: '${d['deviceId']}',
+                                value: '${_zoneDevices[i]['deviceId']}',
                                 child: Text(
-                                  '${d['name'] ?? d['serialNumber'] ?? d['deviceId']} (${d['deviceType'] ?? 'Node'})',
+                                  _deviceDisplayLabel(_zoneDevices[i], i),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -527,7 +559,7 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF062326),
+                            color: Color(0xFF0B5E56),
                           ),
                         ),
                       ],
@@ -730,7 +762,9 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                           ),
                           borderData: FlBorderData(show: false),
                           minX: 0,
-                          maxX: (currentData.length - 1).toDouble(),
+                          maxX: currentData.length > 1
+                              ? (currentData.length - 1).toDouble()
+                              : 1.0,
                           minY: minY,
                           maxY: maxY,
                           lineBarsData: [
@@ -743,7 +777,9 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                               color: chartColor,
                               barWidth: 2.5,
                               isStrokeCapRound: true,
-                              dotData: const FlDotData(show: false),
+                              dotData: FlDotData(
+                                show: currentData.length == 1,
+                              ),
                               belowBarData: BarAreaData(
                                 show: true,
                                 color: chartColor.withValues(alpha: 0.1),

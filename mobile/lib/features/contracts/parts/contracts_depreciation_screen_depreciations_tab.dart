@@ -28,10 +28,10 @@ extension _ContractsDepreciationScreenStateDepreciationsTab
     final alertFullyDepreciated = _depreciations
         .where((d) => d.remainingMonths <= 0)
         .toList();
-    final totalAlerts =
-        alertNearRenewal.length +
-        alertExpiringSoon.length +
-        alertFullyDepreciated.length;
+    // Đếm theo thiết bị (cùng điều kiện với bộ lọc ALERTS): một thiết bị dính nhiều cảnh báo chỉ tính một.
+    final totalAlerts = _depreciations
+        .where((d) => d.isNearContractRenewal || d.remainingMonths <= 3)
+        .length;
 
     final filtered = _depreciations.where((d) {
       if (_depreciationStatusFilter == 'ALERTS') {
@@ -51,14 +51,14 @@ extension _ContractsDepreciationScreenStateDepreciationsTab
       color: const Color(0xFF10B981),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
         children: [
           // Depreciation Summary
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF062326), Color(0xFF0D474A)],
+                colors: [Color(0xFF0B5E56), Color(0xFF117A6B)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -87,70 +87,89 @@ extension _ContractsDepreciationScreenStateDepreciationsTab
                 ),
                 const SizedBox(height: 12),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Nguyên giá đầu tư',
-                          style: TextStyle(
-                            color: Color(0xFF94A3B8),
-                            fontSize: 11,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Nguyên giá đầu tư',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Color(0xFF94A3B8),
+                              fontSize: 11,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          currencyFormat.format(totalOriginalCost),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
+                          const SizedBox(height: 2),
+                          Text(
+                            currencyFormat.format(totalOriginalCost),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Đã trích khấu hao',
-                          style: TextStyle(
-                            color: Color(0xFF94A3B8),
-                            fontSize: 11,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Đã trích khấu hao',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Color(0xFF94A3B8),
+                              fontSize: 11,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          currencyFormat.format(totalAccumulated),
-                          style: const TextStyle(
-                            color: Color(0xFFFCD34D),
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
+                          const SizedBox(height: 2),
+                          Text(
+                            currencyFormat.format(totalAccumulated),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFFFCD34D),
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        const Text(
-                          'Giá trị còn lại',
-                          style: TextStyle(
-                            color: Color(0xFF94A3B8),
-                            fontSize: 11,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          const Text(
+                            'Giá trị còn lại',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Color(0xFF94A3B8),
+                              fontSize: 11,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          currencyFormat.format(totalCurrentBookValue),
-                          style: const TextStyle(
-                            color: Color(0xFF34D399),
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
+                          const SizedBox(height: 2),
+                          Text(
+                            currencyFormat.format(totalCurrentBookValue),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFF34D399),
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -186,13 +205,15 @@ extension _ContractsDepreciationScreenStateDepreciationsTab
                         size: 20,
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        'CẢNH BÁO KHẤU HAO & HAO MÒN ($totalAlerts THIẾT BỊ)',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFB45309),
-                          letterSpacing: 0.5,
+                      Expanded(
+                        child: Text(
+                          'CẢNH BÁO KHẤU HAO & HAO MÒN ($totalAlerts THIẾT BỊ)',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFB45309),
+                            letterSpacing: 0.5,
+                          ),
                         ),
                       ),
                     ],

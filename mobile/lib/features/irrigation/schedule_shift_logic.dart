@@ -98,7 +98,7 @@ Set<String> conflictingScheduleIds(Iterable<ScheduleModel> list) {
   for (var i = 0; i < active.length; i++) {
     for (var j = i + 1; j < active.length; j++) {
       final a = active[i], b = active[j];
-      if (a.zoneId != b.zoneId) continue;
+      if (a.zoneId.toLowerCase() != b.zoneId.toLowerCase()) continue;
       if (!a.daysOfWeek.any(b.daysOfWeek.contains)) continue;
       final a0 = minutesOfDay(a.startTime)!;
       final b0 = minutesOfDay(b.startTime)!;

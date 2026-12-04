@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../core/services/api_service.dart';
+import '../../core/widgets/wheel_time_picker.dart';
 import '../zones/profile_irrigation_logic.dart';
 import '../../core/utils/user_error.dart';
 
@@ -221,7 +222,7 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
       return Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF062326),
+          backgroundColor: const Color(0xFF0B5E56),
           foregroundColor: Colors.white,
           title: const Text(
             'Lịch tưới',
@@ -253,7 +254,7 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
       return Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF062326),
+          backgroundColor: const Color(0xFF0B5E56),
           foregroundColor: Colors.white,
           title: const Text(
             'Lịch tưới',
@@ -321,7 +322,7 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
             ),
           ],
         ),
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
         actions: [
@@ -907,31 +908,32 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
                           ),
                         ),
                       ),
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          minimumSize: const Size(50, 24),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        icon: const Icon(
-                          Icons.edit,
-                          size: 13,
-                          color: Color(0xFF0284C7),
-                        ),
-                        label: const Text(
-                          'Sửa lịch',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
+                      if (_canEditSchedule)
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(50, 24),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          icon: const Icon(
+                            Icons.edit,
+                            size: 13,
                             color: Color(0xFF0284C7),
                           ),
+                          label: const Text(
+                            'Sửa lịch',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF0284C7),
+                            ),
+                          ),
+                          onPressed: () => _showEditDayBottomSheet(
+                            context,
+                            _selectedCalendarDay,
+                            selectedStage,
+                          ),
                         ),
-                        onPressed: () => _showEditDayBottomSheet(
-                          context,
-                          _selectedCalendarDay,
-                          selectedStage,
-                        ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -944,46 +946,46 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
                   // Các nút tác vụ nhanh
                   Row(
                     children: [
-                      ...[
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            icon: const Icon(Icons.refresh, size: 14),
-                            label: const Text(
-                              'Tải lại từ máy chủ',
-                              style: TextStyle(fontSize: 11),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFFDC2626),
-                              side: const BorderSide(color: Color(0xFFFCA5A5)),
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                            onPressed: _loadSchedule,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
                       Expanded(
                         child: OutlinedButton.icon(
-                          icon: const Icon(Icons.copy_all, size: 14),
+                          icon: const Icon(Icons.refresh, size: 14),
                           label: const Text(
-                            'Áp dụng cả giai đoạn',
+                            'Tải lại từ máy chủ',
                             style: TextStyle(fontSize: 11),
                           ),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF0284C7),
-                            side: const BorderSide(color: Color(0xFFBAE6FD)),
+                            foregroundColor: const Color(0xFFDC2626),
+                            side: const BorderSide(color: Color(0xFFFCA5A5)),
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8),
                             ),
                           ),
-                          onPressed: () =>
-                              _applyToCurrentStage(_selectedCalendarDay),
+                          onPressed: _loadSchedule,
                         ),
                       ),
+                      if (_canEditSchedule) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.copy_all, size: 14),
+                            label: const Text(
+                              'Áp dụng cả giai đoạn',
+                              style: TextStyle(fontSize: 11),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF0284C7),
+                              side: const BorderSide(color: Color(0xFFBAE6FD)),
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            onPressed: () =>
+                                _applyToCurrentStage(_selectedCalendarDay),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
 

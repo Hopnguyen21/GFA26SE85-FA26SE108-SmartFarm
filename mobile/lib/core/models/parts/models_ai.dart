@@ -7,9 +7,14 @@ class AiRecCard {
   final String title;
   final String text;
   final String reasoning;
-  final int confidence;
+
+  /// Độ tin cậy (%) do backend trả; null khi không có, giao diện không tự đặt con số.
+  final int? confidence;
   final String type;
   final String? proposedAction;
+
+  /// Mã thiết bị chấp hành mà khuyến nghị sẽ điều khiển khi được duyệt.
+  final String? actuatorId;
   final int? durationSeconds;
   final DateTime? validUntilUtc;
   String status;
@@ -30,6 +35,7 @@ class AiRecCard {
     required this.type,
     required this.status,
     this.proposedAction,
+    this.actuatorId,
     this.durationSeconds,
     this.validUntilUtc,
     this.commandStatus,
@@ -43,12 +49,11 @@ class AiRecCard {
               ? ((raw['confidenceScore'] as num) > 1
                     ? (raw['confidenceScore'] as num)
                     : (raw['confidenceScore'] as num) * 100)
-              : 85);
+              : null);
     final limitations = raw['limitations'];
     final reasoning = limitations is List
         ? limitations.join('; ')
-        : (raw['reasoning']?.toString() ??
-              'Dựa trên bối cảnh cảm biến và quy chuẩn VietGAP');
+        : (raw['reasoning']?.toString() ?? '');
     return AiRecCard(
       id: raw['recommendationId']?.toString() ?? raw['id']?.toString() ?? '',
       title: cleanTechnicalIds(
@@ -56,17 +61,20 @@ class AiRecCard {
             raw['title']?.toString() ??
             'Khuyến nghị Vi khí hậu',
       ),
-      text: cleanTechnicalIds(
-        raw['details']?.toString() ??
-            raw['summary']?.toString() ??
-            raw['recommendationText']?.toString() ??
-            '',
+      text: localizeAiMissingData(
+        cleanTechnicalIds(
+          raw['details']?.toString() ??
+              raw['summary']?.toString() ??
+              raw['recommendationText']?.toString() ??
+              '',
+        ),
       ),
-      reasoning: cleanTechnicalIds(reasoning),
-      confidence: conf.round(),
-      type: raw['recommendationType']?.toString() ?? 'NÔNG HỌC VIETGAP',
+      reasoning: localizeAiMissingData(cleanTechnicalIds(reasoning)),
+      confidence: conf?.round(),
+      type: raw['recommendationType']?.toString() ?? 'Khuyến nghị AI',
       status: (raw['status']?.toString() ?? 'READY').toUpperCase(),
       proposedAction: raw['proposedAction']?.toString(),
+      actuatorId: raw['proposedActuatorId']?.toString(),
       durationSeconds: (raw['proposedDurationSeconds'] as num?)?.toInt(),
       validUntilUtc: DateTime.tryParse(raw['validUntilUtc']?.toString() ?? ''),
       commandStatus: raw['commandStatus']?.toString(),
@@ -82,18 +90,43 @@ class AiRecCard {
   int get minutes =>
       durationSeconds != null ? (durationSeconds! / 60).round() : 0;
 
-  String get actionLabel => switch (proposedAction) {
-    'TurnOn' => 'Bật máy bơm tưới nước',
-    'TurnOff' => 'Tắt máy bơm tưới',
-    final a? => a,
-    null => 'Điều khiển thiết bị',
-  };
+  /// Hành động đề xuất kèm đúng thiết bị: ưu tiên tên thiết bị, không có thì gọi theo loại.
+  String actionLabel({String? deviceType, String? deviceName}) {
+    final target = deviceName ?? aiDeviceNoun(deviceType);
+    return switch (proposedAction) {
+      'TurnOn' => 'Bật $target',
+      'TurnOff' => 'Tắt $target',
+      final a? => a,
+      null => 'Điều khiển thiết bị',
+    };
+  }
 
-  String get approveLabel => switch (proposedAction) {
-    'TurnOn' => 'Duyệt bật bơm (${durationSeconds != null ? minutes : 10}p)',
-    'TurnOff' => 'Duyệt tắt bơm',
-    _ => 'Duyệt $actionLabel',
-  };
+  /// Chữ trên nút duyệt, gọi đúng loại thiết bị sẽ được điều khiển.
+  String approveLabel({String? deviceType}) {
+    final noun = aiDeviceNoun(deviceType);
+    // Chỉ ghi thời lượng khi đề xuất có thời lượng thật; dưới một phút ghi bằng giây.
+    final seconds = durationSeconds;
+    final time = seconds == null
+        ? ''
+        : ' (${seconds < 60 ? '${seconds}s' : '${minutes}p'})';
+    return switch (proposedAction) {
+      'TurnOn' => 'Duyệt bật $noun$time',
+      'TurnOff' => 'Duyệt tắt $noun',
+      _ => 'Duyệt ${actionLabel(deviceType: deviceType)}',
+    };
+  }
+}
+
+/// Loại thiết bị chấp hành (IrrigationPump, VentilationFan, MistSprayer, Valve, GrowLight...) thành tên gọi ngắn.
+/// Không biết loại thì gọi là "thiết bị", không đoán là bơm.
+String aiDeviceNoun(String? actuatorType) {
+  final type = (actuatorType ?? '').toLowerCase();
+  if (type.contains('pump')) return 'bơm';
+  if (type.contains('fan')) return 'quạt';
+  if (type.contains('mist')) return 'phun sương';
+  if (type.contains('valve')) return 'van';
+  if (type.contains('light')) return 'đèn';
+  return 'thiết bị';
 }
 
 class ChatMessageModel {

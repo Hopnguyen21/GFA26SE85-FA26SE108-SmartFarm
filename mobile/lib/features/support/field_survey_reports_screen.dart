@@ -239,7 +239,7 @@ class _FieldSurveyReportsScreenState extends State<FieldSurveyReportsScreen> {
     return Scaffold(
       backgroundColor: AppColors.surfaceMuted,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         title: const Text(
           'Báo cáo khảo sát thực địa',

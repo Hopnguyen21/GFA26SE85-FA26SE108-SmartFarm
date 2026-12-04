@@ -10,7 +10,8 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
     return;
   }
   final nextZoneNum = provider.zones.length + 1;
-  final nameController = TextEditingController(text: 'Nhà màng 0$nextZoneNum');
+  final nameController = TextEditingController(text: 'Khu vực 0$nextZoneNum');
+  var autoName = nameController.text;
   final areaController = TextEditingController();
   String?
   selectedFarmerId; // không bắt buộc: gán nhân công qua quyền Zone sau khi tạo
@@ -175,7 +176,7 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
                           textInputAction: TextInputAction.next,
                           decoration: const InputDecoration(
                             labelText: 'Tên Zone *',
-                            hintText: 'Ví dụ: Nhà màng 04',
+                            hintText: 'Ví dụ: Khu vực 04',
                             prefixIcon: Icon(Icons.edit_outlined, size: 20),
                           ),
                         ),
@@ -308,9 +309,12 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
                               },
                               onRegionNameResolved: (regionShortName) {
                                 final newName =
-                                    'Nhà màng 0$nextZoneNum - Khu $regionShortName';
-                                if (nameController.text != newName) {
+                                    'Khu vực 0$nextZoneNum - Khu $regionShortName';
+                                // Chỉ tự đặt tên khi người dùng chưa tự gõ.
+                                if (nameController.text.trim().isEmpty ||
+                                    nameController.text == autoName) {
                                   nameController.text = newName;
+                                  autoName = newName;
                                 }
                               },
                             );
@@ -454,15 +458,16 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
                             listenable: cropPlan,
                             builder: (buttonContext, _) {
                               final selection = cropPlan.selection;
+                              // Không tạo vụ thì vẫn tạo được Zone; bật tạo vụ thì phải điền đủ.
                               final canCreateZone =
-                                  createSeason &&
-                                  selection.active &&
-                                  selection.cropId != null &&
-                                  selection.profileId != null &&
-                                  !seasonEnd.isBefore(
-                                    minSeasonEnd(seasonStart),
-                                  ) &&
-                                  cropPlan.validate() == null;
+                                  !createSeason ||
+                                  (selection.active &&
+                                      selection.cropId != null &&
+                                      selection.profileId != null &&
+                                      !seasonEnd.isBefore(
+                                        minSeasonEnd(seasonStart),
+                                      ) &&
+                                      cropPlan.validate() == null);
                               return ElevatedButton.icon(
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: const Color(0xFF10B981),
@@ -479,19 +484,21 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
                                     ? null
                                     : () async {
                                         // Hồ sơ cây không hợp lệ thì dừng NGAY, trước khi tạo Zone (tránh Zone mồ côi).
-                                        final planError = cropPlan.validate();
-                                        if (planError != null) {
-                                          ScaffoldMessenger.of(
-                                            context,
-                                          ).showSnackBar(
-                                            SnackBar(
-                                              content: Text(planError),
-                                              backgroundColor: const Color(
-                                                0xFFB45309,
+                                        if (createSeason) {
+                                          final planError = cropPlan.validate();
+                                          if (planError != null) {
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              SnackBar(
+                                                content: Text(planError),
+                                                backgroundColor: const Color(
+                                                  0xFFB45309,
+                                                ),
                                               ),
-                                            ),
-                                          );
-                                          return;
+                                            );
+                                            return;
+                                          }
                                         }
                                         // Kiểm tra tính hợp lệ toàn diện của ranh giới Zone (số đỉnh, tự cắt, lòi ra ngoài Thửa đất mẹ, đè lên Zone khác)
                                         if (currentZonePolygon != null &&
@@ -555,7 +562,7 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
 
                                         final zoneName =
                                             nameController.text.trim().isEmpty
-                                            ? 'Nhà màng 0$nextZoneNum'
+                                            ? 'Khu vực 0$nextZoneNum'
                                             : nameController.text.trim();
                                         final area =
                                             double.tryParse(

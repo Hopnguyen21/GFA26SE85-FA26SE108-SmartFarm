@@ -12,7 +12,7 @@ extension _CropDetailScreenStateAutoRules on _CropDetailScreenState {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF062326), Color(0xFF0D4A35)],
+                colors: [Color(0xFF0B5E56), Color(0xFF0D4A35)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),

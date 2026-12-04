@@ -37,10 +37,14 @@ class ImageCompressUtil {
       return rawBytes;
     }
 
+    ui.Codec? codec;
+    ui.Image? image;
+    ui.Codec? resizedCodec;
+    ui.Image? resizedImage;
     try {
-      final codec = await ui.instantiateImageCodec(rawBytes);
+      codec = await ui.instantiateImageCodec(rawBytes);
       final frame = await codec.getNextFrame();
-      final image = frame.image;
+      image = frame.image;
       final width = image.width;
       final height = image.height;
 
@@ -59,13 +63,14 @@ class ImageCompressUtil {
         targetW = (width * maxDimension / height).round();
       }
 
-      final resizedCodec = await ui.instantiateImageCodec(
+      resizedCodec = await ui.instantiateImageCodec(
         rawBytes,
         targetWidth: targetW,
         targetHeight: targetH,
       );
       final resizedFrame = await resizedCodec.getNextFrame();
-      final byteData = await resizedFrame.image.toByteData(
+      resizedImage = resizedFrame.image;
+      final byteData = await resizedImage.toByteData(
         format: ui.ImageByteFormat.png,
       );
 
@@ -80,6 +85,11 @@ class ImageCompressUtil {
     } catch (_) {
       // Khi gặp định dạng lạ hoặc lỗi giải mã, fallback an toàn về bytes gốc
       return rawBytes;
+    } finally {
+      image?.dispose();
+      codec?.dispose();
+      resizedImage?.dispose();
+      resizedCodec?.dispose();
     }
   }
 }

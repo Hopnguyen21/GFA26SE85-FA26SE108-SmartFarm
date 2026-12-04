@@ -50,9 +50,13 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
               : farm.province)
         : (farm.name.isNotEmpty ? farm.name : 'Vị trí trang trại');
 
-    final hasWeatherData = weather != null && weather['temperature'] != null;
-    final outdoorTemp = hasWeatherData
-        ? '${(weather['temperature'] as num).toStringAsFixed(1)}°C'
+    final hasWeatherData =
+        weather != null &&
+        (model?.temperature != null || weather['temperature'] != null);
+    final tempVal =
+        model?.temperature ?? num.tryParse('${weather?['temperature'] ?? ''}');
+    final outdoorTemp = hasWeatherData && tempVal != null
+        ? '${tempVal.toStringAsFixed(1)}°C'
         : (isLoading ? '--°C' : 'Chưa có DL');
 
     final weatherCondition = hasWeatherData
@@ -63,17 +67,23 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
 
     // Xác suất mưa hôm nay: lấy trực tiếp hoặc từ ngày đầu tiên trong dailyForecast
     final rainNum = hasWeatherData
-        ? (weather['precipitationProbability'] as num? ??
+        ? (num.tryParse('${weather['precipitationProbability'] ?? ''}') ??
               _todayForecastRain(weather['dailyForecast']))
         : null;
     final rainProb = rainNum != null ? '${rainNum.toInt()}%' : '--';
+    final rainThreshold =
+        BusinessParametersStore.current.rainGuardThresholdPercent;
 
-    final outdoorHumidity = hasWeatherData && weather['humidity'] != null
-        ? '${(weather['humidity'] as num).toInt()}%'
+    final humidVal =
+        model?.humidity ?? num.tryParse('${weather?['humidity'] ?? ''}');
+    final outdoorHumidity = hasWeatherData && humidVal != null
+        ? '${humidVal.toInt()}%'
         : '--';
 
-    final windSpeed = hasWeatherData && weather['windSpeed'] != null
-        ? '${(weather['windSpeed'] as num).toStringAsFixed(1)} km/h'
+    final windVal =
+        model?.windSpeed ?? num.tryParse('${weather?['windSpeed'] ?? ''}');
+    final windSpeed = hasWeatherData && windVal != null
+        ? '${windVal.toStringAsFixed(1)} km/h'
         : '--';
 
     final weatherIcon =
@@ -86,7 +96,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: rainNum != null && rainNum >= 70
+          colors: rainNum != null && rainNum >= rainThreshold
               ? const [Color(0xFF1E293B), Color(0xFF0F766E)]
               : const [Color(0xFF0F766E), Color(0xFF0D9488)],
           begin: Alignment.topLeft,
@@ -171,31 +181,40 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
               ),
               const SizedBox(width: 6),
               // Nút làm mới thời tiết
-              InkWell(
-                key: const Key('btn_refresh_weather'),
-                borderRadius: BorderRadius.circular(6),
-                onTap: isLoading
-                    ? null
-                    : () => farmProvider.fetchWeatherForCurrentFarm(),
-                child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: isLoading
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.refresh_rounded,
-                          size: 16,
-                          color: Colors.white70,
-                        ),
+              Tooltip(
+                message: 'Làm mới thời tiết',
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    key: const Key('btn_refresh_weather'),
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: isLoading
+                        ? null
+                        : () {
+                            AppHaptics.selection();
+                            farmProvider.fetchWeatherForCurrentFarm();
+                          },
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: isLoading
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.refresh_rounded,
+                              size: 18,
+                              color: Colors.white,
+                            ),
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 2),
               // Nhiệt độ hiện tại & Tình trạng
               Flexible(
                 child: Column(
@@ -208,6 +227,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
                         height: 1,
+                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -278,11 +298,11 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
             ),
           ),
 
-          // ── Cảnh báo rủi ro mưa cao (BR-AUTOMATION-01) ───────────
-          if (rainNum != null && rainNum >= 70) ...[
+          // ── Cảnh báo rủi ro mưa cao ──────────────────────────────
+          if (rainNum != null && rainNum >= rainThreshold) ...[
             const SizedBox(height: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.25),
                 borderRadius: BorderRadius.circular(8),
@@ -290,15 +310,20 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
               ),
               child: Row(
                 children: [
-                  const Text('🌧️ ', style: TextStyle(fontSize: 12)),
+                  const Icon(
+                    Icons.thunderstorm_rounded,
+                    size: 15,
+                    color: Color(0xFF7DD3FC),
+                  ),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       'Khả năng mưa cao ($rainProb) - Kích hoạt quy tắc tự động hoãn tưới (BR-AUTOMATION-01)',
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Color(0xFFE0F2FE),
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -311,71 +336,78 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
           // ── Mục Dự báo 7 ngày tới (Collapsible Forecast) ────────
           if (forecastList.isNotEmpty) ...[
             const SizedBox(height: 10),
-            GestureDetector(
-              key: const Key('btn_toggle_weather_forecast'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                setState(() {
-                  _isForecastExpanded = !_isForecastExpanded;
-                });
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
+            Semantics(
+              button: true,
+              expanded: _isForecastExpanded,
+              child: Material(
+                color: Colors.white.withValues(alpha: 0.12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: BorderSide(
                     color: Colors.white.withValues(alpha: 0.2),
                   ),
                 ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.calendar_month_outlined,
-                      size: 14,
-                      color: Color(0xFF99F6E4),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: const Key('btn_toggle_weather_forecast'),
+                  onTap: () {
+                    AppHaptics.selection();
+                    setState(() {
+                      _isForecastExpanded = !_isForecastExpanded;
+                    });
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 9,
                     ),
-                    const SizedBox(width: 6),
-                    const Expanded(
-                      child: Text(
-                        'Dự báo 7 ngày tới',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0F766E),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        '${forecastList.length} ngày',
-                        style: const TextStyle(
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.calendar_month_outlined,
+                          size: 15,
                           color: Color(0xFF99F6E4),
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.bold,
                         ),
-                      ),
+                        const SizedBox(width: 6),
+                        const Expanded(
+                          child: Text(
+                            'Dự báo 7 ngày tới',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0F766E),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            '${forecastList.length} ngày',
+                            style: const TextStyle(
+                              color: Color(0xFFCCFBF1),
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          _isForecastExpanded
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          size: 18,
+                          color: Colors.white,
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      _isForecastExpanded
-                          ? Icons.keyboard_arrow_up_rounded
-                          : Icons.keyboard_arrow_down_rounded,
-                      size: 16,
-                      color: Colors.white,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -507,7 +539,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                   day.formattedDate,
                   style: const TextStyle(
                     color: Color(0xFF99F6E4),
-                    fontSize: 9.5,
+                    fontSize: 11,
                   ),
                 ),
               ],
@@ -516,7 +548,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
           const SizedBox(width: 4),
 
           // Icon & Mô tả thời tiết
-          Icon(day.icon, size: 14, color: day.iconColor),
+          Icon(day.icon, size: 15, color: day.iconColor),
           const SizedBox(width: 4),
           Expanded(
             child: Text(
@@ -525,14 +557,14 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                   : 'Khí hậu địa phương',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 11),
+              style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 11.5),
             ),
           ),
           const SizedBox(width: 6),
 
           // Khả năng mưa
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
             decoration: BoxDecoration(
               color: isRainRisk ? const Color(0x3338BDF8) : Colors.transparent,
               borderRadius: BorderRadius.circular(4),
@@ -542,7 +574,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
               children: [
                 Icon(
                   Icons.water_drop,
-                  size: 10,
+                  size: 11,
                   color: isRainRisk
                       ? const Color(0xFF38BDF8)
                       : const Color(0xFF99F6E4),
@@ -552,8 +584,9 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                   rain,
                   style: TextStyle(
                     color: isRainRisk ? const Color(0xFF38BDF8) : Colors.white,
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: FontWeight.bold,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -569,8 +602,9 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
               textAlign: TextAlign.end,
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 11,
+                fontSize: 11.5,
                 fontWeight: FontWeight.bold,
+                fontFeatures: [FontFeature.tabularFigures()],
               ),
             ),
           ),

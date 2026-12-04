@@ -3,21 +3,131 @@ part of '../farm_provider.dart';
 extension FarmProviderAlertsTasks on FarmProvider {
   /// Xác nhận cảnh báo. Chỉ đánh dấu đã xem khi backend xác nhận; trả về false nếu thất bại.
   Future<bool> acknowledgeAlert(String alertId) async {
-    final idx = _alerts.indexWhere((a) => a.alertId == alertId);
-    if (idx == -1) return false;
-    if (!_isApiConnected) return false;
-    final ok = await TaskApi.acknowledgeAlert(alertId);
-    if (!ok) return false;
-    _alerts[idx].isAcknowledged = true;
-    _notify();
-    return true;
+    return (await acknowledgeAlertWithError(alertId)) == null;
   }
 
-  bool get _pollsNotifications {
-    final role = ApiService.appRole;
-    return ApiService.isAuthenticated &&
-        (role == AppRole.farmOwner || role == AppRole.platformTechnician);
+  /// Xác nhận cảnh báo, trả về thông báo lỗi thân thiện hoặc null khi thành công.
+  Future<String?> acknowledgeAlertWithError(String alertId) async {
+    final targetId = alertId.toLowerCase();
+    final idx = _alerts.indexWhere((a) => a.alertId.toLowerCase() == targetId);
+    if (idx == -1) return 'Không tìm thấy cảnh báo cần xác nhận.';
+    if (!_isApiConnected && !ApiService.isAuthenticated) {
+      return 'Chưa kết nối máy chủ. Kiểm tra kết nối và thử lại.';
+    }
+    _alertRevision++;
+    try {
+      await AlertApi.acknowledge(
+        alertId,
+        notes: 'Đã xác nhận từ ứng dụng di động',
+      );
+      // Danh sách có thể vừa được tải lại: tìm lại theo mã thay vì dùng vị trí cũ.
+      for (final a in _alerts) {
+        if (a.alertId.toLowerCase() == targetId) {
+          a.isAcknowledged = true;
+          if (a.isOpen) a.status = 'Acknowledged';
+        }
+      }
+      _markAlertNotificationsReadLocally(alertId);
+      _alertRevision++;
+      _notify();
+      return null;
+    } catch (e) {
+      _alertRevision++;
+      return userFacingError(e);
+    }
   }
+
+  /// Đóng cảnh báo (kèm hành động đã thực hiện). Trả về thông báo lỗi, hoặc null khi thành công.
+  Future<String?> resolveAlert(String alertId, String actionTaken) async {
+    if (!ApiService.isAuthenticated) return 'Chưa đăng nhập hệ thống.';
+    final trimmed = actionTaken.trim();
+    if (trimmed.isEmpty) return 'Bắt buộc ghi hành động đã làm.';
+    final targetId = alertId.toLowerCase();
+    _alertRevision++;
+    try {
+      await AlertApi.resolve(alertId, actionTaken: trimmed);
+      for (final a in _alerts) {
+        if (a.alertId.toLowerCase() == targetId) {
+          a.isAcknowledged = true;
+          a.status = 'Resolved';
+          a.lastActionTaken = trimmed;
+        }
+      }
+      _markAlertNotificationsReadLocally(alertId);
+      _alertRevision++;
+      _notify();
+      return null;
+    } catch (e) {
+      _alertRevision++;
+      return userFacingError(e);
+    }
+  }
+
+  /// Đồng bộ cục bộ: khi người dùng đã xác nhận/đóng cảnh báo, đánh dấu đã đọc các thông báo cảnh báo khớp mã.
+  void _markAlertNotificationsReadLocally(String alertId) {
+    final target = alertId.toLowerCase();
+    for (int i = 0; i < _notifications.length; i++) {
+      final n = _notifications[i];
+      if (!n.isRead &&
+          n.type.toLowerCase() == 'alert' &&
+          n.referenceId?.toLowerCase() == target) {
+        _notifications[i] = n.copyWith(isRead: true);
+      }
+    }
+  }
+
+  /// Tải lại cảnh báo của trang trại đang chọn (gọi theo chu kỳ để cảnh báo mới tự hiện, không cần mở lại app).
+  /// Lỗi thì giữ danh sách đang có.
+  Future<void> refreshAlerts() async {
+    if (_alertsInFlight || !_isApiConnected || _selectedFarmId.isEmpty) return;
+    final farmId = _selectedFarmId;
+    final revision = _alertRevision;
+    _alertsInFlight = true;
+    try {
+      final fresh = await TaskApi.getAlerts(farmId);
+      if (_isDisposed ||
+          !_isApiConnected ||
+          farmId != _selectedFarmId ||
+          revision != _alertRevision) {
+        return;
+      }
+      final changed =
+          _alertsError != null ||
+          _alertFingerprint(fresh) != _alertFingerprint(_alerts);
+      if (!changed) return;
+      _alerts
+        ..clear()
+        ..addAll(fresh);
+      _alertsError = null;
+      _notify();
+    } catch (e) {
+      if (_isDisposed || farmId != _selectedFarmId) return;
+      final msg = 'Không tải được cảnh báo: ${userFacingError(e)}';
+      if (msg != _alertsError) {
+        _alertsError = msg;
+        _notify();
+      }
+    } finally {
+      _alertsInFlight = false;
+    }
+  }
+
+  String _alertFingerprint(List<AlertModel> list) => jsonEncode([
+    for (final a in list)
+      [
+        a.alertId,
+        a.title,
+        a.message,
+        a.severity,
+        a.isAcknowledged,
+        a.time,
+        a.status,
+        a.lastActionTaken,
+      ],
+  ]);
+
+  /// Mọi tài khoản đã đăng nhập đều có hộp thông báo riêng trên backend (kể cả Nông dân: được giao việc, bị trả lại kết quả).
+  bool get _pollsNotifications => ApiService.isAuthenticated;
 
   Future<void> fetchNotifications() async {
     final revision = _notificationRevision;
@@ -25,8 +135,21 @@ extension FarmProviderAlertsTasks on FarmProvider {
     bool outdated() =>
         revision != _notificationRevision || _notificationWrites > 0;
     try {
-      // 100 = tối đa backend cho phép mỗi trang; mặc định 20 làm thông báo cũ hơn không xem được.
-      final apiNotifs = await TaskApi.getNotifications(pageSize: 100);
+      const pageSize = 100;
+      final apiNotifs = <AppNotificationModel>[];
+      final seen = <String>{};
+      for (var page = 1; ; page++) {
+        final batch = await TaskApi.getNotifications(
+          page: page,
+          pageSize: pageSize,
+        );
+        if (outdated()) return;
+        final previousCount = apiNotifs.length;
+        apiNotifs.addAll(
+          batch.where((notice) => seen.add(notice.notificationId)),
+        );
+        if (batch.length < pageSize || apiNotifs.length == previousCount) break;
+      }
       if (outdated()) return;
       // Được gọi định kỳ: dữ liệu không đổi thì không dựng lại giao diện.
       if (_notificationsError == null &&
@@ -89,29 +212,32 @@ extension FarmProviderAlertsTasks on FarmProvider {
     }
   }
 
-  Future<void> markAllNotificationsAsRead() async {
+  Future<bool> markAllNotificationsAsRead() async {
     for (int i = 0; i < _notifications.length; i++) {
       _notifications[i] = _notifications[i].copyWith(isRead: true);
     }
     _notify();
     final ok = await _writeNotifications(TaskApi.markAllNotificationsAsRead);
     if (!ok) await fetchNotifications();
+    return ok;
   }
 
-  Future<void> deleteNotification(String id) async {
+  Future<bool> deleteNotification(String id) async {
     _notifications.removeWhere((n) => n.notificationId == id);
     _notify();
     final ok = await _writeNotifications(() => TaskApi.deleteNotification(id));
     if (!ok) await fetchNotifications();
+    return ok;
   }
 
-  Future<void> deleteAllReadNotifications() async {
+  Future<int> deleteAllReadNotifications() async {
     _notifications.removeWhere((n) => n.isRead);
     _notify();
     final deleted = await _writeNotifications(
       TaskApi.deleteAllReadNotifications,
     );
     if (deleted < 0) await fetchNotifications();
+    return deleted;
   }
 
   TaskModel _withZoneName(TaskModel t) {

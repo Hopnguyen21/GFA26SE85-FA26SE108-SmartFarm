@@ -322,7 +322,7 @@ Future<StageSessionsEdit?> showStageSessionsEditor(
                 ),
                 for (var i = 0; i < rows.length; i++)
                   Container(
-                    key: ValueKey('row_$i'),
+                    key: ObjectKey(rows[i]),
                     margin: const EdgeInsets.only(top: 8),
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
@@ -440,8 +440,14 @@ Future<StageSessionsEdit?> showStageSessionsEditor(
                                 size: 20,
                                 color: Color(0xFFDC2626),
                               ),
-                              onPressed: () =>
-                                  setLocal(() => rows.removeAt(i).dispose()),
+                              onPressed: () {
+                                final removed = rows[i];
+                                setLocal(() => rows.removeAt(i));
+                                Future.delayed(
+                                  const Duration(milliseconds: 500),
+                                  removed.dispose,
+                                );
+                              },
                             ),
                           ],
                         ),

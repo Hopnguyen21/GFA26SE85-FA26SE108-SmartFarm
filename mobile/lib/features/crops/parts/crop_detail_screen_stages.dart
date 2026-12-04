@@ -29,7 +29,7 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
                   ),
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? const Color(0xFF062326)
+                        ? const Color(0xFF0B5E56)
                         : const Color(0xFFF1F5F9),
                     borderRadius: BorderRadius.circular(20),
                   ),
@@ -69,7 +69,7 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [Color(0xFF062326), Color(0xFF0D4A35)],
+                      colors: [Color(0xFF0B5E56), Color(0xFF0D4A35)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -215,13 +215,6 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
                             (selectedStage.requirements.soilMoistureMin +
                                 selectedStage.requirements.soilMoistureMax) /
                             2,
-                        current:
-                            (selectedStage.requirements.soilMoistureMin +
-                                    selectedStage
-                                        .requirements
-                                        .soilMoistureMax) /
-                                2 -
-                            2,
                         unit: '%',
                         icon: Icons.water_drop,
                         accentColor: const Color(0xFF0284C7),
@@ -236,11 +229,6 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
                             (selectedStage.requirements.tempMin +
                                 selectedStage.requirements.tempMax) /
                             2,
-                        current:
-                            (selectedStage.requirements.tempMin +
-                                    selectedStage.requirements.tempMax) /
-                                2 +
-                            0.5,
                         unit: '°C',
                         icon: Icons.thermostat,
                         accentColor: const Color(0xFFEA580C),
@@ -255,11 +243,6 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
                             (selectedStage.requirements.humidityMin +
                                 selectedStage.requirements.humidityMax) /
                             2,
-                        current:
-                            (selectedStage.requirements.humidityMin +
-                                    selectedStage.requirements.humidityMax) /
-                                2 +
-                            1,
                         unit: '%',
                         icon: Icons.air,
                         accentColor: const Color(0xFF047857),
@@ -428,19 +411,11 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
     required double min,
     required double max,
     required double target,
-    required double current,
     required String unit,
     required IconData icon,
     required Color accentColor,
   }) {
-    final isHealthy = current >= min && current <= max;
-    // Calculate percentage position along range
-    final span = (max - min) > 0 ? (max - min) : 10.0;
-    final extendedMin = min - span * 0.25;
-    final extendedMax = max + span * 0.25;
-    final totalRange = extendedMax - extendedMin;
-    final pct = ((current - extendedMin) / totalRange).clamp(0.05, 0.95);
-
+    // Hồ sơ chỉ có ngưỡng, không có số đo: không hiện chỉ số hiện tại hay đánh giá đạt/lệch.
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -463,36 +438,6 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF334155),
                   ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: isHealthy
-                      ? const Color(0xFFECFDF5)
-                      : const Color(0xFFFFFBEB),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  isHealthy ? 'Tối ưu VietGAP' : 'Lệch ngưỡng',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: isHealthy
-                        ? const Color(0xFF047857)
-                        : const Color(0xFFD97706),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '${current.toStringAsFixed(1)} $unit',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: isHealthy
-                      ? const Color(0xFF065F46)
-                      : const Color(0xFFB45309),
                 ),
               ),
             ],
@@ -530,29 +475,6 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
                             width: 1.5,
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-                  // Current Marker
-                  Positioned(
-                    left: (trackWidth * pct) - 4,
-                    top: -2,
-                    child: Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        color: isHealthy
-                            ? const Color(0xFF10B981)
-                            : const Color(0xFFF59E0B),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.15),
-                            blurRadius: 3,
-                            offset: const Offset(0, 1),
-                          ),
-                        ],
                       ),
                     ),
                   ),

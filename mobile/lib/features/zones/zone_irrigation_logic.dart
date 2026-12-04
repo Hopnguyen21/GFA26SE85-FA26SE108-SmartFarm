@@ -27,6 +27,12 @@ import '../../core/utils/cron_utils.dart';
       cron: cron,
     );
   final seconds = (minutes * 60).round();
+  if (seconds < 1)
+    return (
+      error: 'Thời lượng tưới tối thiểu là 1 giây.',
+      seconds: 0,
+      cron: cron,
+    );
   if (seconds > 1800)
     return (
       error: 'Mỗi lần tưới tối đa 30 phút (giới hạn phần cứng).',

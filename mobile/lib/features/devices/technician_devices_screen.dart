@@ -29,7 +29,7 @@ class _TechnicianDevicesScreenState extends State<TechnicianDevicesScreen> {
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF062326),
+          backgroundColor: const Color(0xFF0B5E56),
           foregroundColor: Colors.white,
           elevation: 0,
           title: const Text(
@@ -207,11 +207,8 @@ class _GatewaysTabState extends State<_GatewaysTab> {
         .where((x) => '${x['status']}'.toLowerCase() == 'provisioned')
         .length;
     final configuredCount = _gateways
-        .where(
-          (x) =>
-              (x['configVersion'] as num? ?? 0) > 0 ||
-              x['configuredAtUtc'] != null,
-        )
+        // configVersion mặc định là 1 nên không cho biết đã cấu hình hay chưa.
+        .where((x) => x['configuredAtUtc'] != null)
         .length;
 
     return RefreshIndicator(
@@ -349,6 +346,21 @@ class _GatewaysTabState extends State<_GatewaysTab> {
               final fw = '${g['firmwareVersion'] ?? '—'}';
               final cfgVer = g['configVersion'] ?? 0;
               final isOnline = _hasHeartbeat(g);
+              final rawStatus = '${g['status'] ?? ''}'.trim();
+              final statusLabel = isOnline
+                  ? 'Trực tuyến'
+                  : switch (rawStatus.toLowerCase()) {
+                      'offline' => 'Mất kết nối',
+                      'decommissioned' => 'Đã ngừng dùng',
+                      'provisioned' => 'Đã cấp phát',
+                      'pending' => 'Chờ kết nối',
+                      '' => 'Chưa kết nối',
+                      _ => rawStatus,
+                    };
+              final lastSeenDt = DateTime.tryParse('${g['lastSeenAtUtc'] ?? ''}');
+              final lastSeenText = lastSeenDt != null
+                  ? DateFormat('dd/MM/yyyy HH:mm').format(lastSeenDt.toLocal())
+                  : 'Vừa nhận';
               final d = _details[id];
               final isBusy = _inspecting.contains(id);
 
@@ -400,7 +412,7 @@ class _GatewaysTabState extends State<_GatewaysTab> {
                                         ),
                                       ),
                                       Text(
-                                        'MAC: $mac · ID: $id',
+                                        'MAC: $mac',
                                         style: TextStyle(
                                           fontSize: 11,
                                           color: Colors.grey.shade600,
@@ -444,7 +456,7 @@ class _GatewaysTabState extends State<_GatewaysTab> {
                                 ),
                                 const SizedBox(width: 5),
                                 Text(
-                                  isOnline ? 'Online' : 'Provisioned',
+                                  statusLabel,
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
@@ -469,7 +481,7 @@ class _GatewaysTabState extends State<_GatewaysTab> {
                       const SizedBox(height: 2),
                       Text(
                         isOnline
-                            ? 'MQTT heartbeat: ${g['lastSeenAtUtc'] ?? 'Vừa nhận'}'
+                            ? 'MQTT heartbeat: $lastSeenText'
                             : 'Chưa nhận MQTT heartbeat thật',
                         style: TextStyle(
                           fontSize: 11.5,
@@ -540,7 +552,7 @@ class _GatewaysTabState extends State<_GatewaysTab> {
                                   ),
                                   const Spacer(),
                                   Text(
-                                    d['mqtt']?['connected'] == true
+                                    d['mqtt']?['mqttConnected'] == true
                                         ? 'Đã kết nối'
                                         : 'Chưa kết nối',
                                     style: const TextStyle(fontSize: 11),
@@ -574,6 +586,7 @@ class _GatewaysTabState extends State<_GatewaysTab> {
                 ),
               );
             }),
+          const SizedBox(height: 80),
         ],
       ),
     );
@@ -638,6 +651,14 @@ class _GatewayEnrollmentSheetState extends State<_GatewayEnrollmentSheet> {
   void initState() {
     super.initState();
     _loadPrereqs();
+  }
+
+  @override
+  void dispose() {
+    _macCtrl.dispose();
+    _chipCtrl.dispose();
+    _serialCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _loadPrereqs() async {
@@ -810,6 +831,7 @@ class _GatewayEnrollmentSheetState extends State<_GatewayEnrollmentSheet> {
             ),
             const SizedBox(height: 6),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _selectedHardwareId,
               hint: const Text(
                 'Chọn linh kiện Gateway',
@@ -937,6 +959,7 @@ class _GatewayEnrollmentSheetState extends State<_GatewayEnrollmentSheet> {
               ),
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _selectedDepId,
                 hint: const Text(
                   'Chọn Deployment Request',
@@ -944,11 +967,16 @@ class _GatewayEnrollmentSheetState extends State<_GatewayEnrollmentSheet> {
                 ),
                 items: _depRequests.map((d) {
                   final id = d.requestId;
-                  final shortId = id.length >= 8 ? id.substring(0, 8) : id;
+                  final ctx = d.context;
+                  final statusVi = deploymentStatusLabels[d.status] ?? d.status;
+                  final label = ctx != null
+                      ? '${ctx.zoneName} · ${ctx.farmName} ($statusVi)'
+                      : 'Yêu cầu triển khai IoT ($statusVi)';
                   return DropdownMenuItem<String>(
                     value: id,
                     child: Text(
-                      'Yêu cầu #$shortId (${d.status})',
+                      label,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 13),
                     ),
                   );
@@ -1057,7 +1085,6 @@ class _SparePartsAndStockOutTabState extends State<_SparePartsAndStockOutTab> {
     final unit = p['unit'] ?? 'Cái';
     final ident = p['serialNumber'] ?? p['macAddress'] ?? 'Theo lô';
     final isFaulty = '${p['status']}'.toLowerCase() == 'faulty';
-    int adjustQty = 1;
 
     await showModalBottomSheet(
       context: context,
@@ -1065,8 +1092,8 @@ class _SparePartsAndStockOutTabState extends State<_SparePartsAndStockOutTab> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => SafeArea(
+      builder: (ctx) => Builder(
+        builder: (ctx) => SafeArea(
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               16,
@@ -1177,111 +1204,102 @@ class _SparePartsAndStockOutTabState extends State<_SparePartsAndStockOutTab> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
+                // Máy chủ chỉ cho Admin sửa số lượng tồn nên ở đây không có nút điều chỉnh.
                 const Text(
-                  'Số lượng điều chỉnh:',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    IconButton.outlined(
-                      icon: const Icon(Icons.remove, size: 16),
-                      onPressed: adjustQty > 1
-                          ? () => setSheetState(() => adjustQty--)
-                          : null,
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      '$adjustQty',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    IconButton.outlined(
-                      icon: const Icon(Icons.add, size: 16),
-                      onPressed:
-                          adjustQty < (currentStock > 0 ? currentStock : 99)
-                          ? () => setSheetState(() => adjustQty++)
-                          : null,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      unit,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Color(0xFF64748B),
-                      ),
-                    ),
-                  ],
+                  'Số lượng tồn do Admin cập nhật trên web. Tại đây bạn có thể '
+                  'báo lỗi hoặc trả linh kiện về kho.',
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
                 ),
                 const SizedBox(height: 20),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        Navigator.pop(ctx);
-                        setState(() => _busy = true);
-                        try {
-                          await DeploymentApi.reportHardwareFault(id);
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Đã báo cáo thiết bị lỗi: $code'),
-                                backgroundColor: const Color(0xFFDC2626),
-                              ),
-                            );
-                          }
-                          await _load();
-                        } catch (e) {
-                          if (mounted)
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Lỗi: ${userFacingError(e)}'),
-                              ),
-                            );
-                        } finally {
-                          if (mounted) setState(() => _busy = false);
-                        }
-                      },
-                      icon: const Icon(
-                        Icons.warning_amber_rounded,
-                        size: 16,
-                        color: Color(0xFFDC2626),
+                    if (!isFaulty)
+                      OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                Navigator.pop(ctx);
+                                final confirm = await showDialog<bool>(
+                                  context: context,
+                                  builder: (dCtx) => AlertDialog(
+                                    title: const Text('Báo cáo thiết bị lỗi'),
+                                    content: Text(
+                                      'Xác nhận đánh dấu "$name" ($code) là thiết bị lỗi?',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(dCtx, false),
+                                        child: const Text('Hủy'),
+                                      ),
+                                      FilledButton(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: const Color(
+                                            0xFFDC2626,
+                                          ),
+                                        ),
+                                        onPressed: () =>
+                                            Navigator.pop(dCtx, true),
+                                        child: const Text('Xác nhận lỗi'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (confirm != true || !mounted) return;
+                                setState(() => _busy = true);
+                                try {
+                                  await DeploymentApi.reportHardwareFault(id);
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Đã báo cáo thiết bị lỗi: $code',
+                                        ),
+                                        backgroundColor: const Color(
+                                          0xFFDC2626,
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  if (mounted) await _load();
+                                } catch (e) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Lỗi: ${userFacingError(e)}',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                } finally {
+                                  if (mounted) setState(() => _busy = false);
+                                }
+                              },
+                        icon: const Icon(
+                          Icons.warning_amber_rounded,
+                          size: 16,
+                          color: Color(0xFFDC2626),
+                        ),
+                        label: const Text(
+                          'Báo cáo lỗi',
+                          style: TextStyle(color: Color(0xFFDC2626)),
+                        ),
                       ),
-                      label: const Text(
-                        'Báo cáo lỗi',
-                        style: TextStyle(color: Color(0xFFDC2626)),
+                    if (currentStock > 0)
+                      OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                Navigator.pop(ctx);
+                                await _return(p);
+                              },
+                        icon: const Icon(Icons.replay_rounded, size: 16),
+                        label: const Text('Trả về kho'),
                       ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        Navigator.pop(ctx);
-                        await _return(p);
-                      },
-                      icon: const Icon(Icons.replay_rounded, size: 16),
-                      label: const Text('Trả về kho'),
-                    ),
-                    FilledButton.icon(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Đã điều chỉnh $adjustQty $unit.'),
-                            backgroundColor: const Color(0xFF047857),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.check, size: 16),
-                      label: const Text('Lưu điều chỉnh'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF10B981),
-                      ),
-                    ),
                   ],
                 ),
               ],
@@ -1840,6 +1858,7 @@ class _SparePartsAndStockOutTabState extends State<_SparePartsAndStockOutTab> {
               ),
             ],
           ),
+          const SizedBox(height: 80),
         ],
       ),
     );

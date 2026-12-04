@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../../core/providers/farm_provider.dart';
@@ -14,7 +15,7 @@ class ReportsFarmOverviewTab extends StatefulWidget {
   final int days;
   final ValueChanged<int> onDaysChanged;
   final ValueChanged<String> onFarmSelected;
-  final VoidCallback onRefresh;
+  final FutureOr<void> Function() onRefresh;
 
   const ReportsFarmOverviewTab({
     super.key,
@@ -70,8 +71,13 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
         (widget.tasks?['completionRatePercent'] as num?)?.toDouble() ?? 0.0;
     final assignees = (widget.tasks?['byAssignee'] as List?) ?? const [];
 
+    final selectedFarmValue = widget.farmProvider.farms
+            .any((f) => f.farmId == widget.farmProvider.selectedFarmId)
+        ? widget.farmProvider.selectedFarmId
+        : null;
+
     return RefreshIndicator(
-      onRefresh: () async => widget.onRefresh(),
+      onRefresh: () async => await widget.onRefresh(),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -119,7 +125,7 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
                   Expanded(
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<String>(
-                        value: widget.farmProvider.selectedFarmId,
+                        value: selectedFarmValue,
                         isExpanded: true,
                         icon: const Icon(
                           Icons.arrow_drop_down_rounded,
@@ -215,8 +221,8 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
                 Expanded(
                   child: _kpiCard(
                     title: 'Phân khu canh tác',
-                    value: '${o['zoneCount']} Zone',
-                    subtitle: 'Trong ${o['fieldCount']} Khu đất',
+                    value: '${o['zoneCount'] ?? 0} Zone',
+                    subtitle: 'Trong ${o['fieldCount'] ?? 0} Khu đất',
                     icon: Icons.grid_view_rounded,
                     color: const Color(0xFF047857),
                     bgTint: const Color(0xFFECFDF5),
@@ -226,7 +232,7 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
                 Expanded(
                   child: _kpiCard(
                     title: 'Vụ đang hoạt động',
-                    value: '${o['activeSeasonCount']} Vụ',
+                    value: '${o['activeSeasonCount'] ?? 0} Vụ',
                     subtitle: 'Đang theo dõi vi khí hậu',
                     icon: Icons.eco_rounded,
                     color: const Color(0xFF15803D),
@@ -241,7 +247,7 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
                 Expanded(
                   child: _kpiCard(
                     title: 'Thiết bị trực tuyến',
-                    value: '${o['onlineDeviceCount']} Node/GW',
+                    value: '${o['onlineDeviceCount'] ?? 0} Node/GW',
                     subtitle: 'Hoạt động bình thường',
                     icon: Icons.router_rounded,
                     color: const Color(0xFF0284C7),
@@ -252,8 +258,8 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
                 Expanded(
                   child: _kpiCard(
                     title: 'Cảnh báo 7 ngày',
-                    value: '${o['alertsLast7Days']}',
-                    subtitle: '${o['openAlertCount']} cảnh báo đang mở',
+                    value: '${o['alertsLast7Days'] ?? 0}',
+                    subtitle: '${o['openAlertCount'] ?? 0} cảnh báo đang mở',
                     icon: Icons.warning_amber_rounded,
                     color: ((o['openAlertCount'] as num?) ?? 0) > 0
                         ? const Color(0xFFDC2626)
@@ -271,7 +277,7 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
                 Expanded(
                   child: _kpiCard(
                     title: 'Công việc mở',
-                    value: '${o['openTaskCount']} việc',
+                    value: '${o['openTaskCount'] ?? 0} việc',
                     subtitle: 'Cần nhân công thực hiện',
                     icon: Icons.assignment_outlined,
                     color: const Color(0xFFD97706),
@@ -282,7 +288,7 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
                 Expanded(
                   child: _kpiCard(
                     title: 'Vật tư sắp hết',
-                    value: '${o['lowStockItemCount']} mục',
+                    value: '${o['lowStockItemCount'] ?? 0} mục',
                     subtitle: 'Dưới ngưỡng tồn an toàn',
                     icon: Icons.inventory_2_outlined,
                     color: ((o['lowStockItemCount'] as num?) ?? 0) > 0
@@ -695,7 +701,8 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: LinearProgressIndicator(
-                    value: taskTotal > 0 ? (taskApproved / taskTotal) : 0,
+                    // Cùng số với nhãn % (backend không tính việc đã hủy).
+                    value: (taskCompletion / 100).clamp(0, 1).toDouble(),
                     minHeight: 10,
                     backgroundColor: const Color(0xFFE2E8F0),
                     valueColor: const AlwaysStoppedAnimation<Color>(

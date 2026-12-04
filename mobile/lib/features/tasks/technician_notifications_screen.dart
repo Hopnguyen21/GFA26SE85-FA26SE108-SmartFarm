@@ -17,7 +17,7 @@ class TechnicianNotificationsScreen extends StatefulWidget {
       _TechnicianNotificationsScreenState();
 }
 
-enum _NotifFilter { all, unread, service, stockOut }
+enum _NotifFilter { all, unread, service, stockOut, other }
 
 class _TechnicianNotificationsScreenState
     extends State<TechnicianNotificationsScreen> {
@@ -38,6 +38,10 @@ class _TechnicianNotificationsScreenState
       _NotifFilter.service => items.where((n) => n.type == 'Service').toList(),
       _NotifFilter.stockOut =>
         items.where((n) => n.type == 'StockOut').toList(),
+      _NotifFilter.other =>
+        items
+            .where((n) => n.type != 'Service' && n.type != 'StockOut')
+            .toList(),
     };
   }
 
@@ -55,7 +59,7 @@ class _TechnicianNotificationsScreenState
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
         title: const Text(
@@ -72,7 +76,16 @@ class _TechnicianNotificationsScreenState
               style: TextButton.styleFrom(
                 foregroundColor: const Color(0xFF34D399),
               ),
-              onPressed: provider.markAllNotificationsAsRead,
+              onPressed: () async {
+                final ok = await provider.markAllNotificationsAsRead();
+                if (context.mounted && !ok) {
+                  showAppSnack(
+                    context,
+                    'Không thể đánh dấu đã đọc tất cả. Vui lòng thử lại.',
+                    error: true,
+                  );
+                }
+              },
               child: const Text(
                 'Đọc hết',
                 style: TextStyle(fontWeight: FontWeight.bold),
@@ -84,9 +97,16 @@ class _TechnicianNotificationsScreenState
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
-            onSelected: (val) {
+            onSelected: (val) async {
               if (val == 'read_all') {
-                provider.markAllNotificationsAsRead();
+                final ok = await provider.markAllNotificationsAsRead();
+                if (context.mounted && !ok) {
+                  showAppSnack(
+                    context,
+                    'Không thể đánh dấu đã đọc tất cả. Vui lòng thử lại.',
+                    error: true,
+                  );
+                }
               } else if (val == 'delete_read') {
                 _confirmDeleteAllRead(context, provider);
               } else if (val == 'refresh') {
@@ -193,6 +213,9 @@ class _TechnicianNotificationsScreenState
     final unreadCount = allItems.where((n) => !n.isRead).length;
     final serviceCount = allItems.where((n) => n.type == 'Service').length;
     final stockCount = allItems.where((n) => n.type == 'StockOut').length;
+    final otherCount = allItems
+        .where((n) => n.type != 'Service' && n.type != 'StockOut')
+        .length;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -205,7 +228,7 @@ class _TechnicianNotificationsScreenState
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF062326), Color(0xFF04403B)],
+                colors: [Color(0xFF0B5E56), Color(0xFF04403B)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -289,6 +312,12 @@ class _TechnicianNotificationsScreenState
                 filter: _NotifFilter.stockOut,
                 active: _selectedFilter == _NotifFilter.stockOut,
               ),
+              if (otherCount > 0)
+                _filterChip(
+                  label: 'Khác ($otherCount)',
+                  filter: _NotifFilter.other,
+                  active: _selectedFilter == _NotifFilter.other,
+                ),
             ],
           ),
         ],
@@ -302,22 +331,25 @@ class _TechnicianNotificationsScreenState
     required bool active,
     bool highlightBadge = false,
   }) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Material(
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: () => setState(() => _selectedFilter = filter),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
             color: active
-                ? const Color(0xFF062326)
+                ? const Color(0xFF0B5E56)
                 : (highlightBadge ? const Color(0xFFECFDF5) : Colors.white),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: active
-                  ? const Color(0xFF062326)
+                  ? const Color(0xFF0B5E56)
                   : (highlightBadge
                         ? const Color(0xFFA7F3D0)
                         : const Color(0xFFCBD5E1)),
@@ -450,11 +482,17 @@ class _TechnicianNotificationsScreenState
             borderRadius: BorderRadius.circular(16),
             onTap: () {
               provider.markNotificationAsRead(n.notificationId);
+              final zone = resolveZoneForNotification(
+                notif: n,
+                provider: provider,
+              );
               openNotificationTarget(
                 context,
                 type: n.type,
                 referenceId: n.referenceId,
                 role: provider.currentRole,
+                zone: zone,
+                targetUrl: n.targetUrl,
               );
             },
             onLongPress: () => _showNotificationDetails(context, n, provider),
@@ -670,7 +708,16 @@ class _TechnicianNotificationsScreenState
     );
 
     if (confirmed == true && context.mounted) {
-      await provider.deleteAllReadNotifications();
+      final deleted = await provider.deleteAllReadNotifications();
+      if (context.mounted) {
+        showAppSnack(
+          context,
+          deleted >= 0
+              ? 'Đã xóa các thông báo đã đọc.'
+              : 'Không thể xóa thông báo đã đọc. Vui lòng thử lại.',
+          error: deleted < 0,
+        );
+      }
     }
   }
 
@@ -772,7 +819,7 @@ class _TechnicianNotificationsScreenState
                 const Spacer(),
                 FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF062326),
+                    backgroundColor: const Color(0xFF0B5E56),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 24,
                       vertical: 10,

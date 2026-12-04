@@ -12,7 +12,7 @@ import '../../core/utils/user_error.dart';
 part 'parts/vietgap_documents_screen_review.dart';
 
 const _green = Color(0xFF10B981);
-const _ink = Color(0xFF062326);
+const _ink = Color(0xFF0B5E56);
 
 class VietGapDocumentsScreen extends StatefulWidget {
   const VietGapDocumentsScreen({super.key});
@@ -402,7 +402,7 @@ class _VietGapDocumentsScreenState extends State<VietGapDocumentsScreen> {
           const Icon(Icons.cloud_off, size: 44, color: Colors.orange),
           const SizedBox(height: 12),
           Text(
-            'Không tải được kho tài liệu: $_error',
+            'Không tải được kho tài liệu: ${userFacingError(_error!)}',
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 12),

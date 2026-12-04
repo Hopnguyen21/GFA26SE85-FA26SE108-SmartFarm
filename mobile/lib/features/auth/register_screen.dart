@@ -98,7 +98,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         // Như web: về màn đăng nhập với email đã đăng ký, người dùng tự nhập mật khẩu.
         Navigator.pop(context, email);
       } else {
-        final err = res?['body'] ?? res?['message'] ?? 'Đăng ký thất bại';
+        final err = userFacingError(res?['message'] ?? 'Đăng ký thất bại');
         setState(() => _errorMessage = 'Lỗi đăng ký: $err');
       }
     } catch (e) {
@@ -112,9 +112,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF062326),
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
+        backgroundColor: const Color(0xFF0B5E56),
         elevation: 0,
         foregroundColor: Colors.white,
         title: const Text(
@@ -124,238 +124,260 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header title
-              const Text(
-                'Tham gia Mạng lưới SmartFarm IoT',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFDCECE6)),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
                 ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Quản lý vi khí hậu, trạm cảm biến LoRa và trợ lý AI nông học chuyên sâu',
-                style: TextStyle(
-                  color: Color(0xFF94A3B8),
-                  fontSize: 12,
-                  height: 1.4,
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header title
+                const Text(
+                  'Tham gia Mạng lưới SmartFarm IoT',
+                  style: TextStyle(
+                    color: Color(0xFF0F172A),
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 20),
+                const SizedBox(height: 6),
+                const Text(
+                  'Quản lý vi khí hậu, trạm cảm biến LoRa và trợ lý AI nông học chuyên sâu',
+                  style: TextStyle(
+                    color: Color(0xFF475569),
+                    fontSize: 12.5,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 20),
 
-              // Error Message
-              if (_errorMessage != null)
+                // Error Message
+                if (_errorMessage != null)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFFECACA)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.error_outline,
+                          color: Color(0xFFDC2626),
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _errorMessage!,
+                            style: const TextStyle(
+                              color: Color(0xFFB91C1C),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Role Selector
+                _buildLabel('Vai trò trong hệ thống (*)'),
+                const SizedBox(height: 6),
                 Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF7F1D1D).withValues(alpha: 0.8),
+                    color: const Color(0xFFF6FBF9),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFEF4444)),
+                    border: Border.all(color: const Color(0xFFC5DDD4)),
                   ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.error_outline,
-                        color: Color(0xFFFCA5A5),
-                        size: 18,
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: _selectedRole,
+                      isExpanded: true,
+                      dropdownColor: Colors.white,
+                      icon: const Icon(
+                        Icons.keyboard_arrow_down,
+                        color: Color(0xFF0B5E56),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _errorMessage!,
-                          style: const TextStyle(
-                            color: Color(0xFFFEE2E2),
-                            fontSize: 11.5,
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'Farmer',
+                          child: Text(
+                            '👤 Nông dân thực địa (Worker)',
+                            style: TextStyle(
+                              color: Color(0xFF0F172A),
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-
-              // Role Selector
-              _buildLabel('Vai trò trong hệ thống (*)'),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0A2225),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: const Color(0xFF10B981).withValues(alpha: 0.2),
-                  ),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _selectedRole,
-                    isExpanded: true,
-                    dropdownColor: const Color(0xFF062326),
-                    icon: const Icon(
-                      Icons.keyboard_arrow_down,
-                      color: Color(0xFF10B981),
-                    ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'Farmer',
-                        child: Text(
-                          '👤 Nông dân thực địa (Worker)',
-                          style: TextStyle(color: Colors.white, fontSize: 13),
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'FarmOwner',
-                        child: Text(
-                          '👑 Chủ trang trại (Farm Owner)',
-                          style: TextStyle(color: Colors.white, fontSize: 13),
-                        ),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) setState(() => _selectedRole = val);
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                '💡 Lưu ý: Tài khoản Kỹ thuật viên (PlatformTechnician) do quản trị hệ thống cấp, không áp dụng đăng ký công khai.',
-                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
-              ),
-
-              const SizedBox(height: 14),
-              _buildLabel('Họ và tên (*)'),
-              const SizedBox(height: 6),
-              _buildTextField(
-                controller: _nameCtrl,
-                hint: 'VD: Nguyễn Văn Bình',
-                icon: Icons.person_outline,
-              ),
-
-              const SizedBox(height: 14),
-              _buildLabel('Email đăng nhập (*)'),
-              const SizedBox(height: 6),
-              _buildTextField(
-                controller: _emailCtrl,
-                hint: 'VD: ten@trangtrai.vn',
-                icon: Icons.email_outlined,
-                keyboardType: TextInputType.emailAddress,
-              ),
-
-              const SizedBox(height: 14),
-              _buildLabel('Số điện thoại liên hệ'),
-              const SizedBox(height: 6),
-              _buildTextField(
-                controller: _phoneCtrl,
-                hint: 'VD: 0988 123 456',
-                icon: Icons.phone_outlined,
-                keyboardType: TextInputType.phone,
-              ),
-
-              const SizedBox(height: 14),
-              _buildLabel(
-                'Mật khẩu (*) (tối thiểu 8 ký tự, gồm hoa, thường, số & ký tự đặc biệt)',
-              ),
-              const SizedBox(height: 6),
-              _buildTextField(
-                controller: _passwordCtrl,
-                hint: 'VD: MatKhau#123',
-                icon: Icons.lock_outline,
-                obscureText: _obscurePassword,
-                suffixIcon: IconButton(
-                  tooltip: 'Hiện hoặc ẩn mật khẩu',
-                  icon: Icon(
-                    _obscurePassword ? Icons.visibility_off : Icons.visibility,
-                    color: const Color(0xFF64748B),
-                    size: 18,
-                  ),
-                  onPressed: () =>
-                      setState(() => _obscurePassword = !_obscurePassword),
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                '💡 Yêu cầu: Ít nhất 8 ký tự, có đủ chữ hoa (A-Z), chữ thường (a-z), chữ số (0-9) và ký tự đặc biệt (@#\\\$!...).',
-                style: TextStyle(color: Color(0xFF64748B), fontSize: 10.5),
-              ),
-
-              const SizedBox(height: 14),
-              _buildLabel('Xác nhận mật khẩu (*)'),
-              const SizedBox(height: 6),
-              _buildTextField(
-                controller: _confirmPasswordCtrl,
-                hint: '••••••••',
-                icon: Icons.lock_reset_outlined,
-                obscureText: _obscureConfirm,
-                suffixIcon: IconButton(
-                  tooltip: 'Hiện hoặc ẩn mật khẩu',
-                  icon: Icon(
-                    _obscureConfirm ? Icons.visibility_off : Icons.visibility,
-                    color: const Color(0xFF64748B),
-                    size: 18,
-                  ),
-                  onPressed: () =>
-                      setState(() => _obscureConfirm = !_obscureConfirm),
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              // Submit Button
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: _isLoading ? null : _handleRegister,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF10B981),
-                    foregroundColor: const Color(0xFF062326),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    elevation: 0,
-                  ),
-                  child: _isLoading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Color(0xFF062326),
-                          ),
-                        )
-                      : const Text(
-                          'Đăng Ký Tài Khoản',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
+                        DropdownMenuItem(
+                          value: 'FarmOwner',
+                          child: Text(
+                            '👑 Chủ trang trại (Farm Owner)',
+                            style: TextStyle(
+                              color: Color(0xFF0F172A),
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
-                ),
-              ),
-
-              const SizedBox(height: 16),
-              Center(
-                child: TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text(
-                    'Đã có tài khoản? Đăng nhập ngay',
-                    style: TextStyle(
-                      color: Color(0xFF10B981),
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
+                      ],
+                      onChanged: (val) {
+                        if (val != null) setState(() => _selectedRole = val);
+                      },
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
-            ],
+                const SizedBox(height: 6),
+                const Text(
+                  'Lưu ý: Tài khoản Kỹ thuật viên (PlatformTechnician) do quản trị hệ thống cấp, không áp dụng đăng ký công khai.',
+                  style: TextStyle(color: Color(0xFF64748B), fontSize: 11.5),
+                ),
+
+                const SizedBox(height: 14),
+                _buildLabel('Họ và tên (*)'),
+                const SizedBox(height: 6),
+                _buildTextField(
+                  controller: _nameCtrl,
+                  hint: 'VD: Nguyễn Văn Bình',
+                  icon: Icons.person_outline,
+                ),
+
+                const SizedBox(height: 14),
+                _buildLabel('Email đăng nhập (*)'),
+                const SizedBox(height: 6),
+                _buildTextField(
+                  controller: _emailCtrl,
+                  hint: 'VD: ten@trangtrai.vn',
+                  icon: Icons.email_outlined,
+                  keyboardType: TextInputType.emailAddress,
+                ),
+
+                const SizedBox(height: 14),
+                _buildLabel('Số điện thoại liên hệ'),
+                const SizedBox(height: 6),
+                _buildTextField(
+                  controller: _phoneCtrl,
+                  hint: 'VD: 0988 123 456',
+                  icon: Icons.phone_outlined,
+                  keyboardType: TextInputType.phone,
+                ),
+
+                const SizedBox(height: 14),
+                _buildLabel(
+                  'Mật khẩu (*) (tối thiểu 8 ký tự, gồm hoa, thường, số & ký tự đặc biệt)',
+                ),
+                const SizedBox(height: 6),
+                _buildTextField(
+                  controller: _passwordCtrl,
+                  hint: 'VD: MatKhau#123',
+                  icon: Icons.lock_outline,
+                  obscureText: _obscurePassword,
+                  suffixIcon: IconButton(
+                    tooltip: 'Hiện hoặc ẩn mật khẩu',
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_off
+                          : Icons.visibility,
+                      color: const Color(0xFF64748B),
+                      size: 18,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Yêu cầu: Ít nhất 8 ký tự, có đủ chữ hoa (A-Z), chữ thường (a-z), chữ số (0-9) và ký tự đặc biệt (@#\\\$!...).',
+                  style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                ),
+
+                const SizedBox(height: 14),
+                _buildLabel('Xác nhận mật khẩu (*)'),
+                const SizedBox(height: 6),
+                _buildTextField(
+                  controller: _confirmPasswordCtrl,
+                  hint: '••••••••',
+                  icon: Icons.lock_reset_outlined,
+                  obscureText: _obscureConfirm,
+                  suffixIcon: IconButton(
+                    tooltip: 'Hiện hoặc ẩn mật khẩu',
+                    icon: Icon(
+                      _obscureConfirm ? Icons.visibility_off : Icons.visibility,
+                      color: const Color(0xFF64748B),
+                      size: 18,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscureConfirm = !_obscureConfirm),
+                  ),
+                ),
+
+                const SizedBox(height: 24),
+
+                // Submit Button
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    onPressed: _isLoading ? null : _handleRegister,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF0B5E56),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Đăng Ký Tài Khoản',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+                Center(
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text(
+                      'Đã có tài khoản? Đăng nhập ngay',
+                      style: TextStyle(
+                        color: Color(0xFF047857),
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -366,10 +388,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Text(
       text,
       style: const TextStyle(
-        fontSize: 12,
+        fontSize: 12.5,
         fontWeight: FontWeight.w600,
-        color: Color(0xFF94A3B8),
-        letterSpacing: 0.3,
+        color: Color(0xFF334155),
+        letterSpacing: 0.1,
       ),
     );
   }
@@ -386,29 +408,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
       controller: controller,
       obscureText: obscureText,
       keyboardType: keyboardType,
-      style: const TextStyle(fontSize: 14, color: Colors.white),
+      style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(color: Color(0xFF334155), fontSize: 13),
-        prefixIcon: Icon(icon, size: 18, color: const Color(0xFF10B981)),
+        hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+        prefixIcon: Icon(icon, size: 18, color: const Color(0xFF0B5E56)),
         suffixIcon: suffixIcon,
         filled: true,
-        fillColor: const Color(0xFF0A2225),
+        fillColor: const Color(0xFFF6FBF9),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(
-            color: const Color(0xFF10B981).withValues(alpha: 0.2),
-          ),
+          borderSide: const BorderSide(color: Color(0xFFC5DDD4)),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(
-            color: const Color(0xFF10B981).withValues(alpha: 0.15),
-          ),
+          borderSide: const BorderSide(color: Color(0xFFC5DDD4)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+          borderSide: const BorderSide(color: Color(0xFF0B5E56), width: 1.6),
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,

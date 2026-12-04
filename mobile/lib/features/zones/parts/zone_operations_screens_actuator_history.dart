@@ -42,7 +42,7 @@ class ActuatorHistoryScreen extends StatelessWidget {
             color: Colors.white,
           ),
         ),
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
       ),
@@ -59,13 +59,18 @@ class ActuatorHistoryScreen extends StatelessWidget {
             itemGap: 8,
             itemBuilder: (context, c) {
               final status =
-                  _statusVi['${c['status']}'] ?? ('${c['status']}', _muted);
+                  _statusVi['${c['status']}'] ?? ('Không xác định', _muted);
               final on = '${c['action']}' == 'TurnOn';
               final name =
                   names['${c['actuatorId']}'.toLowerCase()] ??
-                  'Thiết bị ${'${c['actuatorId']}'.split('-').first}';
+                  'Thiết bị chấp hành';
               final secs = (c['durationSeconds'] as num?)?.toInt() ?? 0;
-              final error = c['errorMessage'] ?? c['errorCode'];
+              final rawError = '${c['errorMessage'] ?? ''}'.trim();
+              final error = rawError.isNotEmpty
+                  ? rawError
+                  : (c['errorCode'] != null && '${c['errorCode']}'.trim().isNotEmpty
+                        ? 'Thiết bị không thực thi được lệnh'
+                        : null);
               return Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -105,7 +110,7 @@ class ActuatorHistoryScreen extends StatelessWidget {
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: Text(
-                                '$error',
+                                error,
                                 style: const TextStyle(
                                   fontSize: 11,
                                   color: _red,

@@ -3,17 +3,20 @@ part of '../farm_provider.dart';
 extension FarmProviderStructure on FarmProvider {
   Future<void> fetchWeatherForCurrentFarm() async {
     if (_selectedFarmId.isEmpty) return;
+    final farmId = _selectedFarmId;
     _isLoadingWeather = true;
     _notify();
     try {
-      final res = await FarmApi.getFarmWeather(_selectedFarmId);
-      if (res != null) {
+      final res = await FarmApi.getFarmWeather(farmId);
+      if (res != null && farmId == _selectedFarmId) {
         _farmWeather = res;
       }
     } catch (_) {
       // Giữ nguyên dữ liệu thời tiết trước đó nếu kết nối tạm thời thất bại
     } finally {
-      _isLoadingWeather = false;
+      if (farmId == _selectedFarmId) {
+        _isLoadingWeather = false;
+      }
       _notify();
     }
   }
@@ -23,6 +26,14 @@ extension FarmProviderStructure on FarmProvider {
       _selectedFarmId = farmId;
       _selectedFieldId = null; // reset field filter when changing farm
       _selectedZoneIndex = 0;
+      _farmWeather = null;
+      _alerts.clear();
+      _alertsError = null;
+      _tasks.clear();
+      _schedules = [];
+      _actuators.clear();
+      _actuatorErrors.clear();
+      _automationRules.clear();
       _notify();
       if (_isApiConnected) {
         fetchFromApi();
@@ -37,14 +48,30 @@ extension FarmProviderStructure on FarmProvider {
   }
 
   void selectZone(int index) {
-    if (index >= 0 && index < _zones.length) {
+    final visible = zones;
+    if (index >= 0 && index < visible.length) {
       _selectedZoneIndex = index;
       _notify();
       refreshCurrentZoneActuators();
     }
   }
 
-  /// Tải lại thiết bị chấp hành của một Zone: [zoneId] nếu có (vd. Zone Detail đang mở), mặc định là Zone đang chọn.
+  /// Chọn Zone theo mã cho màn mở thẳng vào một Zone, kể cả khi bộ lọc Thửa đất đang ẩn Zone đó (bỏ bộ lọc) hoặc Zone
+  /// thuộc trang trại khác. Trả false khi app không có Zone này.
+  bool selectZoneById(String zoneId) {
+    final id = zoneId.toLowerCase();
+    bool matches(ZoneModel z) => z.zoneId.toLowerCase() == id;
+    final target = _zones.where(matches).firstOrNull;
+    if (target == null) return false;
+    if (target.farmId != _selectedFarmId) selectFarm(target.farmId);
+    if (!zones.any(matches)) selectField(null);
+    final index = zones.indexWhere(matches);
+    if (index < 0) return false;
+    selectZone(index);
+    return true;
+  }
+
+  /// Tải lại thiết bị chấp hành của một Zone:[zoneId] nếu có (vd. Zone Detail đang mở), mặc định là Zone đang chọn.
   Future<void> refreshCurrentZoneActuators({String? zoneId}) async {
     if (!_isApiConnected || _zones.isEmpty) return;
     try {
@@ -55,17 +82,17 @@ extension FarmProviderStructure on FarmProvider {
               orElse: () => currentZone,
             );
       final zIdLower = curZ.zoneId.toLowerCase();
+      final epoch = _sessionEpoch;
       try {
         final zoneActs = await FarmApi.fetchZoneActuators(curZ.zoneId);
+        if (epoch != _sessionEpoch) return;
         _actuators.removeWhere((a) => a.zoneId.toLowerCase() == zIdLower);
         _actuators.addAll(zoneActs);
         _actuatorErrors.remove(zIdLower);
       } catch (e) {
+        if (epoch != _sessionEpoch) return;
         // Giữ danh sách cũ và ghi nhận lỗi để giao diện báo "không tải được" thay vì "chưa có thiết bị".
-        _actuatorErrors[zIdLower] = e.toString().replaceFirst(
-          'Exception: ',
-          '',
-        );
+        _actuatorErrors[zIdLower] = userFacingError(e);
       }
       _notify();
     } catch (_) {}
@@ -138,7 +165,9 @@ extension FarmProviderStructure on FarmProvider {
           !_farms.any((f) => f.farmId.toLowerCase() == id.toLowerCase())) {
         refreshError = 'Trang trại vừa tạo chưa xuất hiện trong danh sách.';
       }
-      if (refreshError == null)
+      // Người dùng đã chọn trang trại khác trong lúc tải thì giữ lựa chọn của họ.
+      if (refreshError == null &&
+          _selectedFarmId.toLowerCase() == id.toLowerCase())
         _selectedFarmId = _farms
             .firstWhere((f) => f.farmId.toLowerCase() == id.toLowerCase())
             .farmId;

@@ -58,7 +58,7 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
           _sectionBadge('KHU VỰC ĐƯỢC GIAO'),
           const SizedBox(height: 6),
           Text(
-            'Khu vực Nhà màng Phân công Kỹ thuật (${zones.length})',
+            'Khu vực được phân công kỹ thuật (${zones.length})',
             style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
@@ -80,13 +80,27 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
               hintText: 'Tìm kiếm khu vực...',
               hintStyle: const TextStyle(
                 fontSize: 13,
-                color: Color(0xFF94A3B8),
+                color: Color(0xFF64748B),
               ),
               prefixIcon: const Icon(
                 Icons.search,
                 size: 20,
                 color: Color(0xFF64748B),
               ),
+              suffixIcon: _zoneQuery.isNotEmpty
+                  ? IconButton(
+                      tooltip: 'Xóa từ khóa tìm kiếm',
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: Color(0xFF64748B),
+                      ),
+                      onPressed: () {
+                        _zoneSearch.clear();
+                        _rebuild(() => _zoneQuery = '');
+                      },
+                    )
+                  : null,
               isDense: true,
               filled: true,
               fillColor: const Color(0xFFF8FAFC),
@@ -115,7 +129,7 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
                 border: Border.all(color: const Color(0xFFE2E8F0)),
               ),
               child: const Text(
-                'Không tìm thấy khu vực nhà màng phù hợp.',
+                'Không tìm thấy khu đất phù hợp.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
               ),
@@ -126,7 +140,11 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
                 provider,
                 z,
                 zones,
-                openAlerts.where((a) => a.zoneId == z.zoneId).length,
+                openAlerts
+                    .where(
+                      (a) => a.zoneId.toLowerCase() == z.zoneId.toLowerCase(),
+                    )
+                    .length,
               ),
         ],
       ),
@@ -189,15 +207,27 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      '🌱 $crop • $stage',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF065F46),
-                      ),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.eco_outlined,
+                          size: 14,
+                          color: Color(0xFF047857),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            '$crop • $stage',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF065F46),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     if (z.telemetryIsFresh)
                       Padding(

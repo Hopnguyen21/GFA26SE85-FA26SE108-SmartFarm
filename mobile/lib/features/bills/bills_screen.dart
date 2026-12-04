@@ -108,6 +108,10 @@ class _BillsScreenState extends State<BillsScreen> {
       setState(() {
         _bills = bills;
         _contracts = contracts;
+        if (_contractId != 'ALL' &&
+            !contracts.any((c) => c.id == _contractId)) {
+          _contractId = 'ALL';
+        }
         _loading = false;
       });
     } catch (e) {
@@ -143,7 +147,17 @@ class _BillsScreenState extends State<BillsScreen> {
   }
 
   /// Chạy một thao tác ghi, rồi tải lại; lỗi hiện nguyên lý do từ backend.
+  /// Đang có thao tác ghi: chặn bấm lặp để không tạo hai hóa đơn hay thu tiền hai lần.
+  bool _writing = false;
+
+  bool _blockedByWrite() {
+    if (_writing) _toast('Đang xử lý thao tác trước, vui lòng chờ.');
+    return _writing;
+  }
+
   Future<bool> _act(Future<void> Function() call, String ok) async {
+    if (_blockedByWrite()) return false;
+    _writing = true;
     try {
       await call();
       if (!mounted) return true;
@@ -155,10 +169,13 @@ class _BillsScreenState extends State<BillsScreen> {
         _toast(userFacingError(e), error: true);
       }
       return false;
+    } finally {
+      _writing = false;
     }
   }
 
   Future<void> _create() async {
+    if (_blockedByWrite()) return;
     final r = await showCreateBillDialog(context, _contracts);
     if (r == null) return;
     await _act(
@@ -174,6 +191,7 @@ class _BillsScreenState extends State<BillsScreen> {
   }
 
   Future<bool> _collect(BillModel b) async {
+    if (_blockedByWrite()) return false;
     final r = await showPaymentDialog(context, b);
     if (r == null) return false;
     return _act(
@@ -233,16 +251,23 @@ class _BillsScreenState extends State<BillsScreen> {
   }
 
   Future<void> _payWithPayOS(BillModel b) async {
+    var reloadedOnSuccess = false;
     final result = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => FractionallySizedBox(
         heightFactor: 0.85,
-        child: PayOSPaymentSheet(bill: b, onPaymentSuccess: _load),
+        child: PayOSPaymentSheet(
+          bill: b,
+          onPaymentSuccess: () {
+            reloadedOnSuccess = true;
+            if (mounted) _load();
+          },
+        ),
       ),
     );
-    if (result == true) {
+    if (mounted && result == true && !reloadedOnSuccess) {
       _load();
     }
   }
@@ -296,7 +321,7 @@ class _BillsScreenState extends State<BillsScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         title: Text(
           manager ? 'Hóa đơn & Thu phí' : 'Giao dịch & Hóa đơn',
@@ -806,7 +831,7 @@ class _BillDetailSheet extends StatelessWidget {
             if (bill.createdByName.isNotEmpty)
               row('Người lập', bill.createdByName),
             if ((bill.notes ?? '').isNotEmpty) row('Ghi chú', bill.notes!),
-            _buildPayOSTransactions(bill.id),
+            _PayOSTransactionsSection(billId: bill.id),
             if (bill.canPayOnline) ...[
               const SizedBox(height: 12),
               SizedBox(
@@ -873,11 +898,44 @@ class _BillDetailSheet extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildPayOSTransactions(String billId) {
-    if (billId.isEmpty) return const SizedBox.shrink();
+class _PayOSTransactionsSection extends StatefulWidget {
+  final String billId;
+  const _PayOSTransactionsSection({required this.billId});
+
+  @override
+  State<_PayOSTransactionsSection> createState() =>
+      _PayOSTransactionsSectionState();
+}
+
+class _PayOSTransactionsSectionState extends State<_PayOSTransactionsSection> {
+  Future<List<PayOSTransactionModel>>? _txFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.billId.isNotEmpty) {
+      _txFuture = PaymentApi.getTransactions(widget.billId);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _PayOSTransactionsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.billId != widget.billId) {
+      _txFuture = widget.billId.isNotEmpty
+          ? PaymentApi.getTransactions(widget.billId)
+          : null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final future = _txFuture;
+    if (future == null) return const SizedBox.shrink();
     return FutureBuilder<List<PayOSTransactionModel>>(
-      future: PaymentApi.getTransactions(billId),
+      future: future,
       builder: (context, snapshot) {
         if (!snapshot.hasData ||
             snapshot.data == null ||

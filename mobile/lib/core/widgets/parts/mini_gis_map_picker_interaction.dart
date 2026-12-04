@@ -280,7 +280,7 @@ extension _MiniGISMapPickerStateInteraction on _MiniGISMapPickerState {
             ScaffoldMessenger.of(context).hideCurrentSnackBar();
             final typeName = widget.level == 'FIELD'
                 ? 'Thửa đất khác'
-                : 'Nhà màng khác';
+                : 'Khu vực khác';
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Row(
@@ -359,7 +359,7 @@ extension _MiniGISMapPickerStateInteraction on _MiniGISMapPickerState {
           ScaffoldMessenger.of(context).hideCurrentSnackBar();
           final typeName = widget.level == 'FIELD'
               ? 'Thửa đất khác'
-              : 'Nhà màng khác';
+              : 'Khu vực khác';
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Row(

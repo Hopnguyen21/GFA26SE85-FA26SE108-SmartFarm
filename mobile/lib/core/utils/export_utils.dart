@@ -135,16 +135,16 @@ String? validateNewPassword(String value) {
 String? validateStrongPassword(String value) {
   if (value.length < 8) return 'Mật khẩu phải chứa ít nhất 8 ký tự.';
   if (value.length > 100) return 'Mật khẩu tối đa 100 ký tự.';
-  if (!RegExp(r'[A-Z]').hasMatch(value)) {
+  if (!RegExp(r'\p{Lu}', unicode: true).hasMatch(value)) {
     return 'Mật khẩu phải có ít nhất 1 chữ in hoa (A-Z).';
   }
-  if (!RegExp(r'[a-z]').hasMatch(value)) {
+  if (!RegExp(r'\p{Ll}', unicode: true).hasMatch(value)) {
     return 'Mật khẩu phải có ít nhất 1 chữ in thường (a-z).';
   }
-  if (!RegExp(r'\d').hasMatch(value)) {
+  if (!RegExp(r'\p{Nd}', unicode: true).hasMatch(value)) {
     return 'Mật khẩu phải có ít nhất 1 chữ số (0-9).';
   }
-  if (!RegExp(r'[^A-Za-z0-9]').hasMatch(value)) {
+  if (!RegExp(r'[^\p{L}\p{Nd}]', unicode: true).hasMatch(value)) {
     return 'Mật khẩu phải có ít nhất 1 ký tự đặc biệt (@, #, \$, !...).';
   }
   return null;

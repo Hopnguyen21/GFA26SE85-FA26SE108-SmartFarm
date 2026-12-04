@@ -17,14 +17,14 @@ extension _AlertsTasksScreenTasksTab on AlertsTasksScreen {
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [Color(0xFF062326), Color(0xFF0F3B3F)],
+                      colors: [Color(0xFF0B5E56), Color(0xFF0F3B3F)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
                     borderRadius: BorderRadius.circular(16),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF062326).withValues(alpha: 0.15),
+                        color: const Color(0xFF0B5E56).withValues(alpha: 0.15),
                         blurRadius: 8,
                         offset: const Offset(0, 3),
                       ),
@@ -59,7 +59,7 @@ extension _AlertsTasksScreenTasksTab on AlertsTasksScreen {
                             ),
                             SizedBox(height: 2),
                             Text(
-                              'Phân công trực tiếp theo khu vực nhà màng & theo dõi tiến độ',
+                              'Phân công trực tiếp theo khu đất & theo dõi tiến độ',
                               style: TextStyle(
                                 color: Color(0xFF94A3B8),
                                 fontSize: 11,
@@ -246,7 +246,11 @@ extension _AlertsTasksScreenTasksTab on AlertsTasksScreen {
                                   ),
                                 ],
                               ),
-                              if ((task.requirements ?? '').isNotEmpty) ...[
+                              if (formatTaskRequirements(
+                                    task.requirements,
+                                    description: task.description,
+                                  )
+                                  case final req?) ...[
                                 const SizedBox(height: 5),
                                 Container(
                                   width: double.infinity,
@@ -262,7 +266,9 @@ extension _AlertsTasksScreenTasksTab on AlertsTasksScreen {
                                     ),
                                   ),
                                   child: Text(
-                                    'Yêu cầu: ${task.requirements!}',
+                                    'Yêu cầu: $req',
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontSize: 11,
                                       color: Color(0xFF475569),
@@ -335,7 +341,7 @@ extension _AlertsTasksScreenTasksTab on AlertsTasksScreen {
                               ],
                               TaskActions(
                                 task: task,
-                                isOwner: farmProvider.currentRole != 'FARMER',
+                                isOwner: farmProvider.currentRole == 'OWNER',
                               ),
                               if (task.description != null &&
                                   task.description!.isNotEmpty) ...[

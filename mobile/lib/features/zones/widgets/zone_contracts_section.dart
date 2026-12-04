@@ -57,7 +57,7 @@ class _ZoneContractsSectionState extends State<ZoneContractsSection> {
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || widget.zone.zoneId != zoneId) return;
       setState(() {
         _error = userFacingError(e);
         _loading = false;

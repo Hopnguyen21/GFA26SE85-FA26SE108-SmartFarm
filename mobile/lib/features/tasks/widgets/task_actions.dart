@@ -38,6 +38,7 @@ class _TaskActionsState extends State<TaskActions> {
     String? farmerId,
     String? notes,
   }) async {
+    if (!mounted) return;
     setState(() => _busy = true);
     final error = await context.read<FarmProvider>().performTaskAction(
       widget.task.taskId,
@@ -58,12 +59,16 @@ class _TaskActionsState extends State<TaskActions> {
     }
   }
 
-  Future<String?> _askText(String title, String hint) async {
-    final value = await showDialog<String>(
+  Future<String?> _askText(
+    String title,
+    String hint, {
+    bool required = false,
+  }) async {
+    return showDialog<String>(
       context: context,
-      builder: (ctx) => _TextInputDialog(title: title, hint: hint),
+      builder: (ctx) =>
+          _TextInputDialog(title: title, hint: hint, required: required),
     );
-    return value == null || value.isEmpty ? null : value;
   }
 
   /// Task đã đóng (duyệt/hủy) thì không giao thêm người.
@@ -228,20 +233,48 @@ class _TaskActionsState extends State<TaskActions> {
     Future<void> decline() async {
       final reason = await _askText(
         'Lý do từ chối',
-        'Vì sao bạn không nhận việc này?',
+        'Vì sao bạn không nhận việc này? (không bắt buộc)',
       );
-      if (reason != null) await _run('Decline', failureReason: reason);
+      if (reason != null) {
+        await _run(
+          'Decline',
+          failureReason: reason.trim().isEmpty ? null : reason.trim(),
+        );
+      }
     }
 
     Future<void> fail() async {
       final reason = await _askText(
         'Báo không thể hoàn thành',
         'Vì sao không hoàn thành được? *',
+        required: true,
       );
       if (reason != null && reason.trim().isNotEmpty) {
         await _run('Fail', failureReason: reason.trim());
       }
     }
+
+    // Máy chủ nhận Nộp kết quả / Cập nhật % / Báo không hoàn thành cả khi đang làm lẫn khi đã quá hạn.
+    List<Widget> working() => [
+      _button('Nộp kết quả', () {
+        final provider = context.read<FarmProvider>();
+        showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) =>
+              TaskResultDialog(task: widget.task, provider: provider),
+        );
+      }, primary: true),
+      _button('Cập nhật %', () {
+        final provider = context.read<FarmProvider>();
+        showDialog<bool>(
+          context: context,
+          builder: (_) =>
+              TaskProgressDialog(task: widget.task, provider: provider),
+        );
+      }),
+      _button('Báo không hoàn thành', fail, danger: true),
+    ];
 
     switch (mine.status) {
       case 'Pending':
@@ -255,26 +288,7 @@ class _TaskActionsState extends State<TaskActions> {
           _button('Báo không hoàn thành', fail, danger: true),
         ];
       case 'InProgress':
-        return [
-          _button('Nộp kết quả', () {
-            final provider = context.read<FarmProvider>();
-            showDialog<bool>(
-              context: context,
-              barrierDismissible: false,
-              builder: (_) =>
-                  TaskResultDialog(task: widget.task, provider: provider),
-            );
-          }, primary: true),
-          _button('Cập nhật %', () {
-            final provider = context.read<FarmProvider>();
-            showDialog<bool>(
-              context: context,
-              builder: (_) =>
-                  TaskProgressDialog(task: widget.task, provider: provider),
-            );
-          }),
-          _button('Báo không hoàn thành', fail, danger: true),
-        ];
+        return working();
       case 'Overdue':
         return [
           Container(
@@ -295,7 +309,7 @@ class _TaskActionsState extends State<TaskActions> {
                 SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    'Công việc đã quá hạn. Cần Chủ trang trại gia hạn hoặc giao lại.',
+                    'Công việc đã quá hạn. Bạn vẫn có thể nộp kết quả hoặc báo không hoàn thành.',
                     style: TextStyle(
                       fontSize: 11,
                       color: Color(0xFFB91C1C),
@@ -306,6 +320,7 @@ class _TaskActionsState extends State<TaskActions> {
               ],
             ),
           ),
+          ...working(),
         ];
       default:
         return const [];
@@ -474,7 +489,7 @@ class _TaskActionsState extends State<TaskActions> {
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
                               color: a.status == 'Approved'
-                                  ? const Color(0xFF064E3B)
+                                  ? const Color(0xFF0B5E56)
                                   : a.status == 'CompletedPendingReview'
                                   ? const Color(0xFF4C1D95)
                                   : const Color(0xFF475569),
@@ -631,11 +646,27 @@ class _AssigneesSheetState extends State<_AssigneesSheet> {
   }
 
   Future<void> _add() async {
+    // Hạn đã qua thì máy chủ từ chối giao thêm nếu không kèm hạn mới.
+    DateTime? newDue;
+    final due = _task?.dueAtUtc;
+    final now = DateTime.now();
+    if (due != null && !due.isAfter(now)) {
+      final picked = await showDatePicker(
+        context: context,
+        initialDate: now.add(const Duration(days: 1)),
+        firstDate: now,
+        lastDate: now.add(const Duration(days: 365)),
+        helpText: 'Công việc đã quá hạn: chọn hạn mới',
+      );
+      if (picked == null || !mounted) return;
+      newDue = DateTime(picked.year, picked.month, picked.day, 23, 59).toUtc();
+    }
     setState(() => _busy = true);
     final n = _toAdd.length;
     final error = await widget.provider.addTaskAssignees(
       widget.taskId,
       _toAdd.toList(),
+      newDueAtUtc: newDue,
     );
     if (!mounted) return;
     setState(() {
@@ -762,7 +793,12 @@ class _AssigneesSheetState extends State<_AssigneesSheet> {
 class _TextInputDialog extends StatefulWidget {
   final String title;
   final String hint;
-  const _TextInputDialog({required this.title, required this.hint});
+  final bool required;
+  const _TextInputDialog({
+    required this.title,
+    required this.hint,
+    this.required = false,
+  });
 
   @override
   State<_TextInputDialog> createState() => _TextInputDialogState();
@@ -770,6 +806,7 @@ class _TextInputDialog extends StatefulWidget {
 
 class _TextInputDialogState extends State<_TextInputDialog> {
   late final TextEditingController _ctrl;
+  String? _error;
 
   @override
   void initState() {
@@ -791,8 +828,12 @@ class _TextInputDialogState extends State<_TextInputDialog> {
         controller: _ctrl,
         maxLines: 3,
         autofocus: true,
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
         decoration: InputDecoration(
           hintText: widget.hint,
+          errorText: _error,
           border: const OutlineInputBorder(),
         ),
       ),
@@ -802,7 +843,14 @@ class _TextInputDialogState extends State<_TextInputDialog> {
           child: const Text('Hủy'),
         ),
         ElevatedButton(
-          onPressed: () => Navigator.pop(context, _ctrl.text.trim()),
+          onPressed: () {
+            final text = _ctrl.text.trim();
+            if (widget.required && text.isEmpty) {
+              setState(() => _error = 'Vui lòng nhập lý do trước khi gửi.');
+              return;
+            }
+            Navigator.pop(context, text);
+          },
           child: const Text('Gửi'),
         ),
       ],

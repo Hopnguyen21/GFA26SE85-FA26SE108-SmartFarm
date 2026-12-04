@@ -177,7 +177,7 @@ class EstimateItem {
 }
 
 const zoneTypeLabels = {
-  'Greenhouse': 'Nhà màng',
+  'Greenhouse': 'Khu vực',
   'OpenField': 'Ngoài trời',
   'NetHouse': 'Nhà lưới',
 };
@@ -230,7 +230,7 @@ class DeploymentContext {
         farmLocation: j['farmLocation']?.toString(),
         fieldName: '${j['fieldName'] ?? ''}',
         soilType: j['soilType']?.toString(),
-        zoneName: '${j['zoneName'] ?? ''}',
+        zoneName: j['zoneName']?.toString() ?? '',
         zoneType: '${j['zoneType'] ?? ''}',
         zoneAreaM2: (j['zoneAreaM2'] as num?)?.toDouble() ?? 0,
         cropName: j['cropName']?.toString(),
@@ -369,13 +369,13 @@ class IotDevice {
     this.latestTest,
   });
   factory IotDevice.fromJson(Map<String, dynamic> j) => IotDevice(
-    deviceId: '${j['deviceId']}',
-    gatewayId: '${j['gatewayId']}',
-    deploymentRequestId: '${j['deploymentRequestId']}',
+    deviceId: '${j['deviceId'] ?? ''}',
+    gatewayId: '${j['gatewayId'] ?? ''}',
+    deploymentRequestId: '${j['deploymentRequestId'] ?? ''}',
     zoneId: j['zoneId']?.toString(),
     deviceModelId: j['deviceModelId']?.toString(),
-    hardwareAddress: '${j['hardwareAddress']}',
-    loraAddress: (j['loRaAddress'] ?? j['loraAddress']) as int?,
+    hardwareAddress: '${j['hardwareAddress'] ?? ''}',
+    loraAddress: ((j['loRaAddress'] ?? j['loraAddress']) as num?)?.toInt(),
     deviceType: enumName(j['deviceType'], deviceTypes),
     status: enumName(j['status'], deviceStatuses),
     latestTest: j['latestConnectionTest'] is Map<String, dynamic>
@@ -404,11 +404,11 @@ class IotGateway {
   });
 
   factory IotGateway.fromJson(Map<String, dynamic> j) => IotGateway(
-    gatewayId: '${j['gatewayId']}',
-    deploymentRequestId: '${j['deploymentRequestId']}',
-    macAddress: '${j['macAddress']}',
-    gatewaySerial: '${j['gatewaySerial']}',
-    status: '${j['status']}',
+    gatewayId: '${j['gatewayId'] ?? ''}',
+    deploymentRequestId: '${j['deploymentRequestId'] ?? ''}',
+    macAddress: '${j['macAddress'] ?? ''}',
+    gatewaySerial: '${j['gatewaySerial'] ?? ''}',
+    status: '${j['status'] ?? ''}',
     farmName: j['farmName']?.toString(),
   );
 }
@@ -553,6 +553,11 @@ class Quotation {
   final String status; // SentToOwner → SignedByOwner → Completed
   final List<QuotationItem> items;
 
+  /// Mã và số tiền giảm máy chủ đã lưu cho báo giá này (null: không giảm).
+  final String? discountCode;
+  final double? discountAmount;
+  final double? discountPercent;
+
   /// Tỷ lệ cọc ĐÃ áp cho hợp đồng này, suy ra từ số tiền backend trả (cọc ÷ tổng). Hợp đồng chưa cọc theo tỷ lệ Admin hiện hành;
   /// hợp đồng đã cọc / đã nghiệm thu giữ số đã chốt nên nhãn không đổi khi Admin sửa tỷ lệ về sau.
   double get appliedDepositPercent {
@@ -586,6 +591,9 @@ class Quotation {
     this.contractTerms,
     required this.status,
     required this.items,
+    this.discountCode,
+    this.discountAmount,
+    this.discountPercent,
   });
   factory Quotation.fromJson(Map<String, dynamic> j) => Quotation(
     serviceRequestId: j['serviceRequestId'] as String?,
@@ -604,6 +612,9 @@ class Quotation {
     items: (j['items'] as List? ?? const [])
         .map((e) => QuotationItem.fromJson(e as Map<String, dynamic>))
         .toList(),
+    discountCode: j['discountCode'] as String?,
+    discountAmount: (j['discountAmount'] as num?)?.toDouble(),
+    discountPercent: (j['discountPercent'] as num?)?.toDouble(),
   );
 }
 

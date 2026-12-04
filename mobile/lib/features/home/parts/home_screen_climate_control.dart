@@ -62,7 +62,7 @@ extension _HomeScreenClimateControl on HomeScreen {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    zone.telemetryIsFresh ? 'LoRa 10s/lần' : 'Chờ gói tin',
+                    zone.telemetryIsFresh ? 'Số đo mới' : 'Chờ gói tin',
                     style: TextStyle(
                       fontSize: 11,
                       color: zone.telemetryIsFresh

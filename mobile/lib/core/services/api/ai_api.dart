@@ -4,7 +4,7 @@ part of '../api_service.dart';
 abstract final class AiApi {
   // ─── 12. AI Ask ────────────────────────────────────────────────────────
   /// Gửi câu hỏi đến AI Advisory. Trả về phản hồi gốc của backend (summary, details, sources, recommendationId...)
-  /// hoặc lý do lỗi do backend trả về (Timeout 60s cho LLM Gemini).
+  /// hoặc lý do lỗi do backend trả về (chờ tối đa 90s cho LLM Gemini, như web).
   static Future<({Map<String, dynamic>? data, String? error})> askAi({
     required String zoneId,
     required String prompt,
@@ -13,7 +13,7 @@ abstract final class AiApi {
       final resp = await ApiService._postWithAuth(
         '${ApiService.baseUrl}/api/v1/zones/$zoneId/ai/ask',
         {'question': prompt},
-        timeout: const Duration(seconds: 60),
+        timeout: const Duration(seconds: 90),
       );
       if (resp != null && (resp.statusCode == 200 || resp.statusCode == 201)) {
         final data = jsonDecode(utf8.decode(resp.bodyBytes));
@@ -34,7 +34,7 @@ abstract final class AiApi {
         timeout: const Duration(seconds: 30),
       );
       if (resp != null && resp.statusCode == 200) {
-        return jsonDecode(resp.body) as Map<String, dynamic>;
+        return jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
       }
     } catch (_) {}
     return null;
@@ -89,26 +89,19 @@ abstract final class AiApi {
           'commandId': commandId,
         };
       }
-      if (resp.statusCode == 409) {
-        try {
-          final body = jsonDecode(utf8.decode(resp.bodyBytes));
-          return {
-            'success': false,
-            'blocked': true,
-            'message':
-                body['message'] ??
-                body['detail'] ??
-                'Không đủ điều kiện an toàn',
-          };
-        } catch (_) {
-          return {
-            'success': false,
-            'blocked': true,
-            'message': 'Hệ thống từ chối: kiểm tra an toàn không đạt',
-          };
-        }
+      if (resp.statusCode == 404) {
+        return {
+          'success': false,
+          'message':
+              'Không tìm thấy khuyến nghị này trong Zone đang chọn. Chọn lại Zone để tải danh sách mới.',
+        };
       }
-      return {'success': false, 'message': 'Lỗi máy chủ (${resp.statusCode})'};
+      // Lý do thật do backend gửi (mất quyền, dữ liệu không hợp lệ, bị chặn an toàn...); 409 là bị chặn/đã quyết định.
+      return {
+        'success': false,
+        if (resp.statusCode == 409) 'blocked': true,
+        'message': ApiService._apiErrorMessage(resp),
+      };
     } catch (e) {
       return {'success': false, 'message': 'Lỗi mạng: ${userFacingError(e)}'};
     }

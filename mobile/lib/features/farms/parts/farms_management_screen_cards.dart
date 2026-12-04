@@ -256,7 +256,7 @@ extension _FarmsManagementScreenCards on FarmsManagementScreen {
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? const Color(0xFF062326)
+                    ? const Color(0xFF0B5E56)
                     : const Color(0xFFF1F5F9),
                 borderRadius: BorderRadius.circular(10),
               ),
@@ -314,27 +314,28 @@ extension _FarmsManagementScreenCards on FarmsManagementScreen {
                             ),
                           ),
                         ),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(0, 24),
-                          ),
-                          onPressed: () async {
-                            final created = await showCreateSeasonSheet(
-                              context,
-                              zone,
-                            );
-                            if (created == true && context.mounted)
-                              await context.read<FarmProvider>().fetchFromApi();
-                          },
-                          child: const Text(
-                            '+ Tạo vụ trồng',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
+                        if (context.read<FarmProvider>().canManageFarmStructure)
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(0, 24),
+                            ),
+                            onPressed: () async {
+                              final created = await showCreateSeasonSheet(
+                                context,
+                                zone,
+                              );
+                              if (created == true && context.mounted)
+                                await context.read<FarmProvider>().fetchFromApi();
+                            },
+                            child: const Text(
+                              '+ Tạo vụ trồng',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
-                        ),
                       ],
                     ),
                   Text(

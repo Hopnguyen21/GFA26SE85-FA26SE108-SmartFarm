@@ -167,6 +167,34 @@ class _ActuatorCommandDialogState extends State<_ActuatorCommandDialog> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      children: [5, 10, 15, 30].map((m) {
+                        final isSel = _minutes.round() == m;
+                        return ChoiceChip(
+                          key: ValueKey('preset-$m'),
+                          label: Text('$m phút'),
+                          selected: isSel,
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          labelStyle: TextStyle(
+                            fontSize: 11,
+                            fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
+                            color: isSel ? const Color(0xFF78350F) : const Color(0xFF92400E),
+                          ),
+                          backgroundColor: Colors.white,
+                          selectedColor: const Color(0xFFFDE68A),
+                          side: BorderSide(
+                            color: isSel ? const Color(0xFFD97706) : const Color(0xFFFDE68A),
+                          ),
+                          onSelected: (_) {
+                            AppHaptics.selection();
+                            setState(() => _minutes = m.toDouble());
+                          },
+                        );
+                      }).toList(),
+                    ),
                     Slider(
                       key: const ValueKey('failsafe-slider'),
                       min: kFailsafeMinMinutes.toDouble(),
@@ -174,7 +202,12 @@ class _ActuatorCommandDialogState extends State<_ActuatorCommandDialog> {
                       divisions: kFailsafeMaxMinutes - kFailsafeMinMinutes,
                       value: _minutes,
                       activeColor: const Color(0xFFD97706),
-                      onChanged: (v) => setState(() => _minutes = v),
+                      onChanged: (v) {
+                        if (v.round() != _minutes.round()) {
+                          AppHaptics.selection();
+                        }
+                        setState(() => _minutes = v);
+                      },
                     ),
                     const Text(
                       'Tối đa 30 phút mỗi lần kích hoạt. Rơ-le tự ngắt cứng ngay cả khi mất kết nối mạng.',

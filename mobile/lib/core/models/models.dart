@@ -5,7 +5,6 @@
 // Nơi khác chỉ cần import file này.
 // ─────────────────────────────────────────
 import 'dart:convert';
-import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
 import 'geo_polygon.dart';
 import '../utils/ai_text.dart';

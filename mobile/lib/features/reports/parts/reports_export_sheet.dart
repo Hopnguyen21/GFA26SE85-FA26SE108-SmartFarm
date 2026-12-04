@@ -47,6 +47,8 @@ class _ReportExportSheetState extends State<_ReportExportSheet> {
   Future<void> _doExport(String? kind, String title, String fileSuffix) async {
     if (_exportingKind != null) return;
     setState(() => _exportingKind = kind ?? 'all');
+    // Bảng đã đóng trước khi lưu tệp nên phải giữ messenger để còn báo lỗi.
+    final messenger = ScaffoldMessenger.of(context);
     try {
       final bytes = await ReportApi.downloadFarmReportExcel(
         widget.farmId,
@@ -67,8 +69,8 @@ class _ReportExportSheetState extends State<_ReportExportSheet> {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       );
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+      if (messenger.mounted) {
+        messenger.showSnackBar(
           SnackBar(
             content: Text('Xuất $title thất bại: ${userFacingError(e)}'),
           ),

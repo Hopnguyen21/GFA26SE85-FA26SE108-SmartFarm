@@ -1,3 +1,4 @@
+
 /// Báo cáo khảo sát thực địa (`/api/v1/field-survey-reports`): phiếu 10 mục do kỹ thuật viên lập sau khi khảo sát trang trại.
 /// Owner/Farmer chỉ xem; kỹ thuật viên lập/sửa phiếu của mình. Giống `FieldSurveyReportModal` trên web.
 class FieldSurveySection {
@@ -12,7 +13,7 @@ const fieldSurveySections = <FieldSurveySection>[
   FieldSurveySection(
     'farmOverview',
     'Mục 2: Tổng quan trang trại',
-    'Mô tả chi tiết: quy mô, vị trí, nhà màng/khu trồng, nguồn nước, điện…',
+    'Mô tả chi tiết: quy mô, vị trí, khu đất/khu trồng, nguồn nước, điện…',
   ),
   FieldSurveySection(
     'cropAndSeasonStatus',

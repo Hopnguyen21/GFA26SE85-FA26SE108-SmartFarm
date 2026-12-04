@@ -1,5 +1,27 @@
 part of '../farm_provider.dart';
 
+/// Nhận diện lỗi 409 từ backend khi có lệnh tự động (lịch/AutoRule) đang chạy và cần `overrideActiveSchedules: true`.
+bool isAutomatedConflictError(String raw) {
+  final low = raw.toLowerCase();
+  return low.contains('automated command is active') ||
+      low.contains('đang có lệnh tự động');
+}
+
+/// Việt hóa các lý do từ chối ưu tiên/xung đột phổ biến của backend để người dùng biết cần làm gì.
+String friendlyActuatorCommandError(String raw) {
+  final low = raw.toLowerCase();
+  if (low.contains('automated command is active')) {
+    return 'Đang có lệnh tự động (lịch/luật) chạy trên thiết bị này. Bạn có thể chọn ghi đè an toàn bằng lệnh thủ công hoặc chờ lệnh kết thúc.';
+  }
+  if (low.contains('manual command is already active')) {
+    return 'Đang có một lệnh thủ công chạy trong Zone này. Hãy tắt lệnh đó trước.';
+  }
+  if (low.contains('conflicts with this ai-approved action')) {
+    return 'Đang có lệnh khác hoạt động trên thiết bị này nên chưa thể thực thi khuyến nghị AI.';
+  }
+  return raw;
+}
+
 extension FarmProviderControl on FarmProvider {
   /// Bật/tắt thiết bị chấp hành. Trả về null khi backend nhận lệnh, hoặc thông báo lỗi để hiển thị.
   /// Giống web: KHÔNG tự đổi sang "đang chạy" trước khi có phản hồi; chỉ báo chạy khi gateway ACK (HTTP 202 chỉ nghĩa là
@@ -17,9 +39,12 @@ extension FarmProviderControl on FarmProvider {
       return 'Chưa kết nối máy chủ, không thể gửi lệnh điều khiển.';
     }
     final act = _actuators[actIndex];
-    final targetRunning = turnOn ?? !act.isRunning;
+    // Chưa xác minh được trạng thái thì mặc định là TẮT (hướng an toàn).
+    final targetRunning = turnOn ?? !act.mayBeRunning;
     final minutes = (durationMinutes ?? 15).clamp(1, 30);
     final action = targetRunning ? 'TurnOn' : 'TurnOff';
+    _actuatorWatchers.remove(actuatorId)?.cancel();
+    if (_actuatorProblems.remove(actuatorId) != null) _notify();
     try {
       final result = await AutomationApi.sendActuatorCommand(
         zoneId: act.zoneId,
@@ -36,6 +61,7 @@ extension FarmProviderControl on FarmProvider {
       final verb = targetRunning ? 'BẬT' : 'TẮT';
       if (result.acknowledged) {
         act.isRunning = targetRunning;
+        act.statusUnverified = false;
         act.remainingMinutes = targetRunning ? minutes : 0;
         lastActuatorNotice =
             'Đã phát lệnh $verb thiết bị [${act.name}] qua LoRa Gateway và được xác nhận.';
@@ -46,68 +72,169 @@ extension FarmProviderControl on FarmProvider {
             'Đã gửi lệnh $verb thiết bị [${act.name}], đang chờ gateway xác nhận.';
         _notify();
       }
-      _watchActuator(act, targetRunning);
+      watchCommand(
+        act,
+        expectRunning: targetRunning,
+        commandId: result.commandId,
+        awaitingFeedback: !result.acknowledged,
+      );
       return null;
     } catch (e) {
-      return _friendlyCommandError(userFacingError(e));
+      return friendlyActuatorCommandError(userFacingError(e));
     }
   }
 
-  /// Việt hóa các lý do từ chối phổ biến của backend (tiếng Anh) để người dùng biết cần làm gì.
-  String _friendlyCommandError(String raw) {
-    final low = raw.toLowerCase();
-    if (low.contains('automated command is active')) {
-      return 'Đang có lệnh tự động (lịch/luật) chạy trên thiết bị này. Hãy chờ lệnh đó kết thúc hoặc tắt nó rồi thử lại.';
-    }
-    if (low.contains('manual command is already active')) {
-      return 'Đang có một lệnh thủ công chạy trong Zone này. Hãy tắt lệnh đó trước.';
-    }
-    return raw;
+  /// Theo dõi lệnh mà màn khác tự gửi thẳng qua API, để hết hạn/thất bại vẫn được báo như lệnh gửi từ [toggleActuator].
+  void watchSentCommand({
+    required String zoneId,
+    required String actuatorId,
+    required String actuatorName,
+    required bool expectRunning,
+    required ActuatorCommandResult result,
+  }) {
+    if (result.failed) return;
+    watchCommand(
+      _actuators.where((a) => a.actuatorId == actuatorId).firstOrNull ??
+          ActuatorModel(
+            actuatorId: actuatorId,
+            zoneId: zoneId,
+            name: actuatorName,
+            actuatorType: 'PUMP',
+          ),
+      expectRunning: expectRunning,
+      commandId: result.commandId,
+      awaitingFeedback: !result.acknowledged,
+    );
   }
 
-  /// Hỏi lại trạng thái thật của rơ-le mỗi 2 giây (tối đa ~30 giây) tới khi khớp với lệnh vừa gửi.
-  void _watchActuator(ActuatorModel act, bool expectRunning) {
-    _actuatorWatchers[act.actuatorId]?.cancel();
+  void _cancelActuatorWatchers() {
+    for (final t in _actuatorWatchers.values) {
+      t.cancel();
+    }
+    _actuatorWatchers.clear();
+  }
+
+  /// Hỏi lại trạng thái thật của rơ-le mỗi 2 giây tới khi khớp với lệnh vừa gửi. Theo dõi 50 giây vì backend đặt hạn
+  /// phản hồi 30 giây và quét lệnh quá hạn mỗi 5 giây; hết hạn, thất bại hay bị hủy đều phải báo cho người dùng.
+  /// Cũng dùng cho màn tự gửi lệnh (thẻ tưới hôm nay, tab Tưới của Zone). [act] có thể không nằm trong danh sách
+  /// thiết bị đang giữ; mỗi lượt lấy lại đối tượng hiện hành theo mã.
+  void watchCommand(
+    ActuatorModel act, {
+    required bool expectRunning,
+    String commandId = '',
+    bool awaitingFeedback = true,
+  }) {
+    const maxTicks = 25;
+    final id = act.actuatorId;
+    final verb = expectRunning ? 'BẬT' : 'TẮT';
+    _actuatorWatchers.remove(id)?.cancel();
+    if (_actuatorProblems.remove(id) != null) _notify();
     var ticks = 0;
-    _actuatorWatchers[act.actuatorId] = Timer.periodic(
-      const Duration(seconds: 2),
-      (t) async {
-        ticks++;
-        if (_isDisposed || ticks > 15) {
-          t.cancel();
-          _actuatorWatchers.remove(act.actuatorId);
-          return;
-        }
-        try {
-          final live = await AutomationApi.getActuatorStatus(
-            act.zoneId,
-            act.actuatorId,
+    var busy = false;
+    var waiting = awaitingFeedback;
+    _actuatorWatchers[id] = Timer.periodic(const Duration(seconds: 2), (
+      t,
+    ) async {
+      ticks++;
+      final current =
+          _actuators.where((a) => a.actuatorId == id).firstOrNull ?? act;
+      void stop() {
+        t.cancel();
+        if (_actuatorWatchers[id] == t) _actuatorWatchers.remove(id);
+      }
+
+      if (_isDisposed) return stop();
+      if (ticks > maxTicks) {
+        stop();
+        if (waiting) {
+          _reportCommandProblem(
+            current,
+            'Lệnh $verb thiết bị [${act.name}] chưa nhận được phản hồi từ gateway. '
+            'Chưa biết trạng thái thật, hãy kiểm tra thiết bị trước khi gửi lại.',
           );
-          if (_isDisposed || live == null) return;
-          if (live.state == 'PENDINGFEEDBACK' && !act.awaitingAck) {
-            act.awaitingAck = true;
+        }
+        return;
+      }
+      if (busy) return;
+      busy = true;
+      try {
+        final live = await AutomationApi.getActuatorStatus(act.zoneId, id);
+        if (_isDisposed || !t.isActive || live == null) return;
+        if (live.state == 'PENDINGFEEDBACK') {
+          waiting = true;
+          if (!current.awaitingAck) {
+            current.awaitingAck = true;
             _notify();
           }
-          if (live.isOn || live.isOff) {
-            act.awaitingAck = false;
-            final changed =
-                act.isRunning != live.isOn ||
-                (live.isOn &&
-                    act.remainingMinutes !=
-                        (live.remainingSeconds / 60).ceil());
-            act.isRunning = live.isOn;
-            act.remainingMinutes = live.isOn
-                ? (live.remainingSeconds / 60).ceil()
-                : 0;
-            if (changed) _notify();
-            if (live.isOn == expectRunning) {
-              t.cancel();
-              _actuatorWatchers.remove(act.actuatorId);
+        } else if (live.isOn || live.isOff) {
+          final minutes = live.isOn ? (live.remainingSeconds / 60).ceil() : 0;
+          final changed =
+              current.awaitingAck ||
+              current.statusUnverified ||
+              current.isRunning != live.isOn ||
+              current.remainingMinutes != minutes;
+          current.awaitingAck = false;
+          current.statusUnverified = false;
+          current.isRunning = live.isOn;
+          current.remainingMinutes = minutes;
+          final matched = live.isOn == expectRunning;
+          if (matched) {
+            if (waiting) {
+              lastActuatorNotice =
+                  'Gateway đã xác nhận lệnh $verb thiết bị [${act.name}].';
             }
+            waiting = false;
+            stop();
           }
-        } catch (_) {}
-      },
+          if (changed) _notify();
+        } else if (live.state == 'UNKNOWN') {
+          // UNKNOWN gồm cả lệnh còn xếp hàng: hỏi nhật ký lệnh để biết chắc đã hỏng hay chưa.
+          final reason = await _commandFailure(act.zoneId, commandId);
+          if (_isDisposed || !t.isActive || reason == null) return;
+          waiting = false;
+          stop();
+          _reportCommandProblem(
+            current,
+            'Lệnh $verb thiết bị [${act.name}] $reason',
+          );
+        }
+      } catch (_) {
+      } finally {
+        busy = false;
+      }
+    });
+  }
+
+  /// Lý do lệnh không thành theo nhật ký của backend; null khi lệnh còn đang xử lý hoặc không tra được.
+  Future<String?> _commandFailure(String zoneId, String commandId) async {
+    if (commandId.isEmpty) return null;
+    final now = DateTime.now().toUtc();
+    // Nới hai đầu để đồng hồ máy lệch với máy chủ vẫn thấy lệnh vừa gửi.
+    final logs = await AutomationApi.getActuatorHistory(
+      zoneId,
+      from: now.subtract(const Duration(days: 1)),
+      to: now.add(const Duration(days: 1)),
     );
+    final cmd = logs
+        .where((c) => '${c['commandId'] ?? c['id']}' == commandId)
+        .firstOrNull;
+    return switch ('${cmd?['status']}') {
+      'TimedOut' =>
+        'không được gateway xác nhận trong thời hạn. Chưa biết trạng thái thật, hãy kiểm tra thiết bị trước khi gửi lại.',
+      'Failed' =>
+        'thất bại: ${cmd?['errorMessage'] ?? 'gateway không thực hiện được'}.',
+      'Cancelled' => 'đã bị hủy.',
+      _ => null,
+    };
+  }
+
+  void _reportCommandProblem(ActuatorModel act, String message) {
+    act.awaitingAck = false;
+    _actuatorProblems[act.actuatorId] = message;
+    lastActuatorNotice = message;
+    commandAlert.value = null; // cùng một câu lặp lại vẫn phải báo
+    commandAlert.value = message;
+    _notify();
   }
 
   /// Dừng khẩn cấp mọi rơ-le (zoneId = null) hoặc chỉ trong một Zone.
@@ -125,6 +252,15 @@ extension FarmProviderControl on FarmProvider {
     _notify();
     try {
       final result = await AutomationApi.emergencyStop(zoneId: zoneId);
+      // Lệnh bị chính người dùng dừng khẩn cấp thì không cần báo "đã bị hủy" thêm lần nữa.
+      if (result.success) {
+        for (final a in _actuators) {
+          if (zoneId == null || a.zoneId == zoneId) {
+            _actuatorWatchers.remove(a.actuatorId)?.cancel();
+            _actuatorProblems.remove(a.actuatorId);
+          }
+        }
+      }
       await _refreshActuatorsForZones(
         zoneId != null ? [zoneId] : _zones.map((z) => z.zoneId).toList(),
       );
@@ -136,19 +272,19 @@ extension FarmProviderControl on FarmProvider {
   }
 
   Future<void> _refreshActuatorsForZones(List<String> zoneIds) async {
+    final epoch = _sessionEpoch;
     for (final id in zoneIds) {
       try {
         final fresh = await FarmApi.fetchZoneActuators(id);
+        if (epoch != _sessionEpoch) return;
         final idLower = id.toLowerCase();
         _actuators.removeWhere((a) => a.zoneId.toLowerCase() == idLower);
         _actuators.addAll(fresh);
         _actuatorErrors.remove(idLower);
       } catch (e) {
+        if (epoch != _sessionEpoch) return;
         // Giữ trạng thái cũ của Zone này nếu không tải lại được, nhưng ghi nhận lỗi.
-        _actuatorErrors[id.toLowerCase()] = e.toString().replaceFirst(
-          'Exception: ',
-          '',
-        );
+        _actuatorErrors[id.toLowerCase()] = userFacingError(e);
       }
     }
     _notify();

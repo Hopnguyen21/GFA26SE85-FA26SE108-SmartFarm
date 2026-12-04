@@ -58,7 +58,7 @@ class ZoneNodesScreen extends StatelessWidget {
             color: Colors.white,
           ),
         ),
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
       ),
@@ -111,7 +111,15 @@ class ZoneNodesScreen extends StatelessWidget {
                             MaterialPageRoute(
                               builder: (_) => _EditNodeLocationsScreen(
                                 zoneId: zoneId,
-                                locations: locations,
+                                // Gồm cả node chưa có toạ độ để nhập lần đầu.
+                                locations: [
+                                  ...locations,
+                                  for (final d in devices)
+                                    if (!locById.containsKey(
+                                      '${d['deviceId']}'.toLowerCase(),
+                                    ))
+                                      d,
+                                ],
                                 deploymentRequestId: deploymentRequestId,
                                 serviceRequestId: serviceRequestId,
                               ),

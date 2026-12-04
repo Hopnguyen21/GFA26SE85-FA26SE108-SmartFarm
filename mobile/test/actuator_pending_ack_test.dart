@@ -94,7 +94,7 @@ void main() {
   });
 
   test(
-    'không đọc được /status: giữ giá trị của danh sách (không bịa)',
+    'không đọc được /status: không khẳng định đang chạy, đánh dấu chưa xác minh',
     () async {
       handler = (r) {
         if (r.url.path == '/api/v1/zones/z1/actuators') {
@@ -111,7 +111,10 @@ void main() {
         return http.Response('lỗi', 500);
       };
       final pump = (await FarmApi.fetchZoneActuators('z1')).single;
-      expect(pump.isRunning, isTrue);
+      expect(pump.isRunning, isFalse);
+      expect(pump.statusUnverified, isTrue);
+      // Khóa an toàn và nút lệnh vẫn coi như thiết bị có thể đang chạy.
+      expect(pump.mayBeRunning, isTrue);
     },
   );
 }

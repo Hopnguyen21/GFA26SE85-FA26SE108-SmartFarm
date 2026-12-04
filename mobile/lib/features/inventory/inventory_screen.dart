@@ -51,7 +51,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
         title: Column(
@@ -80,14 +80,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
             tooltip: 'Phiếu Nhập Kho',
             onPressed: () => _showStockInsModal(context, provider),
           ),
-          IconButton(
-            icon: const Icon(
-              Icons.add_circle_outline,
-              color: Color(0xFF10B981),
+          if (provider.currentRole == 'OWNER')
+            IconButton(
+              icon: const Icon(
+                Icons.add_circle_outline,
+                color: Color(0xFF10B981),
+              ),
+              tooltip: 'Nhập thêm vật tư',
+              onPressed: () => _showAddMaterialModal(context, provider),
             ),
-            tooltip: 'Nhập thêm vật tư',
-            onPressed: () => _showAddMaterialModal(context, provider),
-          ),
         ],
       ),
       body: Column(
@@ -99,7 +100,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFF062326), Color(0xFF0F3E2E)],
+                colors: [Color(0xFF0B5E56), Color(0xFF0F3E2E)],
               ),
               borderRadius: BorderRadius.only(
                 bottomLeft: Radius.circular(20),
@@ -347,13 +348,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             fontSize: 13,
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        TextButton.icon(
-                          onPressed: () =>
-                              _showAddMaterialModal(context, provider),
-                          icon: const Icon(Icons.add, size: 16),
-                          label: const Text('Thêm vật tư mới'),
-                        ),
+                        if (provider.currentRole == 'OWNER') ...[
+                          const SizedBox(height: 8),
+                          TextButton.icon(
+                            onPressed: () =>
+                                _showAddMaterialModal(context, provider),
+                            icon: const Icon(Icons.add, size: 16),
+                            label: const Text('Thêm vật tư mới'),
+                          ),
+                        ],
                       ],
                     ),
                   )

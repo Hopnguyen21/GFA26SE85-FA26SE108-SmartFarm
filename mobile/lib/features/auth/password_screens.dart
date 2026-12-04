@@ -82,7 +82,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Future<void> _reset() async {
     if (_busy) return;
     final tokenText = _token.text.trim();
-    final rule = validateNewPassword(_newPass.text);
+    final rule = validateStrongPassword(_newPass.text);
     String? err;
     if (tokenText.isEmpty) {
       err = 'Vui lòng nhập mã xác nhận.';
@@ -131,7 +131,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             color: Colors.white,
           ),
         ),
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
       ),
@@ -325,7 +325,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     if (_current.text.isEmpty) {
       err = 'Vui lòng nhập mật khẩu hiện tại.';
     } else {
-      err = validateNewPassword(_newPass.text);
+      err = validateStrongPassword(_newPass.text);
       if (err == null && _newPass.text != _confirm.text)
         err = 'Mật khẩu xác nhận không khớp.';
       if (err == null && _newPass.text == _current.text)
@@ -375,7 +375,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             color: Colors.white,
           ),
         ),
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
       ),

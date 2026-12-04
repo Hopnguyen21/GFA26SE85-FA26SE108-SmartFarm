@@ -18,31 +18,37 @@ extension FarmProviderSync on FarmProvider {
   }
 
   Future<void> _loadInventory() async {
+    final farmId = _selectedFarmId;
     try {
-      final items = await TaskApi.getInventory(_selectedFarmId);
+      final items = await TaskApi.getInventory(farmId);
+      if (farmId != _selectedFarmId) return;
       _inventoryItems
         ..clear()
         ..addAll(items);
     } catch (_) {
-      _inventoryItems.clear();
+      if (farmId == _selectedFarmId) _inventoryItems.clear();
     }
   }
 
   /// Luật tự động hoá THÔ của mọi Zone (tải song song); lỗi từng Zone thì coi như Zone đó chưa có luật.
-  Future<List<List<Map<String, dynamic>>>> _fetchRulesRaw() => Future.wait(
-    _zones.map(
-      (z) => AutomationApi.getAutoRules(
-        z.zoneId,
-      ).catchError((_) => <Map<String, dynamic>>[]),
-    ),
-  );
+  /// Mỗi nhóm luật đi kèm đúng Zone đã hỏi, vì danh sách Zone có thể đổi trong lúc chờ.
+  Future<List<(ZoneModel, List<Map<String, dynamic>>)>> _fetchRulesRaw() =>
+      Future.wait(
+        List.of(_zones).map(
+          (z) async => (
+            z,
+            await AutomationApi.getAutoRules(
+              z.zoneId,
+            ).catchError((_) => <Map<String, dynamic>>[]),
+          ),
+        ),
+      );
 
   /// Dựng luật từ dữ liệu thô; cần danh sách actuator đã có để gắn tên thiết bị.
-  void _applyRules(List<List<Map<String, dynamic>>> zoneRulesList) {
+  void _applyRules(List<(ZoneModel, List<Map<String, dynamic>>)> zoneRules) {
     final rules = <AutomationRuleModel>[];
-    for (int i = 0; i < _zones.length && i < zoneRulesList.length; i++) {
-      final z = _zones[i];
-      for (final r in zoneRulesList[i]) {
+    for (final (z, raw) in zoneRules) {
+      for (final r in raw) {
         final actuator = _actuators
             .where((a) => a.actuatorId == r['actuatorId']?.toString())
             .firstOrNull;
@@ -67,8 +73,11 @@ extension FarmProviderSync on FarmProvider {
       fetchSchedules(),
       () async {
         if (_zones.isEmpty) return;
+        final farmId = _selectedFarmId;
         try {
-          _applyRules(await _fetchRulesRaw());
+          final raw = await _fetchRulesRaw();
+          if (farmId != _selectedFarmId) return;
+          _applyRules(raw);
           _notify();
         } catch (_) {}
       }(),
@@ -81,29 +90,43 @@ extension FarmProviderSync on FarmProvider {
       _automationRules.clear();
       return;
     }
-    _applyRules(await _fetchRulesRaw());
+    final farmId = _selectedFarmId;
+    final raw = await _fetchRulesRaw();
+    if (farmId == _selectedFarmId) _applyRules(raw);
   }
 
   /// Gộp các lần gọi chồng nhau: lúc khởi động provider tự đồng bộ, màn hình đầu tiên lại gọi thêm một lần nữa,
-  /// khiến toàn bộ ~60 lời gọi API chạy hai lần. Lần gọi đến khi lượt trước mới bắt đầu (< 2 giây) dùng chung kết quả.
-  /// Lần gọi muộn hơn (sau khi người dùng vừa sửa dữ liệu) vẫn chạy lượt mới để không đọc dữ liệu cũ.
+  /// khiến toàn bộ ~60 lời gọi API chạy hai lần. Lần gọi đến khi lượt trước CÙNG trang trại mới bắt đầu (< 2 giây)
+  /// dùng chung kết quả. Lần gọi muộn hơn (sau khi người dùng vừa sửa dữ liệu) hoặc đã đổi trang trại thì chạy lượt
+  /// mới; lượt cũ về sau bị bỏ, và nơi đang chờ lượt cũ được chờ tiếp lượt mới.
   Future<void> fetchFromApi() {
     final running = _fetchInFlight;
     final started = _fetchStartedAt;
     if (running != null &&
         started != null &&
+        _fetchFarmId == _selectedFarmId &&
         DateTime.now().difference(started) < const Duration(seconds: 2)) {
       return running;
     }
     _fetchStartedAt = DateTime.now();
-    final f = _fetchFromApiImpl();
+    _fetchFarmId = _selectedFarmId;
+    final run = ++_fetchRun;
+    late final Future<void> f;
+    f = _fetchFromApiImpl(run)
+        .then((_) => run == _fetchRun ? null : _fetchInFlight)
+        .whenComplete(() {
+          if (identical(_fetchInFlight, f)) _fetchInFlight = null;
+        });
     _fetchInFlight = f;
-    return f.whenComplete(() {
-      if (identical(_fetchInFlight, f)) _fetchInFlight = null;
-    });
+    return f;
   }
 
-  Future<void> _fetchFromApiImpl() async {
+  Future<void> _fetchFromApiImpl(int run) async {
+    // null cho tới khi biết lượt này tải trang trại nào.
+    String? farmId;
+    // Đã có lượt mới hơn, hoặc người dùng đã đổi trang trại: không ghi dữ liệu của lượt này.
+    bool stale() =>
+        run != _fetchRun || (farmId != null && farmId != _selectedFarmId);
     _isLoadingApi = true;
     _syncError = null;
     _structureError = null;
@@ -115,11 +138,17 @@ extension FarmProviderSync on FarmProvider {
         FarmApi.getFarms(),
         AccountApi.getMyTenant(),
       ]);
-      _me = initResults[0] as Map<String, dynamic>?;
+      if (stale()) return;
+      // Lỗi tạm thời (null) thì giữ hồ sơ đang có của phiên này.
+      _me = initResults[0] as Map<String, dynamic>? ?? _me;
       _tenant = initResults[2] as Map<String, dynamic>?;
       unawaited(loadCropProfiles());
       var apiFarms = initResults[1] as List<FarmModel>;
       final isFarmer = parseAppRole(ApiService.userRole) == AppRole.farmer;
+      // Chưa biết nông dân được giao Zone nào thì báo lỗi tải, không coi là "chưa được phân công".
+      if (isFarmer && _me == null) {
+        throw Exception('Không tải được hồ sơ người dùng. Vui lòng tải lại.');
+      }
       // Nông dân chỉ làm việc trong trang trại được giao (`me.farmId`); backend vẫn trả mọi trang trại của tổ chức.
       if (isFarmer) {
         final own = _me?['farmId']?.toString().toLowerCase();
@@ -132,7 +161,11 @@ extension FarmProviderSync on FarmProvider {
       }
 
       if (apiFarms.isEmpty) {
+        final savedTenant = _tenant;
         _clearSeedData();
+        _tenant = savedTenant;
+        _isApiConnected = true;
+        unawaited(fetchNotifications().catchError((_) {}));
       } else {
         _isApiConnected = true;
         _farms
@@ -141,6 +174,10 @@ extension FarmProviderSync on FarmProvider {
         if (!_farms.any((f) => f.farmId == _selectedFarmId)) {
           _selectedFarmId = _farms.first.farmId;
         }
+        final syncFarmId = _selectedFarmId;
+        final syncFarmName = currentFarm.name;
+        farmId = syncFarmId;
+        _fetchFarmId = syncFarmId;
 
         // KTV chỉ làm việc qua API triển khai/kho; dữ liệu vận hành của farm (thời tiết, cảnh báo, actuator, telemetry, luật)
         // thuộc Owner/Farmer nên gọi sẽ nhận 403 hàng loạt.
@@ -149,43 +186,53 @@ extension FarmProviderSync on FarmProvider {
 
         // 2. Chỉ Thửa đất (để tải Zone) và nhân sự (để gắn người phụ trách vào Zone) chặn việc hiện Zone. Thời tiết (API ngoài,
         // thường chậm nhất), cảnh báo, tác vụ, thông báo chạy song song và được áp sau, không làm trễ Zone.
-        final fieldsFuture = FarmApi.getFields(_selectedFarmId)
+        final fieldsFuture = FarmApi.getFields(syncFarmId)
             .then<List<FieldModel>?>((v) => v)
             .catchError((Object e) {
-              _structureError =
-                  'Không tải được Thửa đất: ${userFacingError(e)}';
+              if (!stale()) {
+                _structureError =
+                    'Không tải được Thửa đất: ${userFacingError(e)}';
+              }
               return null;
             });
         final farmersFuture = _currentRole == 'OWNER'
             ? FarmApi.getFarmers()
                   .then<List<FarmerModel>?>((v) => v)
                   .catchError((Object e) {
-                    _syncError ??=
-                        'Không tải được nhân công: ${userFacingError(e)}';
+                    if (!stale()) {
+                      _syncError ??=
+                          'Không tải được nhân công: ${userFacingError(e)}';
+                    }
                     return null;
                   })
             : Future<List<FarmerModel>?>.value(<FarmerModel>[]);
-        final extrasFarmId = _selectedFarmId;
         final extrasFuture = Future.wait([
           isTech
               ? Future<Map<String, dynamic>?>.value(null)
-              : FarmApi.getFarmWeather(_selectedFarmId).catchError((_) => null),
+              : FarmApi.getFarmWeather(syncFarmId).catchError((_) => null),
           // Lỗi tải → null: GIỮ danh sách đang có và báo lỗi, không biến thành "không có cảnh báo".
           isTech
               ? Future.value(<AlertModel>[])
               : TaskApi.getAlerts(
-                  _selectedFarmId,
+                  syncFarmId,
                 ).then<List<AlertModel>?>((v) => v).catchError((Object e) {
-                  _syncError ??=
-                      'Không tải được cảnh báo: ${userFacingError(e)}';
+                  if (!stale()) {
+                    final msg =
+                        'Không tải được cảnh báo: ${userFacingError(e)}';
+                    _alertsError = msg;
+                    _syncError ??= msg;
+                  }
                   return null;
                 }),
           if (parseAppRole(ApiService.userRole) == AppRole.farmOwner ||
               parseAppRole(ApiService.userRole) == AppRole.farmer)
             TaskApi.getTasks(
-              _selectedFarmId,
+              syncFarmId,
             ).then<List<TaskModel>?>((v) => v).catchError((Object e) {
-              _syncError ??= 'Không tải được công việc: ${userFacingError(e)}';
+              if (!stale()) {
+                _syncError ??=
+                    'Không tải được công việc: ${userFacingError(e)}';
+              }
               return null;
             })
           else
@@ -194,8 +241,12 @@ extension FarmProviderSync on FarmProvider {
         ]);
 
         // Tải lỗi → GIỮ danh sách đang có (không biến thành rỗng) và báo lỗi qua structureError.
-        final apiFields = (await fieldsFuture) ?? _fields.toList();
+        // Tải lỗi thì chỉ giữ lại Thửa đất của ĐÚNG trang trại đang tải.
+        final apiFields =
+            (await fieldsFuture) ??
+            _fields.where((f) => f.farmId == syncFarmId).toList();
         final apiFarmers = (await farmersFuture) ?? _farmers.toList();
+        if (stale()) return;
         _fields
           ..clear()
           ..addAll(apiFields);
@@ -209,12 +260,14 @@ extension FarmProviderSync on FarmProvider {
             (field) =>
                 FarmApi.getZones(
                   field.fieldId,
-                  farmId: _selectedFarmId,
-                  farmName: currentFarm.name,
+                  farmId: syncFarmId,
+                  farmName: syncFarmName,
                   fieldName: field.name,
                 ).catchError((Object e) {
-                  _structureError ??=
-                      'Không tải được Zone của lô "${field.name}": ${userFacingError(e)}';
+                  if (!stale()) {
+                    _structureError ??=
+                        'Không tải được Zone của lô "${field.name}": ${userFacingError(e)}';
+                  }
                   // Giữ Zone đã có của lô này thay vì xoá.
                   return _zones
                       .where((z) => z.fieldId == field.fieldId)
@@ -222,6 +275,7 @@ extension FarmProviderSync on FarmProvider {
                 }),
           ),
         );
+        if (stale()) return;
 
         _zones
           ..clear()
@@ -257,16 +311,17 @@ extension FarmProviderSync on FarmProvider {
         // số đo, kho, luật) chạy ĐỒNG THỜI thay vì nối đuôi nhau.
         Future<void> applyFarmExtras() async {
           final r = await extrasFuture;
+          if (stale()) return;
           _farmWeather = r[0] as Map<String, dynamic>?;
           final alerts = r[1] as List<AlertModel>?;
           if (alerts != null) {
             _alerts
               ..clear()
               ..addAll(alerts);
+            _alertsError = null;
           }
           final tasks = r[2] as List<TaskModel>?;
-          // Trang trại đã đổi trong lúc chờ thì không gắn công việc của trang trại cũ.
-          if (tasks != null && extrasFarmId == _selectedFarmId) {
+          if (tasks != null) {
             _tasks
               ..clear()
               ..addAll(tasks.map(_withZoneName));
@@ -276,21 +331,24 @@ extension FarmProviderSync on FarmProvider {
 
         await Future.wait([
           applyFarmExtras(),
-          if (!isTech) _syncOperationalData(),
+          if (!isTech) _syncOperationalData(stale),
         ]);
       }
     } catch (e) {
       // Lỗi mạng/máy chủ: GIỮ dữ liệu đang có, báo lỗi thay vì xoá như thể tài khoản trống.
-      _syncError = userFacingError(e);
+      if (!stale()) _syncError = userFacingError(e);
     } finally {
-      _isLoadingApi = false;
-      _notify();
+      // Lượt cũ không tắt cờ "đang tải" của lượt mới hơn.
+      if (run == _fetchRun) {
+        _isLoadingApi = false;
+        _notify();
+      }
     }
   }
 
   /// Dữ liệu vận hành của Zone (không dành cho KTV). Kho, số đo và luật thô chỉ cần danh sách Zone nên tải CÙNG LÚC với thiết bị
   /// chấp hành/ngữ cảnh AI; luật chỉ được dựng sau khi có actuator (để gắn tên thiết bị).
-  Future<void> _syncOperationalData() async {
+  Future<void> _syncOperationalData(bool Function() stale) async {
     final inventoryFuture = _loadInventory();
     final rulesFuture = _fetchRulesRaw();
     final telemetryFuture = refreshAllZonesTelemetry();
@@ -300,6 +358,7 @@ extension FarmProviderSync on FarmProvider {
     await _syncZoneActuatorsAndContext();
     await Future.wait([inventoryFuture, telemetryFuture, schedulesFuture]);
     final rules = await rulesFuture;
+    if (stale()) return;
     if (_zones.isEmpty) {
       _automationRules.clear();
     } else {
@@ -310,15 +369,16 @@ extension FarmProviderSync on FarmProvider {
   /// Thiết bị chấp hành và cây trồng/ngữ cảnh AI của từng Zone (tải song song).
   Future<void> _syncZoneActuatorsAndContext() async {
     if (_zones.isNotEmpty) {
+      final epoch = _sessionEpoch;
       final zoneDetails = await Future.wait(
         _zones.map((z) async {
           // Lỗi tải thiết bị KHÔNG được coi là "Zone không có thiết bị": trả null để giữ danh sách cũ và ghi nhận lỗi.
           final actsFuture = FarmApi.fetchZoneActuators(z.zoneId)
               .then<List<ActuatorModel>?>((v) => v)
               .catchError((Object e) {
-                _actuatorErrors[z.zoneId.toLowerCase()] = e
-                    .toString()
-                    .replaceFirst('Exception: ', '');
+                if (epoch == _sessionEpoch) {
+                  _actuatorErrors[z.zoneId.toLowerCase()] = userFacingError(e);
+                }
                 return null;
               });
           final ctxFuture = AiApi.getAiContext(
@@ -332,6 +392,7 @@ extension FarmProviderSync on FarmProvider {
           );
         }),
       );
+      if (epoch != _sessionEpoch) return;
 
       for (final d in zoneDetails) {
         final acts = d.acts;
@@ -438,9 +499,8 @@ extension FarmProviderSync on FarmProvider {
     return true;
   }
 
-  /// Tải số đo mới nhất cho các Zone (trừ [exceptZoneId], thường là Zone đang chọn đã có vòng cập nhật 5 giây riêng).
+  /// Tải số đo mới nhất cho các Zone (trừ [exceptZoneId], thường là Zone đang chọn được hỏi riêng trong cùng vòng).
   Future<void> refreshAllZonesTelemetry({String? exceptZoneId}) async {
-    _lastAllZonesTelemetryAt = DateTime.now();
     final ids = [
       for (final z in _zones)
         if (z.zoneId != exceptZoneId) z.zoneId,
@@ -464,27 +524,35 @@ extension FarmProviderSync on FarmProvider {
     }
     // Cập nhật vi khí hậu thực tế từ trạm cảm biến LoRa mỗi 5 giây
     _realtimeTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
-      // Làm mới THÔNG BÁO mỗi ~30 giây để Chủ trang trại (Farmer nộp kết quả...) và KTV (việc mới được giao, cọc,
-      // nghiệm thu) thấy mà không cần mở lại app.
-      if (_pollsNotifications && ++_notificationTick % 6 == 0) {
-        unawaited(fetchNotifications());
+      // THÔNG BÁO mới (việc được giao, kết quả đã nộp, cọc, nghiệm thu...) phải tự hiện trong khoảng 10 giây (F-15) cho
+      // mọi vai trò dùng app, không cần mở lại.
+      if (_pollsNotifications && !_notificationsInFlight) {
+        _notificationsInFlight = true;
+        unawaited(
+          fetchNotifications().whenComplete(
+            () => _notificationsInFlight = false,
+          ),
+        );
       }
       // KTV không có quyền đọc telemetry của farm (403): không hỏi.
       if (parseAppRole(ApiService.userRole) == AppRole.platformTechnician) {
         return;
       }
+      // Cảnh báo mới phải tự hiện trong khoảng 10 giây (F-15). Chạy riêng, không chờ số đo.
+      unawaited(refreshAlerts());
       // Lần hỏi trước chưa xong (mạng chậm) thì bỏ lượt này, tránh dồn nhiều yêu cầu chồng nhau.
       if (_pollInFlight) return;
-      final lastAll = _lastAllZonesTelemetryAt;
-      if (_isApiConnected &&
-          _zones.length > 1 &&
-          (lastAll == null ||
-              DateTime.now().difference(lastAll) >
-                  const Duration(seconds: 30))) {
-        unawaited(refreshAllZonesTelemetry(exceptZoneId: currentZone.zoneId));
+      // Zone không được chọn cũng hiện số đo trên danh sách và bản đồ nên cùng nhịp (F-15: số đo mới trong 10 giây).
+      if (_isApiConnected && _zones.length > 1 && !_otherZonesInFlight) {
+        _otherZonesInFlight = true;
+        unawaited(
+          refreshAllZonesTelemetry(
+            exceptZoneId: currentZone.zoneId,
+          ).whenComplete(() => _otherZonesInFlight = false),
+        );
       }
       // Nếu đang kết nối API, thử lấy số liệu đo từ API cho Zone hiện tại
-      if (_isApiConnected && _zones.isNotEmpty) {
+      if (_isApiConnected && zones.isNotEmpty && currentZone.zoneId.isNotEmpty) {
         _pollInFlight = true;
         try {
           final curZ = currentZone;
@@ -492,39 +560,50 @@ extension FarmProviderSync on FarmProvider {
           if (telemetry != null) _lastTelemetryReceivedAt = DateTime.now();
           // Số đo không đổi thì không dựng lại giao diện; không lấy được nhiều lần thì chuyển sang "cũ".
           if (_applyTelemetry(curZ.zoneId, telemetry)) _notify();
-          if (telemetry != null) {
-            // Đồng bộ trạng thái rơ-le chấp hành của zone hiện tại: 15 giây/lần (số đo vẫn 5 giây/lần);
-            // lệnh điều khiển của người dùng có luồng làm mới riêng nên không phụ thuộc nhịp này.
-            if (_actuatorPollTick++ % 3 != 0) return;
-            try {
-              final freshActs = await FarmApi.getZoneActuators(curZ.zoneId);
-              final zIdLower = curZ.zoneId.toLowerCase();
-              final oldActs = _actuators
-                  .where((a) => a.zoneId.toLowerCase() == zIdLower)
-                  .toList();
-              bool actsChanged = oldActs.length != freshActs.length;
-              if (!actsChanged) {
-                for (int j = 0; j < oldActs.length; j++) {
-                  if (oldActs[j].actuatorId != freshActs[j].actuatorId ||
-                      oldActs[j].isRunning != freshActs[j].isRunning ||
-                      oldActs[j].awaitingAck != freshActs[j].awaitingAck ||
-                      oldActs[j].remainingMinutes !=
-                          freshActs[j].remainingMinutes ||
-                      oldActs[j].name != freshActs[j].name) {
-                    actsChanged = true;
-                    break;
-                  }
+          // Đồng bộ trạng thái rơ-le chấp hành của zone hiện tại: 15 giây/lần (kể cả zone chưa có cảm biến).
+          if (++_actuatorPollTick % 3 != 0) return;
+          try {
+            final epoch = _sessionEpoch;
+            final freshActs = await FarmApi.getZoneActuators(curZ.zoneId);
+            if (epoch != _sessionEpoch) return;
+            final zIdLower = curZ.zoneId.toLowerCase();
+            final mergedActs = [
+              for (final fresh in freshActs)
+                if (_actuatorWatchers.containsKey(fresh.actuatorId))
+                  (_actuators
+                          .where((a) => a.actuatorId == fresh.actuatorId)
+                          .firstOrNull ??
+                      fresh)
+                else
+                  fresh,
+            ];
+            final oldActs = _actuators
+                .where((a) => a.zoneId.toLowerCase() == zIdLower)
+                .toList();
+            bool actsChanged = oldActs.length != mergedActs.length;
+            if (!actsChanged) {
+              for (int j = 0; j < oldActs.length; j++) {
+                if (oldActs[j].actuatorId != mergedActs[j].actuatorId ||
+                    oldActs[j].isRunning != mergedActs[j].isRunning ||
+                    oldActs[j].awaitingAck != mergedActs[j].awaitingAck ||
+                    oldActs[j].statusUnverified !=
+                        mergedActs[j].statusUnverified ||
+                    oldActs[j].remainingMinutes !=
+                        mergedActs[j].remainingMinutes ||
+                    oldActs[j].name != mergedActs[j].name) {
+                  actsChanged = true;
+                  break;
                 }
               }
-              if (actsChanged) {
-                _actuators.removeWhere(
-                  (a) => a.zoneId.toLowerCase() == zIdLower,
-                );
-                _actuators.addAll(freshActs);
-                _notify();
-              }
-            } catch (_) {}
-          }
+            }
+            if (actsChanged) {
+              _actuators.removeWhere(
+                (a) => a.zoneId.toLowerCase() == zIdLower,
+              );
+              _actuators.addAll(mergedActs);
+              _notify();
+            }
+          } catch (_) {}
         } catch (_) {
         } finally {
           _pollInFlight = false;

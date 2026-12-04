@@ -166,7 +166,7 @@ class _Cf1ProgressScreenState extends State<Cf1ProgressScreen> {
             color: Colors.white,
           ),
         ),
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
       ),
@@ -186,7 +186,7 @@ class _Cf1ProgressScreenState extends State<Cf1ProgressScreen> {
                     margin: const EdgeInsets.only(bottom: 14),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [Color(0xFF064E3B), Color(0xFF0D4A35)],
+                        colors: [Color(0xFF0B5E56), Color(0xFF0D4A35)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
@@ -194,7 +194,7 @@ class _Cf1ProgressScreenState extends State<Cf1ProgressScreen> {
                       boxShadow: [
                         BoxShadow(
                           color: const Color(
-                            0xFF064E3B,
+                            0xFF0B5E56,
                           ).withValues(alpha: 0.25),
                           blurRadius: 10,
                           offset: const Offset(0, 3),

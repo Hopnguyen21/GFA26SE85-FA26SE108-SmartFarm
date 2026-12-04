@@ -50,7 +50,7 @@ abstract final class FarmApi {
         '${ApiService.baseUrl}/api/v1/farms/$farmId/structure',
       );
       if (resp != null && resp.statusCode == 200) {
-        return jsonDecode(resp.body);
+        return jsonDecode(utf8.decode(resp.bodyBytes));
       }
     } catch (_) {}
     return null;
@@ -110,7 +110,7 @@ abstract final class FarmApi {
         '${ApiService.baseUrl}/api/v1/zones/$zoneId/telemetry/latest',
       );
       if (resp != null && resp.statusCode == 200) {
-        final data = jsonDecode(resp.body);
+        final data = jsonDecode(utf8.decode(resp.bodyBytes));
         final metrics = data['metrics'] as List<dynamic>?;
         if (metrics != null) {
           final result = <String, double>{
@@ -174,17 +174,22 @@ abstract final class FarmApi {
     ActuatorModel a,
   ) async {
     if (!a.isRunning) return a;
+    ActuatorLiveStatus? live;
     try {
-      final live = await AutomationApi.getActuatorStatus(zoneId, a.actuatorId);
-      if (live == null) return a;
-      if (live.isOn) {
-        a.remainingMinutes = (live.remainingSeconds / 60).ceil();
-      } else {
-        a.isRunning = false;
-        a.remainingMinutes = 0;
-        a.awaitingAck = live.state == 'PENDINGFEEDBACK';
-      }
+      live = await AutomationApi.getActuatorStatus(zoneId, a.actuatorId);
     } catch (_) {}
+    if (live == null) {
+      // Không hỏi được: giá trị ON của danh sách không chứng minh thiết bị đang chạy.
+      a.isRunning = false;
+      a.remainingMinutes = 0;
+      a.statusUnverified = true;
+    } else if (live.isOn) {
+      a.remainingMinutes = (live.remainingSeconds / 60).ceil();
+    } else {
+      a.isRunning = false;
+      a.remainingMinutes = 0;
+      a.awaitingAck = live.state == 'PENDINGFEEDBACK';
+    }
     return a;
   }
 
@@ -263,7 +268,7 @@ abstract final class FarmApi {
     return data is Map<String, dynamic> ? data : <String, dynamic>{};
   }
 
-  /// DELETE /zones/{id} (Owner): lưu trữ Zone (backend chặn nếu còn vụ đang chạy/thiết bị).
+  /// DELETE /zones/{id} (Owner): lưu trữ Zone. Backend không kiểm tra vụ trồng, thiết bị hay lịch tự động.
   static Future<void> archiveZone(String zoneId) async {
     ApiService._decodeOrThrow(
       await ApiService._deleteWithAuth(

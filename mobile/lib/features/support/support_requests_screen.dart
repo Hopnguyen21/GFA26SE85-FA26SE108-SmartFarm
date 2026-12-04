@@ -65,6 +65,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
   bool _loading = true;
   String? _error;
   _SupportDraft? _draft;
+  String _statusFilter = 'ALL'; // ALL | ACTIVE | CLOSED
 
   static const _failureCodes = kServiceFailureCodes;
 
@@ -149,14 +150,18 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
     }
     var type = saved?.type ?? 'INSTALLATION';
     var code = saved?.code ?? _incidentCodes.first;
-    final zoneName0 = zones.first.name;
+    String zoneNameOf(String id) =>
+        zones.where((z) => z.zoneId == id).firstOrNull?.name ??
+        zones.first.name;
+    String defaultTitle(String name) =>
+        'Khảo sát & báo giá thiết bị IoT cho $name';
+    String defaultDescription(String name) =>
+        'Đề nghị khảo sát và thống nhất thiết bị cần lắp đặt/bổ sung cho $name.';
     final title = TextEditingController(
-      text: saved?.title ?? 'Khảo sát & báo giá thiết bị IoT cho $zoneName0',
+      text: saved?.title ?? defaultTitle(zoneNameOf(zoneId)),
     );
     final description = TextEditingController(
-      text:
-          saved?.description ??
-          'Đề nghị khảo sát và thống nhất thiết bị cần lắp đặt/bổ sung cho $zoneName0.',
+      text: saved?.description ?? defaultDescription(zoneNameOf(zoneId)),
     );
     // Dùng chung với bản nháp: ảnh tải xong sau khi hộp thoại đã đóng vẫn không mất.
     final photos = saved?.photos ?? <String>[];
@@ -275,7 +280,17 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
                         ),
                     ],
                     onChanged: (v) => setLocal(() {
+                      final oldName = zoneNameOf(zoneId);
                       zoneId = v ?? zoneId;
+                      // Nội dung gợi ý chưa bị sửa thì đổi theo Zone mới chọn.
+                      if (title.text == defaultTitle(oldName)) {
+                        title.text = defaultTitle(zoneNameOf(zoneId));
+                      }
+                      if (description.text == defaultDescription(oldName)) {
+                        description.text = defaultDescription(
+                          zoneNameOf(zoneId),
+                        );
+                      }
                       deploymentId = null;
                     }),
                   ),
@@ -609,7 +624,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
         deviceId: deviceId,
       );
       sent = true;
-      await _load();
+      if (mounted) await _load();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -625,10 +640,14 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final canCreate =
+        ApiService.appRole == AppRole.farmOwner ||
+        (!ApiService.isAuthenticated &&
+            context.read<FarmProvider>().currentRole == 'OWNER');
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         title: Text(
           widget.zone == null
@@ -637,9 +656,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
         ),
         actions: [
-          if (ApiService.appRole == AppRole.farmOwner ||
-              (!ApiService.isAuthenticated &&
-                  context.read<FarmProvider>().currentRole == 'OWNER'))
+          if (canCreate)
             IconButton(
               icon: const Icon(Icons.add_circle_outline),
               tooltip: 'Tạo yêu cầu',
@@ -670,32 +687,122 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
                     child: AppEmptyState(
                       icon: Icons.support_agent_outlined,
                       message: widget.zone == null
-                          ? 'Chưa có yêu cầu hỗ trợ nào.\nGửi yêu cầu để kỹ thuật viên lắp đặt hoặc bảo trì thiết bị.'
-                          : 'Zone này chưa có yêu cầu hỗ trợ nào.\nGửi yêu cầu để kỹ thuật viên lắp đặt hoặc bảo trì thiết bị.',
-                      actionLabel: 'Gửi yêu cầu hỗ trợ',
-                      onAction: _create,
+                          ? (canCreate
+                                ? 'Chưa có yêu cầu hỗ trợ nào.\nGửi yêu cầu để kỹ thuật viên lắp đặt hoặc bảo trì thiết bị.'
+                                : 'Chưa có yêu cầu hỗ trợ nào.')
+                          : (canCreate
+                                ? 'Zone này chưa có yêu cầu hỗ trợ nào.\nGửi yêu cầu để kỹ thuật viên lắp đặt hoặc bảo trì thiết bị.'
+                                : 'Zone này chưa có yêu cầu hỗ trợ nào.'),
+                      actionLabel: canCreate ? 'Gửi yêu cầu hỗ trợ' : null,
+                      onAction: canCreate ? _create : null,
                     ),
                   ),
                 ],
               )
-            : PagedList<Map<String, dynamic>>(
-                padding: const EdgeInsets.all(12),
-                items: sortNewestFirst(_requests, (r) {
-                  final own = parseTime(r['createdAtUtc']);
-                  if (own != null) return own;
-                  final h = r['history'];
-                  return h is List && h.isNotEmpty && h.first is Map
-                      ? parseTime((h.first as Map)['createdAtUtc'])
-                      : null;
-                }),
-                itemGap: 8,
-                itemBuilder: (context, r) {
-                  return OwnerRequestCard(
-                    key: ValueKey('${r['id']}-$_gen'),
-                    request: r,
-                    zoneName: _zoneNameOf(r),
-                    zone: widget.zone,
-                    onChanged: _load,
+            : Builder(
+                builder: (_) {
+                  final activeCount = _requests
+                      .where((r) => !isClosedStatus(serviceStatusOf(r)))
+                      .length;
+                  final closedCount = _requests.length - activeCount;
+                  final filtered = switch (_statusFilter) {
+                    'ACTIVE' =>
+                      _requests
+                          .where((r) => !isClosedStatus(serviceStatusOf(r)))
+                          .toList(),
+                    'CLOSED' =>
+                      _requests
+                          .where((r) => isClosedStatus(serviceStatusOf(r)))
+                          .toList(),
+                    _ => _requests,
+                  };
+                  final sorted = sortNewestFirst(filtered, (r) {
+                    final own = parseTime(r['createdAtUtc']);
+                    if (own != null) return own;
+                    final h = r['history'];
+                    return h is List && h.isNotEmpty && h.first is Map
+                        ? parseTime((h.first as Map)['createdAtUtc'])
+                        : null;
+                  });
+                  final filterItems = [
+                    ('ALL', 'Tất cả (${_requests.length})'),
+                    ('ACTIVE', 'Đang xử lý ($activeCount)'),
+                    ('CLOSED', 'Đã đóng ($closedCount)'),
+                  ];
+                  return Column(
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        color: Colors.white,
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final (code, label) in filterItems)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: ChoiceChip(
+                                    key: Key('support_filter_$code'),
+                                    label: Text(
+                                      label,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: _statusFilter == code
+                                            ? Colors.white
+                                            : const Color(0xFF334155),
+                                      ),
+                                    ),
+                                    selected: _statusFilter == code,
+                                    selectedColor: const Color(0xFF0B5E56),
+                                    backgroundColor: const Color(0xFFF1F5F9),
+                                    side: BorderSide(
+                                      color: _statusFilter == code
+                                          ? const Color(0xFF0B5E56)
+                                          : const Color(0xFFE2E8F0),
+                                    ),
+                                    visualDensity: VisualDensity.compact,
+                                    onSelected: (_) =>
+                                        setState(() => _statusFilter = code),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                      Expanded(
+                        child: sorted.isEmpty
+                            ? ListView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                children: const [
+                                  Padding(
+                                    padding: EdgeInsets.only(top: 48),
+                                    child: AppEmptyState(
+                                      icon: Icons.filter_list_off_outlined,
+                                      message:
+                                          'Không có yêu cầu nào khớp bộ lọc hiện tại.',
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : PagedList<Map<String, dynamic>>(
+                                padding: const EdgeInsets.all(12),
+                                items: sorted,
+                                itemGap: 10,
+                                itemBuilder: (context, r) {
+                                  return OwnerRequestCard(
+                                    key: ValueKey('${r['id']}-$_gen'),
+                                    request: r,
+                                    zoneName: _zoneNameOf(r),
+                                    zone: widget.zone,
+                                    onChanged: _load,
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
                   );
                 },
               ),
@@ -787,7 +894,7 @@ Future<void> showServiceRequestDetail(
       builder: (context) => Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF062326),
+          backgroundColor: const Color(0xFF0B5E56),
           foregroundColor: Colors.white,
           title: const Text(
             'Hợp đồng & thanh toán',
@@ -893,15 +1000,24 @@ class _OwnerRequestCardState extends State<OwnerRequestCard> {
     final title = install
         ? serviceTitle(r)
         : (kServiceFailureCodes['${r['failureCode']}'] ?? serviceTitle(r));
+    final accentColor = closed
+        ? const Color(0xFF94A3B8)
+        : (next?.needsAction == true
+              ? const Color(0xFFF59E0B)
+              : serviceStatusColor(status));
     return Container(
       margin: EdgeInsets.zero,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: next?.needsAction == true
+              ? const Color(0xFFFCD34D)
+              : const Color(0xFFE2E8F0),
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
+            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -922,127 +1038,216 @@ class _OwnerRequestCardState extends State<OwnerRequestCard> {
               },
             );
           },
-          child: Padding(
-            padding: const EdgeInsets.all(15),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    _badge(
-                      install ? 'Lắp đặt thiết bị mới' : 'Bảo trì / sửa chữa',
-                      install
-                          ? const Color(0xFF0369A1)
-                          : const Color(0xFFD97706),
-                    ),
-                    _badge(
-                      'Dịch vụ: ${serviceStatusLabels[status] ?? status}',
-                      serviceStatusColor(status),
-                    ),
-                    if (_info.known)
-                      _badge(
-                        contractStageLabel(
-                          _info.status ?? q?.status,
-                          depositLabel: q?.depositLabel,
-                        ),
-                        const Color(0xFF475569),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                if (widget.zoneName.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      widget.zoneName,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Colors.black54,
-                      ),
-                    ),
-                  ),
-                if (desc.isNotEmpty && desc != title && desc != '$title.')
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      desc,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Colors.black54,
-                      ),
-                    ),
-                  ),
-                if (q != null && _info.known)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      'Tổng HĐ: ${formatMoney(q.totalAmount)} · Cọc ${q.depositLabel}: ${formatMoney(q.deposit30)}',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Colors.black54,
-                      ),
-                    ),
-                  ),
-                if (next != null)
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(top: 10),
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: next.needsAction
-                          ? const Color(0xFFFEF3C7)
-                          : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: next.needsAction
-                            ? const Color(0xFFF59E0B)
-                            : const Color(0xFFE2E8F0),
-                      ),
-                    ),
-                    child: Row(
+                Container(width: 4, color: accentColor),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          next.needsAction
-                              ? Icons.pending_actions
-                              : Icons.hourglass_empty,
-                          size: 16,
-                          color: next.needsAction
-                              ? const Color(0xFFB45309)
-                              : Colors.black45,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            next.needsAction
-                                ? '${next.text} · bấm để xem hợp đồng'
-                                : next.text,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: next.needsAction
-                                  ? const Color(0xFF92400E)
-                                  : Colors.black54,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 5,
+                                children: [
+                                  _badge(
+                                    install
+                                        ? 'Lắp đặt thiết bị mới'
+                                        : 'Bảo trì / sửa chữa',
+                                    install
+                                        ? const Color(0xFF0369A1)
+                                        : const Color(0xFFD97706),
+                                  ),
+                                  _badge(
+                                    'Dịch vụ: ${serviceStatusLabels[status] ?? status}',
+                                    serviceStatusColor(status),
+                                  ),
+                                  if (_info.known)
+                                    _badge(
+                                      contractStageLabel(
+                                        _info.status ?? q?.status,
+                                        depositLabel: q?.depositLabel,
+                                      ),
+                                      const Color(0xFF475569),
+                                    ),
+                                ],
+                              ),
                             ),
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              size: 20,
+                              color: Color(0xFF94A3B8),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                            height: 1.25,
                           ),
                         ),
-                        if (next.needsAction)
-                          const Icon(Icons.chevron_right, size: 18),
+                        if (widget.zoneName.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 5),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 1.5),
+                                  child: Icon(
+                                    Icons.place_outlined,
+                                    size: 14,
+                                    color: Color(0xFF0B5E56),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    widget.zoneName,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF334155),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (desc.isNotEmpty &&
+                            desc != title &&
+                            desc != '$title.')
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              desc,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          ),
+                        if (q != null && _info.known)
+                          Container(
+                            margin: const EdgeInsets.only(top: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.receipt_long_outlined,
+                                  size: 14,
+                                  color: Color(0xFF0B5E56),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'Tổng HĐ: ${formatMoney(q.totalAmount)} · Cọc ${q.depositLabel}: ${formatMoney(q.deposit30)}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF0F172A),
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (next != null)
+                          Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(top: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: next.needsAction
+                                  ? const Color(0xFFFEF3C7)
+                                  : closed
+                                  ? const Color(0xFFF8FAFC)
+                                  : const Color(0xFFF0F9FF),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: next.needsAction
+                                    ? const Color(0xFFF59E0B)
+                                    : closed
+                                    ? const Color(0xFFE2E8F0)
+                                    : const Color(0xFFBAE6FD),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  next.needsAction
+                                      ? Icons.pending_actions_rounded
+                                      : closed
+                                      ? Icons.check_circle_outline_rounded
+                                      : Icons.engineering_outlined,
+                                  size: 16,
+                                  color: next.needsAction
+                                      ? const Color(0xFFB45309)
+                                      : closed
+                                      ? const Color(0xFF64748B)
+                                      : const Color(0xFF0369A1),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    next.needsAction
+                                        ? '${next.text} · bấm để xem hợp đồng'
+                                        : next.text,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: next.needsAction
+                                          ? const Color(0xFF92400E)
+                                          : closed
+                                          ? const Color(0xFF475569)
+                                          : const Color(0xFF0369A1),
+                                    ),
+                                  ),
+                                ),
+                                if (next.needsAction)
+                                  const Icon(
+                                    Icons.chevron_right,
+                                    size: 18,
+                                    color: Color(0xFFB45309),
+                                  ),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                   ),
+                ),
               ],
             ),
           ),
@@ -1825,14 +2030,14 @@ class _QuotationPanelState extends State<QuotationPanel> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.lock, size: 13, color: Color(0xFF064E3B)),
+                    const Icon(Icons.lock, size: 13, color: Color(0xFF0B5E56)),
                     const SizedBox(width: 4),
                     Text(
                       lockChip,
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF064E3B),
+                        color: Color(0xFF0B5E56),
                       ),
                     ),
                   ],
@@ -1898,7 +2103,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
             style: const TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF064E3B),
+              color: Color(0xFF0B5E56),
               height: 1.35,
             ),
           ),
@@ -2144,7 +2349,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 12.5,
-                      color: Color(0xFF064E3B),
+                      color: Color(0xFF0B5E56),
                     ),
                   ),
                 ),
@@ -2175,7 +2380,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 16,
-                      color: Color(0xFF064E3B),
+                      color: Color(0xFF0B5E56),
                     ),
                   ),
                 ],
@@ -2307,6 +2512,9 @@ class _QuotationPanelState extends State<QuotationPanel> {
         items: draft.items,
         notes: draft.notes,
         contractTerms: draft.terms,
+        discountCode: draft.discountCode,
+        discountAmount: draft.discountAmount,
+        discountPercent: draft.discountPercent,
       );
       // Gửi hợp đồng cũng là xác nhận kế hoạch: tự đưa triển khai gắn với phiếu tới "Đã xác nhận kế hoạch".
       final depId = widget.deploymentRequestId;
@@ -2798,7 +3006,9 @@ class _QuotationPanelState extends State<QuotationPanel> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               cell(
-                i.code,
+                i.code.toUpperCase().startsWith('PKG-') && i.code.length >= 20
+                    ? 'Gói dịch vụ'
+                    : i.code,
                 f[0],
                 weight: FontWeight.w800,
                 color: const Color(0xFF0F172A),
@@ -2834,7 +3044,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
                 f[6],
                 align: TextAlign.right,
                 weight: FontWeight.w800,
-                color: const Color(0xFF064E3B),
+                color: const Color(0xFF0B5E56),
               ),
             ],
           ),
@@ -2904,14 +3114,14 @@ class _QuotationPanelState extends State<QuotationPanel> {
                 style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF064E3B),
+                  color: Color(0xFF0B5E56),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 2),
           Text(
-            '${i.code} · ${i.quantity} ${i.unit} × ${_money(i.unitPrice)} · VAT ${i.vatPercent.toStringAsFixed(0)}%',
+            '${i.code.toUpperCase().startsWith('PKG-') && i.code.length >= 20 ? 'Gói dịch vụ' : i.code} · ${i.quantity} ${i.unit} × ${_money(i.unitPrice)} · VAT ${i.vatPercent.toStringAsFixed(0)}%',
             style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
           ),
           if (i.notes?.isNotEmpty == true)

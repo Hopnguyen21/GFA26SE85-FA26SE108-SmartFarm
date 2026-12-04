@@ -25,12 +25,14 @@ extension _AiAssistantScreenStateActions on _AiAssistantScreenState {
     String time, {
     bool requireRecommendationId = false,
   }) {
-    final text = cleanTechnicalIds(
-      h['details']?.toString() ??
-          h['summary']?.toString() ??
-          h['text']?.toString() ??
-          h['answer']?.toString() ??
-          'Mô hình AI Nông học đã ghi nhận yêu cầu.',
+    final text = localizeAiMissingData(
+      cleanTechnicalIds(
+        h['details']?.toString() ??
+            h['summary']?.toString() ??
+            h['text']?.toString() ??
+            h['answer']?.toString() ??
+            'Mô hình AI Nông học đã ghi nhận yêu cầu.',
+      ),
     );
     final recId = h['recommendationId']?.toString() ?? h['id']?.toString();
     final hasAction =
@@ -52,6 +54,7 @@ extension _AiAssistantScreenStateActions on _AiAssistantScreenState {
   }
 
   Future<void> _loadDataForZone(FarmProvider provider, String zoneId) async {
+    _dataZoneId = zoneId;
     if (zoneId.isEmpty) return;
     for (final t in _pollTimers) {
       t.cancel();
@@ -65,6 +68,7 @@ extension _AiAssistantScreenStateActions on _AiAssistantScreenState {
     });
     // Đổi Zone là bỏ ngay hội thoại và khuyến nghị của Zone cũ.
     provider.setChatMessages([_intro()]);
+    if (_showSensors) unawaited(_loadRainRules(zoneId));
 
     try {
       final results = await Future.wait<Object?>([
@@ -219,14 +223,17 @@ extension _AiAssistantScreenStateActions on _AiAssistantScreenState {
       zoneId: zoneId,
       recommendationId: rec.id,
     );
-    if (!mounted) return;
+    // Thẻ nằm trong FarmProvider (còn sau khi rời màn): luôn cập nhật trạng thái, kể cả khi màn đã đóng.
     rec.busy = false;
-
     if (result['success'] == true) {
       rec.status = 'ACCEPTED';
       rec.commandStatus = result['commandStatus']?.toString() ?? 'Pending';
       rec.commandId = result['commandId']?.toString();
-      provider.refreshChatState();
+    }
+    provider.refreshChatState();
+    if (!mounted) return;
+
+    if (result['success'] == true) {
       _schedulePollCommand(provider, zoneId, rec);
       // Làm mới bối cảnh sau khi duyệt.
       _refreshContextSilently(zoneId);
@@ -256,11 +263,11 @@ extension _AiAssistantScreenStateActions on _AiAssistantScreenState {
       decision: 'Rejected',
       reason: 'Từ chối bởi chủ trang trại',
     );
-    if (!mounted) return;
     rec.busy = false;
-    if (result['success'] == true) {
-      rec.status = 'REJECTED';
-    } else {
+    if (result['success'] == true) rec.status = 'REJECTED';
+    provider.refreshChatState();
+    if (!mounted) return;
+    if (result['success'] != true) {
       _say(
         provider,
         result['message']?.toString() ?? 'Không thể lưu quyết định từ chối.',
@@ -293,7 +300,8 @@ extension _AiAssistantScreenStateActions on _AiAssistantScreenState {
     }
   }
 
-  /// Hỏi lại nhật ký lệnh sau 2,5 giây và 5,5 giây để thấy trạng thái thật từ thiết bị (như web).
+  /// Hỏi lại nhật ký lệnh để thấy trạng thái thật từ thiết bị: sớm sau 2,5 và 5,5 giây (như web), rồi tới quá hạn phản
+  /// hồi 30 giây của backend để lệnh hết hạn không nằm mãi ở "chờ thiết bị xác nhận".
   void _schedulePollCommand(
     FarmProvider provider,
     String zoneId,
@@ -315,9 +323,9 @@ extension _AiAssistantScreenStateActions on _AiAssistantScreenState {
       } catch (_) {}
     }
 
-    _pollTimers
-      ..add(Timer(const Duration(milliseconds: 2500), poll))
-      ..add(Timer(const Duration(milliseconds: 5500), poll));
+    for (final ms in const [2500, 5500, 15000, 37000, 50000]) {
+      _pollTimers.add(Timer(Duration(milliseconds: ms), poll));
+    }
   }
 
   Future<void> _confirmClearHistory(FarmProvider provider) async {
@@ -370,6 +378,8 @@ extension _AiAssistantScreenStateActions on _AiAssistantScreenState {
     if (confirmed != true) return;
     final ok = await AiApi.clearAiHistory(zoneId);
     if (!mounted) return;
+    // Đã đổi Zone trong lúc chờ: không thay hội thoại đang hiển thị của Zone khác.
+    if (ok && provider.currentZone.zoneId != zoneId) return;
     if (ok) {
       provider.setChatMessages([
         ChatMessageModel(

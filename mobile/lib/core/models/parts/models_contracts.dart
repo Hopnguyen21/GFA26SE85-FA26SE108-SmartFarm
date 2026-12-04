@@ -184,7 +184,15 @@ class ZoneContractModel {
       status: displayStatus,
       statusText:
           json['statusText']?.toString() ??
-          (displayStatus == 'Active' ? 'Đang hiệu lực' : displayStatus),
+          switch (displayStatus) {
+            'Active' => 'Đang hiệu lực',
+            'ExpiringSoon' => 'Sắp hết hạn',
+            'Expired' => 'Đã hết hạn',
+            'Terminated' => 'Đã chấm dứt',
+            'Renewed' => 'Đã gia hạn',
+            'Draft' => 'Bản nháp',
+            _ => displayStatus,
+          },
       daysRemaining: (json['daysRemaining'] as num?)?.toInt() ?? 0,
       lesseeName: json['lesseeName']?.toString() ?? '',
       lesseePhone: json['lesseePhone']?.toString(),
@@ -491,7 +499,7 @@ class BillModel {
       status: status,
       issueDate: DateTime.tryParse(j['issueDate']?.toString() ?? ''),
       dueDate: DateTime.tryParse(j['dueDate']?.toString() ?? ''),
-      paidDate: DateTime.tryParse(j['paidDate']?.toString() ?? ''),
+      paidDate: DateTime.tryParse(j['paidDate']?.toString() ?? '')?.toLocal(),
       paymentMethod: j['paymentMethod']?.toString(),
       notes: j['notes']?.toString(),
       createdByName: j['createdByName']?.toString() ?? '',

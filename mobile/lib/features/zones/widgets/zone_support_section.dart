@@ -68,13 +68,21 @@ class _ZoneSupportSectionState extends State<ZoneSupportSection> {
         _gen++;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || widget.zone.zoneId != zoneId) return;
       setState(() {
         _error = userFacingError(e);
         _loading = false;
       });
     }
   }
+
+  static String _statusLabel(Object? raw) => switch ('${raw ?? ''}'.toLowerCase()) {
+    'open' || 'pending' => 'Chờ tiếp nhận',
+    'inprogress' || 'assigned' => 'Đang xử lý',
+    'completed' || 'resolved' || 'closed' => 'Đã hoàn tất',
+    'cancelled' => 'Đã hủy',
+    _ => 'Đã tiếp nhận',
+  };
 
   Future<void> _openForm() async {
     final created = await showDialog<Map<String, dynamic>>(
@@ -87,7 +95,7 @@ class _ZoneSupportSectionState extends State<ZoneSupportSection> {
       SnackBar(
         content: Text(
           'Đã gửi yêu cầu hỗ trợ kỹ thuật'
-          ' · trạng thái: ${created['status'] ?? '—'}',
+          ' · trạng thái: ${_statusLabel(created['status'])}',
         ),
         backgroundColor: const Color(0xFF047857),
       ),
@@ -391,11 +399,24 @@ class _SupportRequestDialogState extends State<_SupportRequestDialog> {
                     value: null,
                     child: Text('Không chọn thiết bị cụ thể'),
                   ),
-                  for (final d in _devices)
+                  for (var i = 0; i < _devices.length; i++)
                     DropdownMenuItem<String?>(
-                      value: '${d['deviceId']}',
+                      value: '${_devices[i]['deviceId']}',
                       child: Text(
-                        '${d['hardwareAddress'] ?? d['deviceId']} · ${d['deviceType'] ?? ''}',
+                        () {
+                          final d = _devices[i];
+                          final typeVi = switch ('${d['deviceType'] ?? ''}'.toLowerCase()) {
+                            'sensornode' || 'sensor' => 'Cảm biến',
+                            'actuatornode' || 'actuator' => 'Điều khiển',
+                            'gateway' => 'Gateway',
+                            _ => 'Thiết bị',
+                          };
+                          final name = '${d['deviceName'] ?? d['name'] ?? ''}'.trim();
+                          final hw = '${d['hardwareAddress'] ?? ''}'.trim();
+                          if (name.isNotEmpty) return '$name · $typeVi';
+                          if (hw.isNotEmpty) return '$typeVi · $hw';
+                          return '$typeVi #${i + 1}';
+                        }(),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),

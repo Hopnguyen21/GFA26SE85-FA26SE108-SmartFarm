@@ -194,18 +194,21 @@ class ProfileScreen extends StatelessWidget {
         : const Color(0xFFD97706);
 
     final me = provider.me;
-    final userName =
-        me?['fullName']?.toString() ?? ApiService.userEmail ?? 'Tài khoản';
+    final rawName = me?['fullName']?.toString().trim() ?? '';
+    final userName = rawName.isNotEmpty
+        ? rawName
+        : (ApiService.userEmail ?? 'Tài khoản');
 
     final userEmail = me?['email']?.toString() ?? ApiService.userEmail ?? '—';
 
-    final userInitials = userName
+    final rawInitials = userName
         .trim()
         .split(RegExp(r'\s+'))
         .where((w) => w.isNotEmpty)
         .take(3)
         .map((w) => w[0].toUpperCase())
         .join();
+    final userInitials = rawInitials.isNotEmpty ? rawInitials : '?';
     final userPhoneRaw = me?['phone']?.toString() ?? '';
     final userPhone = userPhoneRaw.isEmpty ? 'Chưa cập nhật' : userPhoneRaw;
 
@@ -213,129 +216,144 @@ class ProfileScreen extends StatelessWidget {
       backgroundColor: const Color(0xFFF8FAFC),
       body: CustomScrollView(
         slivers: [
-          // ─── Profile Hero AppBar ───
-          SliverAppBar(
-            expandedHeight:
-                200 +
-                40 * MediaQuery.textScalerOf(context).scale(1.0) +
-                MediaQuery.paddingOf(context).top,
-            pinned: true,
-            backgroundColor: const Color(0xFF062326),
-            foregroundColor: Colors.white,
-            automaticallyImplyLeading: false,
-            flexibleSpace: FlexibleSpaceBar(
-              background: Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF062326), Color(0xFF064E3B)],
-                  ),
+          // ─── Profile Hero Header ───
+          SliverToBoxAdapter(
+            child: Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF0B5E56), Color(0xFF117A6B)],
                 ),
-                child: SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // Ảnh đại diện: chạm để đổi
-                        _AvatarRecovery(
-                          onRecover: () => _saveAvatar(
-                            context,
-                            () => RecoverablePhotoPicker.recover(
-                              _avatarPhotoOwner,
-                            ),
+                borderRadius: const BorderRadius.only(
+                  bottomLeft: Radius.circular(24),
+                  bottomRight: Radius.circular(24),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0B5E56).withValues(alpha: 0.16),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Ảnh đại diện: chạm để đổi
+                      _AvatarRecovery(
+                        onRecover: () => _saveAvatar(
+                          context,
+                          () => RecoverablePhotoPicker.recover(
+                            _avatarPhotoOwner,
                           ),
-                          child: Tooltip(
-                            message: 'Chạm để đổi ảnh đại diện',
-                            child: InkWell(
-                              onTap: () => _uploadAvatar(context),
-                              borderRadius: BorderRadius.circular(40),
-                              child: Stack(
-                                children: [
-                                  Container(
-                                    width: 80,
-                                    height: 80,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      gradient: LinearGradient(
-                                        colors: [
-                                          roleColor,
-                                          roleColor.withValues(alpha: 0.7),
-                                        ],
+                        ),
+                        child: Tooltip(
+                          message: 'Chạm để đổi ảnh đại diện',
+                          child: InkWell(
+                            onTap: () => _uploadAvatar(context),
+                            borderRadius: BorderRadius.circular(40),
+                            child: Stack(
+                              children: [
+                                Container(
+                                  width: 78,
+                                  height: 78,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        roleColor,
+                                        roleColor.withValues(alpha: 0.72),
+                                      ],
+                                    ),
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 3,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.18,
+                                        ),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 4),
                                       ),
+                                    ],
+                                  ),
+                                  child: _AvatarContent(
+                                    url: me?['avatarUrl']?.toString(),
+                                    initials: userInitials,
+                                  ),
+                                ),
+                                Positioned(
+                                  bottom: 0,
+                                  right: 0,
+                                  child: Container(
+                                    width: 26,
+                                    height: 26,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF10B981),
+                                      shape: BoxShape.circle,
                                       border: Border.all(
                                         color: Colors.white,
-                                        width: 3,
+                                        width: 2,
                                       ),
                                     ),
-                                    child: _AvatarContent(
-                                      url: me?['avatarUrl']?.toString(),
-                                      initials: userInitials,
-                                    ),
-                                  ),
-                                  Positioned(
-                                    bottom: 0,
-                                    right: 0,
-                                    child: Container(
-                                      width: 26,
-                                      height: 26,
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF10B981),
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: Colors.white,
-                                          width: 2,
-                                        ),
-                                      ),
-                                      child: const Icon(
-                                        Icons.camera_alt_rounded,
-                                        size: 14,
-                                        color: Colors.white,
-                                      ),
+                                    child: const Icon(
+                                      Icons.camera_alt_rounded,
+                                      size: 13,
+                                      color: Colors.white,
                                     ),
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                        const SizedBox(height: 10),
-                        Text(
-                          userName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        userName,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 18.5,
+                          height: 1.25,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.28),
+                          ),
+                        ),
+                        child: Text(
+                          roleLabel,
                           style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 20,
+                            color: Color(0xFFECFDF5),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
-                          ),
-                          // Nền header tối: chữ trắng trên nền pha màu vai trò (trước đây chữ xanh đậm trên nền xanh đậm, gần như không đọc được).
-                          decoration: BoxDecoration(
-                            color: roleColor.withValues(alpha: 0.55),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: Text(
-                            roleLabel,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -357,7 +375,7 @@ class ProfileScreen extends StatelessWidget {
                           'Trang Trại',
                           '${provider.farms.length}',
                           Icons.corporate_fare,
-                          const Color(0xFF062326),
+                          const Color(0xFF0B5E56),
                         ),
                         const SizedBox(width: 10),
                         _buildStatCard(
@@ -386,7 +404,7 @@ class ProfileScreen extends StatelessWidget {
                         child: _buildSectionHeader('THÔNG TIN TÀI KHOẢN'),
                       ),
                       const SizedBox(width: 8),
-                      TextButton.icon(
+                      OutlinedButton.icon(
                         onPressed: () => _showEditProfileDialog(
                           context,
                           provider,
@@ -394,25 +412,30 @@ class ProfileScreen extends StatelessWidget {
                           userPhoneRaw,
                         ),
                         icon: const Icon(
-                          Icons.edit,
+                          Icons.edit_outlined,
                           size: 14,
-                          color: Color(0xFF10B981),
+                          color: Color(0xFF047857),
                         ),
                         label: const Text(
                           'Chỉnh sửa',
                           style: TextStyle(
-                            color: Color(0xFF10B981),
+                            color: Color(0xFF047857),
                             fontSize: 12,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        style: TextButton.styleFrom(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: const Color(0xFFECFDF5),
+                          side: const BorderSide(color: Color(0xFFA7F3D0)),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
+                            horizontal: 10,
+                            vertical: 5,
                           ),
-                          minimumSize: Size.zero,
+                          minimumSize: const Size(0, 32),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                         ),
                       ),
                     ],
@@ -426,38 +449,33 @@ class ProfileScreen extends StatelessWidget {
 
                   const SizedBox(height: 16),
 
-                  // Organization
-                  _buildSectionHeader('TỔ CHỨC / TENANT'),
-                  const SizedBox(height: 10),
-                  _buildInfoCard([
-                    if (provider.tenantName != null)
+                  // Organization (ẩn với Kỹ thuật viên nền tảng vì không thuộc Tenant/Farm cố định)
+                  if (provider.currentRole != 'TECHNICIAN') ...[
+                    _buildSectionHeader('TỔ CHỨC / NÔNG TRẠI'),
+                    const SizedBox(height: 10),
+                    _buildInfoCard([
+                      if (provider.tenantName != null)
+                        _infoItem(
+                          Icons.business_outlined,
+                          'Tổ chức',
+                          provider.tenantName!,
+                        ),
                       _infoItem(
-                        Icons.business_outlined,
-                        'Tổ chức',
-                        provider.tenantName!,
+                        Icons.agriculture_outlined,
+                        'Trang trại hiện tại',
+                        provider.currentFarm.name,
                       ),
-                    // Mã tenant (UUID) chỉ có ý nghĩa với chủ trang trại; nông dân không cần thấy.
-                    if (provider.currentRole == 'OWNER')
-                      _infoItem(
-                        Icons.confirmation_number_outlined,
-                        'Mã Tenant',
-                        me?['tenantId']?.toString() ?? '—',
-                      ),
-                    _infoItem(
-                      Icons.agriculture_outlined,
-                      'Trang trại hiện tại',
-                      provider.currentFarm.name,
-                    ),
-                    // Backend không trả ngày tạo tài khoản thì không hiện dòng trống "—".
-                    if (me?['createdAtUtc'] != null)
-                      _infoItem(
-                        Icons.calendar_today_outlined,
-                        'Tham gia từ',
-                        _formatJoined(me?['createdAtUtc']?.toString()),
-                      ),
-                  ]),
+                      // Backend không trả ngày tạo tài khoản thì không hiện dòng trống "—".
+                      if (me?['createdAtUtc'] != null)
+                        _infoItem(
+                          Icons.calendar_today_outlined,
+                          'Tham gia từ',
+                          _formatJoined(me?['createdAtUtc']?.toString()),
+                        ),
+                    ]),
 
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
+                  ],
 
                   // Role & Permissions – chỉ hiện switcher trong chế độ DEMO (khi chưa đăng nhập bằng tài khoản thật)
                   // Khi đăng nhập bằng JWT token thật thì role được xác thực bởi server và không cho đổi
@@ -538,24 +556,26 @@ class ProfileScreen extends StatelessWidget {
                                 Text(
                                   roleLabel,
                                   style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
                                     color: roleColor,
                                   ),
                                 ),
+                                const SizedBox(height: 2),
                                 const Text(
-                                  'Vai trò được xác thực bởi hệ thống (JWT)',
+                                  'Vai trò được xác thực bởi hệ thống',
                                   style: TextStyle(
-                                    fontSize: 11,
-                                    color: Color(0xFF94A3B8),
+                                    fontSize: 11.5,
+                                    color: Color(0xFF64748B),
                                   ),
                                 ),
                               ],
                             ),
                           ),
+                          const SizedBox(width: 10),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
+                              horizontal: 9,
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
@@ -569,7 +589,7 @@ class ProfileScreen extends StatelessWidget {
                               'Đang dùng',
                               style: TextStyle(
                                 fontSize: 11,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w700,
                                 color: roleColor,
                               ),
                             ),
@@ -721,10 +741,10 @@ class _TechChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: const Color(0xFF062326).withValues(alpha: 0.06),
+        color: const Color(0xFF0B5E56).withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: const Color(0xFF062326).withValues(alpha: 0.12),
+          color: const Color(0xFF0B5E56).withValues(alpha: 0.12),
         ),
       ),
       child: Text(
@@ -732,7 +752,7 @@ class _TechChip extends StatelessWidget {
         style: const TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: Color(0xFF062326),
+          color: Color(0xFF0B5E56),
         ),
       ),
     );

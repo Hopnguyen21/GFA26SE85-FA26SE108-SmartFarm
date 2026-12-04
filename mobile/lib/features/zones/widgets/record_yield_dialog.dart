@@ -269,6 +269,7 @@ Future<bool?> showHarvestYieldDialog(
                         );
                         if (ctx.mounted) Navigator.pop(ctx, true);
                       } catch (e) {
+                        if (!ctx.mounted) return;
                         setLocal(() {
                           saving = false;
                           error = userFacingError(e);

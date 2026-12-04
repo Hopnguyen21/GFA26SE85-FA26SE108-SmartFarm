@@ -86,10 +86,11 @@ abstract final class AlertApi {
 
   /// Xác nhận đã nhận cảnh báo (Open → Acknowledged). Ném lỗi kèm lý do của backend.
   static Future<void> acknowledge(String alertId, {String? notes}) async {
+    final note = notes?.trim();
     ApiService._decodeUtf8OrThrow(
       await ApiService._putWithAuth(
         '${ApiService.baseUrl}/api/v1/alerts/$alertId/acknowledge',
-        {'notes': ?notes},
+        {'notes': (note != null && note.isNotEmpty) ? note : 'Đã xác nhận từ ứng dụng di động'},
       ),
     );
   }

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../ai/ai_screen.dart';
 import '../contracts/contracts_depreciation_screen.dart';
+import '../devices/device_health_screen.dart';
+import '../devices/technician_devices_screen.dart';
+import '../inventory/inventory_screen.dart';
 import '../inventory/stock_out_screen.dart';
 import '../support/support_requests_screen.dart';
 import '../support/technician_maintenance_screen.dart';
@@ -19,6 +23,9 @@ enum NotificationDestination {
   contracts,
   zoneDetail,
   task,
+  aiAssistant,
+  inventory,
+  devices,
 }
 
 /// Chọn màn theo loại thông báo + vai trò (hàm thuần để test).
@@ -26,13 +33,16 @@ enum NotificationDestination {
 /// StockOut: màn Xuất kho. Contract (hợp đồng sắp/đã hết hạn): Owner mở màn Hợp đồng.
 /// Alert (cảnh báo vi khí hậu/môi trường): mở màn chi tiết Zone tương ứng cho cả Owner và Farmer.
 /// Task (giao việc, nộp kết quả, duyệt...): Owner và Farmer mở công việc tương ứng.
+/// Advice: chỉ Owner có quyền dùng Trợ lý AI (backend `[Authorize(Roles = "FarmOwner")]`); Farmer xem ngữ cảnh Zone nếu có.
+/// Inventory: Owner/Farmer mở màn Kho vật tư; KTV mở Xuất kho.
+/// IoT: KTV mở màn thiết bị kỹ thuật; Owner mở màn sức khỏe thiết bị IoT.
 NotificationDestination notificationDestination({
   required String type,
   required String? referenceId,
   required String role,
 }) {
-  switch (type) {
-    case 'Service':
+  switch (type.trim().toLowerCase()) {
+    case 'service':
       if (role == 'TECHNICIAN') {
         return referenceId == null || referenceId.isEmpty
             ? NotificationDestination.none
@@ -41,19 +51,32 @@ NotificationDestination notificationDestination({
       return role == 'OWNER'
           ? NotificationDestination.ownerRequests
           : NotificationDestination.none;
-    case 'StockOut':
-      return role == 'TECHNICIAN'
+    case 'stockout':
+      return role == 'TECHNICIAN' || role == 'OWNER'
           ? NotificationDestination.stockOut
           : NotificationDestination.none;
-    case 'Contract':
+    case 'contract':
       return role == 'OWNER'
           ? NotificationDestination.contracts
           : NotificationDestination.none;
-    case 'Alert':
+    case 'alert':
       return NotificationDestination.zoneDetail;
-    case 'Task':
+    case 'task':
       return role == 'OWNER' || role == 'FARMER'
           ? NotificationDestination.task
+          : NotificationDestination.none;
+    case 'advice':
+      return role == 'OWNER'
+          ? NotificationDestination.aiAssistant
+          : NotificationDestination.none;
+    case 'inventory':
+      if (role == 'TECHNICIAN') return NotificationDestination.stockOut;
+      return role == 'OWNER' || role == 'FARMER'
+          ? NotificationDestination.inventory
+          : NotificationDestination.none;
+    case 'iot':
+      return role == 'TECHNICIAN' || role == 'OWNER'
+          ? NotificationDestination.devices
           : NotificationDestination.none;
     default:
       return NotificationDestination.none;
@@ -65,46 +88,67 @@ ZoneModel? resolveZoneForNotification({
   required AppNotificationModel notif,
   required FarmProvider provider,
 }) {
-  // 1. Tìm qua referenceId (alertId của AlertModel)
+  // 1. Tìm qua referenceId (alertId của AlertModel hoặc trực tiếp là zoneId)
   if (notif.referenceId != null && notif.referenceId!.isNotEmpty) {
+    final ref = notif.referenceId!.toLowerCase();
+    final directZone = provider.allZones
+        .where((x) => x.zoneId.toLowerCase() == ref)
+        .firstOrNull;
+    if (directZone != null) return directZone;
+
     final alert = provider.alerts
-        .where(
-          (a) => a.alertId.toLowerCase() == notif.referenceId!.toLowerCase(),
-        )
+        .where((a) => a.alertId.toLowerCase() == ref)
         .firstOrNull;
     if (alert != null && alert.zoneId.isNotEmpty) {
       final z = provider.allZones
           .where((x) => x.zoneId.toLowerCase() == alert.zoneId.toLowerCase())
           .firstOrNull;
       if (z != null) return z;
-      return ZoneModel(
-        zoneId: alert.zoneId,
-        farmId: provider.selectedFarmId,
-        name: alert.zoneName.isNotEmpty ? alert.zoneName : 'Khu vực cảnh báo',
-        currentCrop: '',
-        currentStage: '',
-        areaM2: 0,
-        currentSoilMoisture: 0,
-        currentTemp: 0,
-        currentHumidity: 0,
-        currentLux: 0,
-        telemetryIsFresh: false,
-      );
     }
   }
 
-  // 2. Tìm theo tên Zone xuất hiện trong tiêu đề hoặc nội dung thông báo
-  for (final z in provider.allZones) {
-    if (z.name.isNotEmpty &&
-        (notif.title.contains(z.name) || notif.message.contains(z.name))) {
+  // 2. Tìm theo targetUrl (query param `zoneId` hoặc đường dẫn `/zones/{id}`)
+  if (notif.targetUrl != null && notif.targetUrl!.isNotEmpty) {
+    final uri = Uri.tryParse(notif.targetUrl!);
+    final qZid = uri?.queryParameters['zoneId'];
+    if (qZid != null && qZid.isNotEmpty) {
+      final z = provider.allZones
+          .where((x) => x.zoneId.toLowerCase() == qZid.toLowerCase())
+          .firstOrNull;
+      if (z != null) return z;
+    }
+    final segments = uri?.pathSegments ?? const <String>[];
+    for (var i = 0; i < segments.length - 1; i++) {
+      if (segments[i].toLowerCase() == 'zones' && segments[i + 1].isNotEmpty) {
+        final segId = segments[i + 1].toLowerCase();
+        final z = provider.allZones
+            .where((x) => x.zoneId.toLowerCase() == segId)
+            .firstOrNull;
+        if (z != null) return z;
+      }
+    }
+  }
+
+  // 3. Tìm theo tên Zone xuất hiện trong tiêu đề hoặc nội dung thông báo.
+  // QUAN TRỌNG (M9): Sắp xếp tên giảm dần và dùng biên từ unicode để "Khu vực 1"
+  // không khớp nhầm vào "Khu vực 10" hay "Khu vực 12".
+  final sortedZones = [...provider.allZones]
+    ..sort((a, b) => b.name.length.compareTo(a.name.length));
+  for (final z in sortedZones) {
+    final name = z.name.trim();
+    if (name.isEmpty) continue;
+    final regex = RegExp(
+      r'(?:^|[^\p{L}\p{N}])' + RegExp.escape(name) + r'(?:[^\p{L}\p{N}]|$)',
+      unicode: true,
+      caseSensitive: false,
+    );
+    if (regex.hasMatch(notif.title) || regex.hasMatch(notif.message)) {
       return z;
     }
   }
 
-  // 3. Fallback: Nếu là Alert và danh sách Zone có phần tử
-  if (provider.allZones.isNotEmpty && notif.type == 'Alert') {
-    return provider.allZones.first;
-  }
+  // Không fallback về provider.allZones.first bừa bãi khi không khớp để tránh đưa người dùng
+  // sang công tắc thiết bị của Zone hoàn toàn không liên quan (M9).
   return null;
 }
 
@@ -129,36 +173,24 @@ ZoneModel? resolveZoneForAlert({
     if (z != null) return z;
   }
 
-  // 3. Tìm theo tên Zone xuất hiện trong title hoặc message
-  for (final z in provider.allZones) {
-    if (z.name.isNotEmpty &&
-        (alt.title.contains(z.name) || alt.message.contains(z.name))) {
+  // 3. Tìm theo tên Zone xuất hiện trong title hoặc message (ưu tiên tên dài trước)
+  final sortedZones = [...provider.allZones]
+    ..sort((a, b) => b.name.length.compareTo(a.name.length));
+  for (final z in sortedZones) {
+    final name = z.name.trim();
+    if (name.isEmpty) continue;
+    final regex = RegExp(
+      r'(?:^|[^\p{L}\p{N}])' + RegExp.escape(name) + r'(?:[^\p{L}\p{N}]|$)',
+      unicode: true,
+      caseSensitive: false,
+    );
+    if (regex.hasMatch(alt.title) || regex.hasMatch(alt.message)) {
       return z;
     }
   }
 
-  // 4. Nếu có zoneId hoặc zoneName nhưng chưa có trong allZones
-  if (alt.zoneId.isNotEmpty || alt.zoneName.isNotEmpty) {
-    return ZoneModel(
-      zoneId: alt.zoneId.isNotEmpty ? alt.zoneId : 'unknown_zone',
-      farmId: provider.selectedFarmId,
-      name: alt.zoneName.isNotEmpty ? alt.zoneName : 'Khu vực cảnh báo',
-      currentCrop: '',
-      currentStage: '',
-      areaM2: 0,
-      currentSoilMoisture: 0,
-      currentTemp: 0,
-      currentHumidity: 0,
-      currentLux: 0,
-      telemetryIsFresh: false,
-    );
-  }
-
-  // 5. Fallback nếu có Zone nào trong Farm
-  if (provider.allZones.isNotEmpty) {
-    return provider.allZones.first;
-  }
-
+  // Tuyệt đối không dùng mock data: không tự chế ZoneModel giả khi Zone chưa có trong allZones.
+  // Trả về null để openNotificationTarget điều hướng đến tab danh sách cảnh báo thật.
   return null;
 }
 
@@ -166,6 +198,21 @@ ZoneModel? resolveZoneForAlert({
 String? taskIdFromTargetUrl(String? targetUrl) {
   final id = Uri.tryParse(targetUrl ?? '')?.queryParameters['taskId'];
   return id == null || id.isEmpty ? null : id;
+}
+
+/// Lấy mã công việc từ targetUrl hoặc referenceId của thông báo.
+String? taskIdFromNotification({String? targetUrl, String? referenceId}) {
+  final fromUrl = taskIdFromTargetUrl(targetUrl);
+  if (fromUrl != null && fromUrl.isNotEmpty) return fromUrl;
+  final ref = referenceId?.trim();
+  if (ref != null &&
+      ref.isNotEmpty &&
+      !ref.startsWith('http') &&
+      !ref.startsWith('ft:') &&
+      !ref.startsWith('farm-task:')) {
+    return ref;
+  }
+  return null;
 }
 
 /// Mở màn tương ứng; trả false nếu thông báo không có màn đích.
@@ -182,7 +229,29 @@ bool openNotificationTarget(
     referenceId: referenceId,
     role: role,
   );
-  final taskId = taskIdFromTargetUrl(targetUrl);
+  final taskId = taskIdFromNotification(
+    targetUrl: targetUrl,
+    referenceId: referenceId,
+  );
+
+  // Nếu đang ở chính màn AlertsTasksScreen và đích là một tab của nó (Cảnh báo / Nhiệm vụ),
+  // chuyển tab trực tiếp thay vì đẩy chồng thêm một AlertsTasksScreen mới.
+  final inAlertsTasks =
+      context.findAncestorWidgetOfExactType<AlertsTasksScreen>() != null;
+  if (inAlertsTasks) {
+    final tabController = DefaultTabController.maybeOf(context);
+    if (tabController != null) {
+      if (dest == NotificationDestination.zoneDetail && zone == null) {
+        tabController.animateTo(1);
+        return true;
+      }
+      if (dest == NotificationDestination.task && taskId == null) {
+        tabController.animateTo(2);
+        return true;
+      }
+    }
+  }
+
   final Widget? screen = switch (dest) {
     NotificationDestination.task =>
       taskId == null
@@ -195,7 +264,17 @@ bool openNotificationTarget(
     NotificationDestination.stockOut => const StockOutScreen(),
     NotificationDestination.contracts => const ContractsDepreciationScreen(),
     NotificationDestination.zoneDetail =>
-      zone != null ? ZoneDetailScreen(zone: zone) : null,
+      zone != null
+          ? ZoneDetailScreen(zone: zone)
+          : const AlertsTasksScreen(initialTab: 1),
+    NotificationDestination.aiAssistant => AiAssistantScreen(
+      initialZoneId: zone?.zoneId,
+    ),
+    NotificationDestination.inventory => const InventoryScreen(),
+    NotificationDestination.devices =>
+      role == 'TECHNICIAN'
+          ? const TechnicianDevicesScreen()
+          : const DeviceHealthScreen(),
     NotificationDestination.none => null,
   };
   if (screen == null) return false;
@@ -210,13 +289,15 @@ String notificationTimeLabel(String raw, {DateTime? now}) {
 }
 
 /// Nhãn loại thông báo hiển thị cho người dùng.
-String notificationTypeLabel(String type) => switch (type) {
-  'Service' => 'Lắp đặt',
-  'StockOut' => 'Xuất kho',
-  'Contract' => 'Hợp đồng',
-  'Alert' => 'Cảnh báo',
-  'Task' => 'Công việc',
-  'Inventory' => 'Kho',
-  'Advice' => 'Tư vấn',
+String notificationTypeLabel(String type) => switch (type.trim().toLowerCase()) {
+  'service' => 'Lắp đặt',
+  'stockout' => 'Xuất kho',
+  'contract' => 'Hợp đồng',
+  'alert' => 'Cảnh báo',
+  'task' => 'Công việc',
+  'inventory' => 'Kho',
+  'advice' => 'Tư vấn',
+  'iot' => 'IoT',
+  'system' => 'Hệ thống',
   _ => type,
 };

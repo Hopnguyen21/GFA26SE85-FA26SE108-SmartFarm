@@ -78,7 +78,9 @@ GeoParseResult parseGeoJsonPolygon(dynamic raw) {
         problem: 'Ranh giới cần ít nhất 3 đỉnh khác nhau.',
       );
     return GeoParseResult(points: pts);
-  } catch (e) {
-    return GeoParseResult(problem: 'Không đọc được GeoJSON: $e');
+  } catch (_) {
+    return const GeoParseResult(
+      problem: 'Dữ liệu ranh giới bản đồ (GeoJSON) không hợp lệ.',
+    );
   }
 }

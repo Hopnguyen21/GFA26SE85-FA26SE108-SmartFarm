@@ -12,6 +12,7 @@ import '../../core/widgets/shimmer_loading.dart';
 import '../../core/widgets/photo_strip.dart';
 import '../monitoring/monitoring_history_screen.dart';
 import '../tasks/alerts_tasks_screen.dart';
+import '../tasks/task_detail_screen.dart';
 import '../tasks/widgets/task_result_dialog.dart';
 import '../tasks/widgets/task_progress_dialog.dart';
 import '../workforce/farm_invitations_screen.dart';
@@ -88,8 +89,20 @@ class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: _kGreen,
-          content: Text(
-            '🎉 Đã tham gia trang trại "${inv['farmName'] ?? 'mới'}" thành công!',
+          content: Row(
+            children: [
+              const Icon(
+                Icons.check_circle_outline_rounded,
+                color: Colors.white,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Đã tham gia trang trại "${inv['farmName'] ?? 'mới'}" thành công!',
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -147,13 +160,26 @@ class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
               ),
             ),
             SizedBox(height: 12),
-            Text(
-              '⚠️ Bạn có chắc chắn muốn phát lệnh dừng khẩn cấp ngay bây giờ?',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF991B1B),
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  size: 17,
+                  color: Color(0xFF991B1B),
+                ),
+                SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Bạn có chắc chắn muốn phát lệnh dừng khẩn cấp ngay bây giờ?',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF991B1B),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -274,12 +300,12 @@ class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
     final todo = tasks.where((t) => _matches(_TaskFilter.todo, t)).toList();
     final review = tasks.where((t) => _matches(_TaskFilter.review, t)).toList();
     final overdue = todo.where(_isOverdue).length;
-    final openAlerts = provider.alerts.where((a) => !a.isAcknowledged).toList();
+    final openAlerts = provider.alerts
+        .where((a) => a.isOpen && !a.isAcknowledged)
+        .toList();
     final shown = tasks.where((t) => _matches(_filter, t)).toList();
-    final pendingTasks = tasks.where((t) {
-      final s = t.status.toLowerCase();
-      return s == 'pending' || s == 'assigned';
-    }).toList();
+    // Theo phần việc của chính Nông dân, không theo trạng thái gộp của công việc.
+    final pendingTasks = tasks.where((t) => _myStatus(t) == 'Pending').toList();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -301,14 +327,15 @@ class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
               ],
             )
           : RefreshIndicator(
-              onRefresh: () => provider.fetchFromApi(),
+              onRefresh: () =>
+                  Future.wait([provider.fetchFromApi(), _checkInvitations()]),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(
                   14,
                   MediaQuery.of(context).padding.top + 12,
                   14,
-                  36,
+                  80,
                 ),
                 children: [
                   _buildHero(
@@ -334,7 +361,7 @@ class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
                   if (openAlerts.isNotEmpty) ...[
                     const SizedBox(height: 14),
                     _buildAlertBanner(openAlerts, {
-                      for (final z in zones) z.zoneId: z.name,
+                      for (final z in zones) z.zoneId.toLowerCase(): z.name,
                     }),
                   ],
                   if (pendingTasks.isNotEmpty) ...[

@@ -404,6 +404,7 @@ class _ZoneIotPlanTabState extends State<ZoneIotPlanTab> {
               );
             },
           ),
+          const SizedBox(height: 80),
         ],
       ),
     );

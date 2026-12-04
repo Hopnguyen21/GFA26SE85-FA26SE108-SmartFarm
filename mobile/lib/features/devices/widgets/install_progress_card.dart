@@ -70,6 +70,7 @@ class _InstallProgressCardState extends State<InstallProgressCard> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -155,7 +156,6 @@ class _InstallProgressCardState extends State<InstallProgressCard> {
       farmName: d.context?.farmName ?? '',
       zoneId: d.zoneId,
       zoneName: d.context?.zoneName ?? '',
-      requestCode: sr == null || sr.length < 8 ? sr : sr.substring(0, 8),
     );
     final outcome = await Navigator.push<FieldSurveyOutcome>(
       context,
@@ -230,7 +230,6 @@ class _InstallProgressCardState extends State<InstallProgressCard> {
             farmName: d.context?.farmName ?? '',
             zoneId: d.zoneId,
             zoneName: d.context?.zoneName ?? '',
-            requestCode: sr.length < 8 ? sr : sr.substring(0, 8),
           ),
           currentUserName: _currentUserName(),
         ),

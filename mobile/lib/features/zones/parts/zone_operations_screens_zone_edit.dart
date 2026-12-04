@@ -115,8 +115,9 @@ Future<String?> showEditZoneSheet(BuildContext context, ZoneModel zone) {
                           );
                           if (ctx.mounted) Navigator.pop(ctx, 'updated');
                         } catch (e) {
+                          if (!ctx.mounted) return;
                           setLocal(() => busy = false);
-                          if (ctx.mounted) _toast(ctx, _err(e), error: true);
+                          _toast(ctx, _err(e), error: true);
                         }
                       },
                 child: const Text('Lưu thay đổi'),
@@ -159,9 +160,17 @@ Future<String?> showEditZoneSheet(BuildContext context, ZoneModel zone) {
                               borderRadius: BorderRadius.circular(16),
                             ),
                             title: const Text('Lưu trữ Zone?'),
+                            // Nội dung dài, màn thấp hoặc cỡ chữ lớn vẫn phải đọc hết được.
+                            scrollable: true,
                             content: Text(
-                              'Zone "${zone.name}" sẽ bị ẩn khỏi trang trại. '
-                              'Hệ thống sẽ từ chối nếu Zone còn vụ đang canh tác hoặc thiết bị đang hoạt động.',
+                              'Zone "${zone.name}" sẽ bị ẩn khỏi trang trại, diện tích được trả lại cho lô đất. '
+                              'Không khôi phục lại được trong ứng dụng.\n\n'
+                              'Hệ thống không chặn và không tự tắt gì khi lưu trữ: '
+                              'lịch tưới còn bật vẫn có thể gửi lệnh cho thiết bị.\n\n'
+                              'Hãy làm trước:\n'
+                              '• Tắt hoặc xóa lịch tưới và quy tắc tự động\n'
+                              '• Nhờ kỹ thuật viên gỡ thiết bị khỏi Zone\n'
+                              '• Kết thúc vụ đang trồng',
                             ),
                             actions: [
                               TextButton(
@@ -178,14 +187,15 @@ Future<String?> showEditZoneSheet(BuildContext context, ZoneModel zone) {
                             ],
                           ),
                         );
-                        if (ok != true) return;
+                        if (ok != true || !ctx.mounted) return;
                         setLocal(() => busy = true);
                         try {
                           await FarmApi.archiveZone(zone.zoneId);
                           if (ctx.mounted) Navigator.pop(ctx, 'archived');
                         } catch (e) {
+                          if (!ctx.mounted) return;
                           setLocal(() => busy = false);
-                          if (ctx.mounted) _toast(ctx, _err(e), error: true);
+                          _toast(ctx, _err(e), error: true);
                         }
                       },
               ),

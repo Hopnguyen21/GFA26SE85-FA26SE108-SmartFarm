@@ -95,7 +95,7 @@ void main() {
     await _pump(t, p);
 
     expect(find.text('Xin chào, Nông Dân Một!'), findsOneWidget);
-    expect(find.textContaining('phụ trách 1 khu vực'), findsOneWidget);
+    expect(find.textContaining('phụ trách 1 khu đất'), findsOneWidget);
     expect(find.text('VIỆC CẦN LÀM'), findsOneWidget);
     expect(find.text('CHỜ CHỦ DUYỆT'), findsOneWidget);
     expect(find.text('Bật tưới nhanh'), findsOneWidget);
@@ -146,7 +146,7 @@ void main() {
     // Ô tìm kiếm chờ 300 ms sau lần gõ cuối mới lọc (Debouncer).
     await t.pump(const Duration(milliseconds: 350));
     expect(
-      find.text('Không tìm thấy khu vực nhà màng phù hợp.'),
+      find.text('Không tìm thấy khu đất phù hợp.'),
       findsOneWidget,
     );
     p.dispose();

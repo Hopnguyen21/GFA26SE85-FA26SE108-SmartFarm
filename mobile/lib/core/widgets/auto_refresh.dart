@@ -2,6 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+/// Ứng dụng còn hiện trên màn hình. `inactive` (cửa sổ web mất tiêu điểm, đang kéo thanh thông báo) vẫn tính là đang
+/// hiện: người dùng còn nhìn thấy số liệu nên vẫn phải cập nhật.
+bool isAppOnScreen() {
+  final state = WidgetsBinding.instance.lifecycleState;
+  return state == null ||
+      state == AppLifecycleState.resumed ||
+      state == AppLifecycleState.inactive;
+}
+
 /// Gọi [onRefresh] khi phần giao diện này hiện ra, khi quay lại ứng dụng và (nếu có [interval]) định kỳ.
 /// Tab bị ẩn, màn bị che hoặc ứng dụng ở nền thì không gọi.
 class AutoRefresh extends StatefulWidget {
@@ -30,8 +39,7 @@ class _AutoRefreshState extends State<AutoRefresh> with WidgetsBindingObserver {
     final interval = widget.interval;
     if (interval != null) {
       _timer = Timer.periodic(interval, (_) {
-        final state = WidgetsBinding.instance.lifecycleState;
-        if (state == null || state == AppLifecycleState.resumed) _refresh();
+        if (isAppOnScreen()) _refresh();
       });
     }
   }

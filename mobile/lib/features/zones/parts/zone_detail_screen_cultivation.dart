@@ -13,11 +13,12 @@ extension _ZoneDetailScreenStateCultivation on _ZoneDetailScreenState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Dữ liệu canh tác lấy từ API, tách rõ: thuộc Zone / hồ sơ gắn cho Zone / vụ trồng.
+          // Dữ liệu canh tác lấy từ API (ẩn thẻ tóm tắt Vụ trồng vì ZoneSeasonsSection bên dưới đã hiển thị đầy đủ).
           ZoneCultivationInfoCard(
             key: ValueKey('cultivation_${zone.zoneId}'),
             zone: zone,
             version: _cultivationVersion,
+            showSeasonCard: false,
           ),
           ZoneYieldCard(
             key: ValueKey('yield_${zone.zoneId}'),

@@ -9,10 +9,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartfarm_mobile/core/providers/farm_provider.dart';
 import 'package:smartfarm_mobile/core/services/api_service.dart';
 import 'package:smartfarm_mobile/core/theme/app_theme.dart';
+import 'package:smartfarm_mobile/core/widgets/shimmer_loading.dart';
+import 'package:smartfarm_mobile/features/ai/ai_screen.dart';
+import 'package:smartfarm_mobile/features/alerts/zone_alert_center_screen.dart';
+import 'package:smartfarm_mobile/features/auth/login_screen.dart';
 import 'package:smartfarm_mobile/features/farmer/farmer_dashboard_screen.dart';
 import 'package:smartfarm_mobile/features/farms/farms_management_screen.dart';
 import 'package:smartfarm_mobile/features/home/home_screen.dart';
 import 'package:smartfarm_mobile/features/inventory/inventory_screen.dart';
+import 'package:smartfarm_mobile/features/irrigation/schedules_automation_screen.dart';
 import 'package:smartfarm_mobile/features/profile/profile_screen.dart';
 import 'package:smartfarm_mobile/features/tasks/alerts_tasks_screen.dart';
 import 'package:smartfarm_mobile/features/zones/zone_detail_screen.dart';
@@ -167,6 +172,8 @@ void main() {
     FarmProvider provider,
     Widget screen, {
     double width = 320,
+    double height = 720,
+    bool disableAnimations = false,
   }) async {
     layoutErrors.clear();
     final previous = FlutterError.onError;
@@ -177,27 +184,31 @@ void main() {
         forceReport: true,
       ); // in vị trí widget gây lỗi
     };
-    addTearDown(() => FlutterError.onError = previous);
-    tester.view.physicalSize = Size(width, 720);
+    tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      ChangeNotifierProvider<FarmProvider>.value(
-        value: provider,
-        child: MaterialApp(
-          theme: buildAppTheme(),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: const TextScaler.linear(1.3)),
-            child: child!,
+    try {
+      await tester.pumpWidget(
+        ChangeNotifierProvider<FarmProvider>.value(
+          value: provider,
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(1.3),
+                disableAnimations: disableAnimations,
+              ),
+              child: child!,
+            ),
+            home: screen,
           ),
-          home: screen,
         ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 400));
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+    } finally {
+      FlutterError.onError = previous;
+    }
   }
 
   void expectNoLayoutErrors(WidgetTester tester, String what) {
@@ -276,4 +287,92 @@ void main() {
       });
     });
   }
+
+  group('UI/UX Pro Max: 375px, xoay ngang (landscape) & reduced-motion', () {
+    testWidgets('LoginScreen 375px & landscape không tràn, chữ 1.3×', (
+      tester,
+    ) async {
+      final p = await loadedProvider('OWNER');
+      await pumpAt(
+        tester,
+        p,
+        LoginScreen(onLoginSuccess: () {}),
+        width: 375,
+        height: 812,
+      );
+      expectNoLayoutErrors(tester, 'LoginScreen 375px');
+
+      await pumpAt(
+        tester,
+        p,
+        LoginScreen(onLoginSuccess: () {}),
+        width: 667,
+        height: 375,
+      );
+      expectNoLayoutErrors(tester, 'LoginScreen landscape');
+      p.dispose();
+    });
+
+    testWidgets('AiAssistantScreen 375px & reduced-motion không tràn', (
+      tester,
+    ) async {
+      final p = await loadedProvider('OWNER');
+      await pumpAt(
+        tester,
+        p,
+        const AiAssistantScreen(),
+        width: 375,
+        height: 812,
+        disableAnimations: true,
+      );
+      expectNoLayoutErrors(tester, 'AiAssistantScreen');
+      p.dispose();
+    });
+
+    testWidgets('SchedulesAutomationScreen & ZoneAlertCenterScreen 375px', (
+      tester,
+    ) async {
+      final p = await loadedProvider('OWNER');
+      await pumpAt(
+        tester,
+        p,
+        const SchedulesAutomationScreen(),
+        width: 375,
+        height: 812,
+      );
+      expectNoLayoutErrors(tester, 'SchedulesAutomationScreen');
+
+      await pumpAt(
+        tester,
+        p,
+        ZoneAlertCenterScreen(zone: p.allZones.first),
+        width: 375,
+        height: 812,
+      );
+      expectNoLayoutErrors(tester, 'ZoneAlertCenterScreen');
+      p.dispose();
+    });
+
+    testWidgets('ShimmerLoading tôn trọng reduced-motion (không chạy shader)', (
+      tester,
+    ) async {
+      final p = await loadedProvider('OWNER');
+      await pumpAt(
+        tester,
+        p,
+        const Scaffold(
+          body: Padding(
+            padding: EdgeInsets.all(16),
+            child: ShimmerCardSkeleton(height: 140),
+          ),
+        ),
+        width: 375,
+        height: 600,
+        disableAnimations: true,
+      );
+      expect(find.byType(ShaderMask), findsNothing);
+      expectNoLayoutErrors(tester, 'ShimmerCardSkeleton reduced-motion');
+      p.dispose();
+    });
+  });
 }

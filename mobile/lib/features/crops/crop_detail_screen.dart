@@ -44,7 +44,12 @@ class _CropDetailScreenState extends State<CropDetailScreen>
   @override
   Widget build(BuildContext context) {
     final profile = widget.profile;
-    final selectedStage = profile.growthStages[_selectedStageIndex];
+    final selectedStage = profile.growthStages.isEmpty
+        ? null
+        : profile.growthStages[
+            _selectedStageIndex.clamp(0, profile.growthStages.length - 1)
+          ];
+    final canApply = context.watch<FarmProvider>().canManageFarmStructure;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -53,7 +58,7 @@ class _CropDetailScreenState extends State<CropDetailScreen>
           SliverAppBar(
             expandedHeight: 210,
             pinned: true,
-            backgroundColor: const Color(0xFF062326),
+            backgroundColor: const Color(0xFF0B5E56),
             foregroundColor: Colors.white,
             actions: [
               IconButton(
@@ -76,7 +81,7 @@ class _CropDetailScreenState extends State<CropDetailScreen>
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF062326), Color(0xFF0D4A35)],
+                    colors: [Color(0xFF0B5E56), Color(0xFF0D4A35)],
                   ),
                 ),
                 child: SafeArea(
@@ -146,7 +151,14 @@ class _CropDetailScreenState extends State<CropDetailScreen>
             // Tab 1: Overview
             _buildOverviewTab(profile),
             // Tab 2: Growth Stages
-            _buildStagesTab(profile, selectedStage),
+            selectedStage == null
+                ? const Center(
+                    child: Text(
+                      'Hồ sơ này chưa có giai đoạn sinh trưởng nào.',
+                      style: TextStyle(color: Color(0xFF64748B)),
+                    ),
+                  )
+                : _buildStagesTab(profile, selectedStage),
             // Tab 3: AutoRule Preview
             _buildAutoRuleTab(profile),
           ],
@@ -190,27 +202,29 @@ class _CropDetailScreenState extends State<CropDetailScreen>
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF10B981),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 12,
+              if (canApply) ...[
+                const SizedBox(width: 12),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF10B981),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    elevation: 0,
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                  icon: const Icon(Icons.check_circle_outline, size: 18),
+                  label: const Text(
+                    'Áp Dụng Cho Zone',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                   ),
-                  elevation: 0,
+                  onPressed: () => _showApplyToZoneModal(context, profile),
                 ),
-                icon: const Icon(Icons.check_circle_outline, size: 18),
-                label: const Text(
-                  'Áp Dụng Cho Zone',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-                onPressed: () => _showApplyToZoneModal(context, profile),
-              ),
+              ],
             ],
           ),
         ),

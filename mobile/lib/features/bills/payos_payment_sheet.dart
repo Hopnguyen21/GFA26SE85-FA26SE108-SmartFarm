@@ -1103,16 +1103,26 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+          ),
         ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: bold ? 14 : 12.5,
-            fontWeight: bold ? FontWeight.w800 : FontWeight.bold,
-            color: color ?? const Color(0xFF0F172A),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              fontSize: bold ? 14 : 12.5,
+              fontWeight: bold ? FontWeight.w800 : FontWeight.bold,
+              color: color ?? const Color(0xFF0F172A),
+            ),
           ),
         ),
       ],

@@ -248,7 +248,10 @@ void main() {
     ) async {
       final acts = [pump('a1')];
       await open(t, turnOn: true, all: acts);
-      expect(find.text('15 phút'), findsOneWidget);
+      // Nhãn số phút hiện tại (chip preset cũng có chữ "15 phút" nên tìm theo key).
+      String minutesLabel() =>
+          t.widget<Text>(find.byKey(const ValueKey('failsafe-minutes'))).data!;
+      expect(minutesLabel(), '15 phút');
       expect(find.byKey(const ValueKey('interlock-warning')), findsNothing);
       final slider = t.widget<Slider>(
         find.byKey(const ValueKey('failsafe-slider')),
@@ -257,7 +260,7 @@ void main() {
       expect(slider.max, 30);
       slider.onChanged!(7);
       await t.pump();
-      expect(find.text('7 phút'), findsOneWidget);
+      expect(minutesLabel(), '7 phút');
       await t.tap(find.byKey(const ValueKey('actuator-confirm')));
       await t.pumpAndSettle();
       expect(

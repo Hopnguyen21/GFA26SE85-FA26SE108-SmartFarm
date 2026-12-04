@@ -22,10 +22,13 @@ extension _HomeScreenThresholds on HomeScreen {
     }
 
     final hasSaved = saved != null;
-    double maxTemp = numOf('maxTemperature') ?? 28.0;
+    // Gợi ý khi thiếu dữ liệu, trùng mặc định của backend.
+    double maxTemp = numOf('maxTemperature') ?? 32.0;
     double minSoil = numOf('minSoilMoisture') ?? 60.0;
     double maxSoil = numOf('maxSoilMoisture') ?? 80.0;
+    maxSoil = maxSoil.clamp(0, 100).toDouble();
     if (minSoil > maxSoil) minSoil = maxSoil;
+    bool submitting = false;
 
     showModalBottomSheet(
       context: context,
@@ -44,10 +47,11 @@ extension _HomeScreenThresholds on HomeScreen {
                 20,
                 MediaQuery.of(modalCtx).viewInsets.bottom + 24,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                   Center(
                     child: Container(
                       width: 40,
@@ -200,23 +204,29 @@ extension _HomeScreenThresholds on HomeScreen {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Row(
-                              children: [
-                                Icon(
-                                  Icons.water_drop,
-                                  color: Color(0xFF0284C7),
-                                  size: 16,
-                                ),
-                                SizedBox(width: 6),
-                                Text(
-                                  'Dải độ ẩm đất (Soil):',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
+                            const Expanded(
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.water_drop,
+                                    color: Color(0xFF0284C7),
+                                    size: 16,
                                   ),
-                                ),
-                              ],
+                                  SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      'Dải độ ẩm đất:',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             Text(
                               '${minSoil.toInt()}% - ${maxSoil.toInt()}%',
                               style: const TextStyle(
@@ -229,9 +239,10 @@ extension _HomeScreenThresholds on HomeScreen {
                         ),
                         RangeSlider(
                           values: RangeValues(minSoil, maxSoil),
-                          min: 30,
-                          max: 95,
-                          divisions: 65,
+                          // Hồ sơ canh tác có thể đặt ngưỡng ở bất kỳ đâu trong 0–100%.
+                          min: 0,
+                          max: 100,
+                          divisions: 100,
                           activeColor: const Color(0xFF0284C7),
                           inactiveColor: const Color(0xFFBAE6FD),
                           labels: RangeLabels(
@@ -304,48 +315,69 @@ extension _HomeScreenThresholds on HomeScreen {
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             elevation: 0,
                           ),
-                          onPressed: () async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            final error = await provider.updateZoneThresholds(
-                              zoneId: zone.zoneId,
-                              maxTemp: maxTemp,
-                              minSoil: minSoil,
-                              maxSoil: maxSoil,
-                            );
-                            if (error != null) {
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(error),
-                                  backgroundColor: const Color(0xFFDC2626),
-                                ),
-                              );
-                              return;
-                            }
-                            thresholdsSavedSignal.value++;
-                            if (ctx.mounted) Navigator.pop(ctx);
-                            messenger.showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  '✅ Đã lưu ngưỡng cho ${zone.name}: bật quạt khi > ${maxTemp.toInt()}°C, độ ẩm đất ${minSoil.toInt()}–${maxSoil.toInt()}%.',
-                                ),
-                                backgroundColor: const Color(0xFF047857),
-                                behavior: SnackBarBehavior.floating,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.check, size: 18),
-                          label: const Text(
-                            'Lưu Ngưỡng',
-                            style: TextStyle(fontWeight: FontWeight.bold),
+                          onPressed: submitting
+                              ? null
+                              : () async {
+                                  setModalState(() => submitting = true);
+                                  final messenger = ScaffoldMessenger.of(
+                                    context,
+                                  );
+                                  final error = await provider
+                                      .updateZoneThresholds(
+                                        zoneId: zone.zoneId,
+                                        maxTemp: maxTemp,
+                                        minSoil: minSoil,
+                                        maxSoil: maxSoil,
+                                      );
+                                  if (error != null) {
+                                    if (ctx.mounted) {
+                                      setModalState(() => submitting = false);
+                                    }
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(error),
+                                        backgroundColor: const Color(
+                                          0xFFDC2626,
+                                        ),
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                  thresholdsSavedSignal.value++;
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Đã lưu ngưỡng cho ${zone.name}: bật quạt khi > ${maxTemp.toInt()}°C, độ ẩm đất ${minSoil.toInt()}–${maxSoil.toInt()}%.',
+                                      ),
+                                      backgroundColor: const Color(0xFF047857),
+                                      behavior: SnackBarBehavior.floating,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                  );
+                                },
+                          icon: submitting
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.check, size: 18),
+                          label: Text(
+                            submitting ? 'Đang lưu...' : 'Lưu Ngưỡng',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         ),
                       ),
                     ],
                   ),
                 ],
+                ),
               ),
             );
           },

@@ -214,12 +214,18 @@ extension _DeploymentRequestDetailScreenStateHardware
                 ),
                 TextField(
                   controller: rssi,
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    signed: true,
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(labelText: 'Cường độ sóng RSSI (dBm)'),
                 ),
                 TextField(
                   controller: snr,
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    signed: true,
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(labelText: 'Tỷ số tín hiệu SNR (dB)'),
                 ),
                 TextField(

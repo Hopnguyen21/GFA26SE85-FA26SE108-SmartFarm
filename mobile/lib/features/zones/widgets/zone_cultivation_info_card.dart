@@ -23,10 +23,15 @@ class ZoneCultivationInfoCard extends StatefulWidget {
 
   /// Tăng giá trị này để buộc tải lại (sau khi gắn profile, tạo/đóng vụ...).
   final int version;
+
+  /// Ẩn thẻ tóm tắt VỤ TRỒNG khi màn hình đã hiển thị `ZoneSeasonsSection` ngay bên dưới (tránh trùng lặp).
+  final bool showSeasonCard;
+
   const ZoneCultivationInfoCard({
     super.key,
     required this.zone,
     this.version = 0,
+    this.showSeasonCard = true,
   });
 
   @override
@@ -312,31 +317,35 @@ class _ZoneCultivationInfoCardState extends State<ZoneCultivationInfoCard> {
             ],
           ],
         ),
-        _section('VỤ TRỒNG', Icons.eco_outlined, [
-          if (_seasonError != null)
-            _error('Không tải được vụ trồng: $_seasonError', _load)
-          else if (season == null)
-            const Text(
-              'Zone chưa có vụ trồng. Tạo vụ ở mục "Vụ trồng của Zone này" bên dưới; cây của Zone được gán khi tạo vụ.',
-              style: TextStyle(fontSize: 12, color: _muted, height: 1.4),
-            )
-          else ...[
-            _row('Tên vụ', season['name']),
-            _row(
-              'Trạng thái',
-              statusVi['${season['status']}'] ?? season['status'],
-            ),
-            _row(
-              'Cây / giống',
-              _val(season['varietyName']) == '—'
-                  ? displayCropName(season['cropName'])
-                  : '${displayCropName(_val(season['cropName']))} · ${season['varietyName']}',
-            ),
-            _row('Giai đoạn hiện tại', displayStageName(season['currentGrowthStageName']?.toString())),
-            _row('Bắt đầu', season['startDate']),
-            _row('Dự kiến kết thúc', season['expectedEndDate']),
-          ],
-        ]),
+        if (widget.showSeasonCard)
+          _section('VỤ TRỒNG', Icons.eco_outlined, [
+            if (_seasonError != null)
+              _error('Không tải được vụ trồng: $_seasonError', _load)
+            else if (season == null)
+              const Text(
+                'Zone chưa có vụ trồng. Tạo vụ ở mục "Vụ trồng của Zone này" bên dưới; cây của Zone được gán khi tạo vụ.',
+                style: TextStyle(fontSize: 12, color: _muted, height: 1.4),
+              )
+            else ...[
+              _row('Tên vụ', season['name']),
+              _row(
+                'Trạng thái',
+                statusVi['${season['status']}'] ?? season['status'],
+              ),
+              _row(
+                'Cây / giống',
+                _val(season['varietyName']) == '—'
+                    ? displayCropName(season['cropName'])
+                    : '${displayCropName(_val(season['cropName']))} · ${season['varietyName']}',
+              ),
+              _row(
+                'Giai đoạn hiện tại',
+                displayStageName(season['currentGrowthStageName']?.toString()),
+              ),
+              _row('Bắt đầu', season['startDate']),
+              _row('Dự kiến kết thúc', season['expectedEndDate']),
+            ],
+          ]),
       ],
     );
   }

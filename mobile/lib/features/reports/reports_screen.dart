@@ -49,7 +49,9 @@ class _ReportsScreenState extends State<ReportsScreen>
       vsync: this,
       initialIndex: widget.initialTabIndex.clamp(0, 3),
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
   }
 
   @override
@@ -62,12 +64,13 @@ class _ReportsScreenState extends State<ReportsScreen>
   DateTime get _from => _to.subtract(Duration(days: _days));
 
   Future<void> _load() async {
+    if (!mounted) return;
     final provider = Provider.of<FarmProvider>(context, listen: false);
     if (provider.currentRole != 'OWNER') {
       setState(() {
         _loading = false;
         _error =
-            'Bạn không có quyền truy cập Báo cáo (Yêu cầu tài khoản Chủ trang trại - FarmOwner).';
+            'Bạn không có quyền truy cập Báo cáo (Yêu cầu tài khoản Chủ trang trại).';
       });
       return;
     }
@@ -114,7 +117,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             msg.contains('không có quyền');
         setState(
           () => _error = is403
-              ? 'Bạn không có quyền truy cập Báo cáo (403 Forbidden - Yêu cầu tài khoản Chủ trang trại).'
+              ? 'Bạn không có quyền truy cập Báo cáo (Yêu cầu tài khoản Chủ trang trại).'
               : msg,
         );
       }
@@ -138,7 +141,7 @@ class _ReportsScreenState extends State<ReportsScreen>
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
         titleSpacing: 8,

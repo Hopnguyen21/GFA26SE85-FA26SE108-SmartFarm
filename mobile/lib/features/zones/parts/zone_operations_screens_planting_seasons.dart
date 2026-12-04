@@ -79,15 +79,19 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
             color: Colors.white,
           ),
         ),
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
         actions: [
-          IconButton(
-            tooltip: 'Xuất Excel tổng kết vụ',
-            icon: const Icon(Icons.file_download_outlined, color: Colors.white),
-            onPressed: () => _export(context),
-          ),
+          if (isOwner)
+            IconButton(
+              tooltip: 'Xuất Excel tổng kết vụ',
+              icon: const Icon(
+                Icons.file_download_outlined,
+                color: Colors.white,
+              ),
+              onPressed: () => _export(context),
+            ),
         ],
       ),
       body: _AsyncList<List<Map<String, dynamic>>>(

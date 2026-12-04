@@ -59,7 +59,7 @@ extension _CropDetailScreenStateOverview on _CropDetailScreenState {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF064E3B), Color(0xFF0D4A35)],
+                  colors: [Color(0xFF0B5E56), Color(0xFF0D4A35)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -261,7 +261,7 @@ extension _CropDetailScreenStateOverview on _CropDetailScreenState {
                               toY: e.value.durationDays.toDouble(),
                               color: const Color(
                                 0xFF10B981,
-                              ).withValues(alpha: 0.6 + e.key * 0.1),
+                              ).withValues(alpha: (0.6 + e.key * 0.1).clamp(0.0, 1.0)),
                               width: 28,
                               borderRadius: BorderRadius.circular(4),
                             ),

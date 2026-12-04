@@ -2,6 +2,7 @@ part of '../api_service.dart';
 
 /// Phiếu xuất kho theo Farm (`/api/v1/farms/{farmId}/stock-outs`): kỹ thuật viên tạo và gửi duyệt phiếu xuất thiết bị theo hợp đồng lắp đặt,
 /// Admin duyệt (trên web). Chỉ Admin và kỹ thuật viên gọi được các API này.
+/// Backend hiện KHÔNG còn controller phiếu xuất/nhập kho, nên lời gọi danh sách báo rõ máy chủ không hỗ trợ.
 abstract final class StockOutApi {
   static Future<List<Map<String, dynamic>>> getFarmStockOuts(
     String farmId,
@@ -9,7 +10,7 @@ abstract final class StockOutApi {
     final resp = await ApiService._getWithAuth(
       '${ApiService.baseUrl}/api/v1/farms/$farmId/stock-outs',
     );
-    if (resp == null || resp.statusCode == 404) return [];
+    _requireStockVoucherApi(resp, 'phiếu xuất kho');
     return ApiService._asMapList(ApiService._decodeUtf8OrThrow(resp));
   }
 
@@ -60,4 +61,19 @@ abstract final class StockOutApi {
         )
         as Map,
   );
+}
+
+/// Đường dẫn không tồn tại trả 404 không có `detail`: đó là "máy chủ không hỗ trợ", không phải danh sách rỗng.
+/// 404 có `detail` là máy chủ trả lời thật (vd. không thấy trang trại) và được báo như lỗi thường.
+void _requireStockVoucherApi(http.Response? resp, String what) {
+  if (resp == null || resp.statusCode != 404) return;
+  Object? detail;
+  try {
+    detail = (jsonDecode(utf8.decode(resp.bodyBytes)) as Map)['detail'];
+  } catch (_) {}
+  if (detail == null) {
+    throw Exception(
+      'Máy chủ hiện không hỗ trợ $what. Hãy liên hệ quản trị viên.',
+    );
+  }
 }

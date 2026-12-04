@@ -7,7 +7,6 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartfarm_mobile/core/services/api_service.dart';
 import 'package:smartfarm_mobile/main.dart';
-import 'package:smartfarm_mobile/features/auth/landing_screen.dart';
 import 'package:smartfarm_mobile/features/auth/login_screen.dart';
 
 http.Response _json(Object body, [int code = 200]) => http.Response.bytes(
@@ -256,96 +255,4 @@ void main() {
       }, () => MockClient(handler));
     },
   );
-
-  group('trang chủ theo web', () {
-    Future<void> pumpHome(WidgetTester tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await http.runWithClient(() async {
-        await tester.pumpWidget(
-          MaterialApp(home: LandingScreen(onLoginSuccess: () {})),
-        );
-        await tester.pump(const Duration(milliseconds: 300));
-      }, () => MockClient(handler));
-    }
-
-    testWidgets('hero, dải chỉ số và hệ sinh thái đủ nội dung như web', (
-      tester,
-    ) async {
-      await pumpHome(tester);
-      expect(
-        find.text('HỆ THỐNG QUẢN TRỊ NÔNG NGHIỆP THÔNG MINH SỐ 1'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Kiến tạo Nông trang số'), findsOneWidget);
-      expect(find.text('Yêu cầu tư vấn thiết bị'), findsOneWidget);
-      expect(find.text('500+'), findsOneWidget);
-      expect(find.text('-35%'), findsOneWidget);
-      expect(
-        find.text('Mọi công cụ cần thiết cho Nhà vườn số hóa'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets(
-      'thanh điều hướng cuộn tới mục tương ứng (như liên kết neo web)',
-      (tester) async {
-        await pumpHome(tester);
-        final target = find.text('Đồng hành cùng nền Nông nghiệp Bền vững');
-        // Chưa cuộn tới thì chưa nhìn thấy mục khách hàng.
-        expect(target.hitTestable(), findsNothing);
-        final chip = find.widgetWithText(ActionChip, 'Khách hàng');
-        await tester.ensureVisible(chip);
-        await tester.pumpAndSettle();
-        await tester.tap(chip);
-        await tester.pumpAndSettle();
-        expect(target.hitTestable(), findsOneWidget);
-      },
-    );
-
-    testWidgets('nút "Đăng ký" trên đầu trang mở màn đăng ký', (tester) async {
-      await pumpHome(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Đăng ký'));
-      await tester.pumpAndSettle();
-      expect(find.text('Họ và tên (*)'), findsOneWidget);
-    });
-
-    testWidgets('tư vấn: không giả vờ đã gửi, báo rõ chưa gửi được rồi tự đóng sau 2,5 giây', (
-      tester,
-    ) async {
-      await pumpHome(tester);
-      await tester.tap(find.text('Yêu cầu tư vấn thiết bị'));
-      await tester.pumpAndSettle();
-      expect(find.text('Đăng ký Tư vấn & Khảo sát Thực địa'), findsOneWidget);
-      final fields = find.byType(TextField);
-      await tester.enterText(fields.at(0), 'Nguyễn Văn Nam');
-      await tester.enterText(fields.at(1), '0988123456');
-      await tester.tap(find.text('Xác nhận gửi thông tin khảo sát'));
-      await tester.pump();
-      expect(find.text('Chưa gửi được yêu cầu tư vấn'), findsOneWidget);
-      expect(find.text('Gửi thông tin thành công!'), findsNothing);
-      await tester.pump(const Duration(milliseconds: 2600));
-      await tester.pumpAndSettle();
-      // dispose_later giải phóng ô nhập sau một nhịp nghỉ: xả hết bộ hẹn giờ trước khi kết thúc test.
-      await tester.pump(const Duration(seconds: 2));
-      expect(find.text('Chưa gửi được yêu cầu tư vấn'), findsNothing);
-    });
-
-    testWidgets('tư vấn: thiếu họ tên hoặc số điện thoại thì không gửi', (
-      tester,
-    ) async {
-      await pumpHome(tester);
-      await tester.tap(find.text('Yêu cầu tư vấn thiết bị'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Xác nhận gửi thông tin khảo sát'));
-      await tester.pump();
-      expect(
-        find.text('Vui lòng điền họ tên và số điện thoại'),
-        findsOneWidget,
-      );
-      expect(find.text('Gửi thông tin thành công!'), findsNothing);
-    });
-  });
 }

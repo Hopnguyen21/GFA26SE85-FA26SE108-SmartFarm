@@ -154,9 +154,16 @@ class AppEntryPoint extends StatefulWidget {
 
 class _AppEntryPointState extends State<AppEntryPoint> {
   bool _isCheckingAuth = true;
+  bool _hasSession = false;
 
   void _onSessionChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    // Phiên bị xoá (đăng xuất hoặc hết hạn): bỏ dữ liệu của tài khoản cũ trước khi tài khoản khác đăng nhập.
+    if (!ApiService.isAuthenticated && _hasSession) {
+      _hasSession = false;
+      Provider.of<FarmProvider>(context, listen: false).resetState();
+    }
+    setState(() {});
   }
 
   @override
@@ -192,6 +199,7 @@ class _AppEntryPointState extends State<AppEntryPoint> {
       ApiService.clearTokens();
       return;
     }
+    _hasSession = true;
     final provider = Provider.of<FarmProvider>(context, listen: false);
     provider.switchRole(providerRoleName(role));
     provider.fetchFromApi();
@@ -201,7 +209,7 @@ class _AppEntryPointState extends State<AppEntryPoint> {
   Widget build(BuildContext context) {
     if (_isCheckingAuth) {
       return const Scaffold(
-        backgroundColor: Color(0xFF062326),
+        backgroundColor: Color(0xFF0B5E56),
         body: Center(
           child: CircularProgressIndicator(color: Color(0xFF10B981)),
         ),
@@ -223,6 +231,40 @@ class MainNavigationShell extends StatefulWidget {
 
 class _MainNavigationShellState extends State<MainNavigationShell> {
   int _currentIndex = 0;
+
+  ValueNotifier<String?>? _commandAlert;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final alert = Provider.of<FarmProvider>(
+      context,
+      listen: false,
+    ).commandAlert;
+    if (identical(alert, _commandAlert)) return;
+    _commandAlert?.removeListener(_showCommandAlert);
+    _commandAlert = alert..addListener(_showCommandAlert);
+  }
+
+  @override
+  void dispose() {
+    _commandAlert?.removeListener(_showCommandAlert);
+    super.dispose();
+  }
+
+  /// Lệnh điều khiển không được xác nhận: báo ngay trên màn đang mở, kể cả màn con nằm trên thanh điều hướng.
+  void _showCommandAlert() {
+    final message = _commandAlert?.value;
+    if (message == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: const Color(0xFFDC2626),
+        duration: const Duration(seconds: 10),
+        showCloseIcon: true,
+      ),
+    );
+  }
 
   /// Các tab đã mở ít nhất một lần. Tab chưa mở KHÔNG được dựng (trước đây IndexedStack dựng cả 5 tab ngay khi vào app:
   /// bản đồ GIS, trợ lý AI... đều tải dữ liệu và dựng lại theo mỗi lần đồng bộ dù người dùng chưa mở). Mở rồi thì giữ trạng thái.
@@ -274,9 +316,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     final unreadNotifications = farmProvider.notifications
         .where((n) => !n.isRead)
         .length;
-    final pendingAlerts = farmProvider.alerts
-        .where((a) => !a.isAcknowledged)
-        .length;
+    final pendingAlerts = farmProvider.openAlertCount;
+    final farmerInboxCount = pendingAlerts + unreadNotifications;
 
     return PopScope(
       canPop: _currentIndex == 0,
@@ -287,44 +328,51 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         body: Column(
           children: [
             if (farmProvider.syncError != null)
-              Material(
-                color: const Color(0xFFFEF3C7),
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.cloud_off,
-                          size: 16,
-                          color: Color(0xFF92400E),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Không đồng bộ được: ${farmProvider.syncError}',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: Color(0xFF92400E),
+              Semantics(
+                liveRegion: true,
+                child: Material(
+                  color: const Color(0xFFFEF3C7),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.cloud_off,
+                            size: 18,
+                            color: Color(0xFF92400E),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Không đồng bộ được: ${farmProvider.syncError}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                height: 1.35,
+                                color: Color(0xFF92400E),
+                              ),
                             ),
                           ),
-                        ),
-                        TextButton(
-                          onPressed: farmProvider.isLoadingApi
-                              ? null
-                              : farmProvider.fetchFromApi,
-                          child: const Text(
-                            'Thử lại',
-                            style: TextStyle(fontSize: 12),
+                          TextButton(
+                            onPressed: farmProvider.isLoadingApi
+                                ? null
+                                : farmProvider.fetchFromApi,
+                            style: TextButton.styleFrom(
+                              foregroundColor: const Color(0xFF92400E),
+                            ),
+                            child: const Text(
+                              'Thử lại',
+                              style: TextStyle(fontSize: 12.5),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -355,7 +403,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                     icon: Icon(Icons.home_repair_service_outlined),
                     selectedIcon: Icon(
                       Icons.home_repair_service,
-                      color: Color(0xFF062326),
+                      color: Color(0xFF0B5E56),
                     ),
                     label: 'Công Việc',
                   ),
@@ -363,29 +411,33 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                     icon: Icon(Icons.monitor_heart_outlined),
                     selectedIcon: Icon(
                       Icons.monitor_heart,
-                      color: Color(0xFF062326),
+                      color: Color(0xFF0B5E56),
                     ),
                     label: 'Thiết Bị',
                   ),
                   NavigationDestination(
                     icon: Badge(
                       isLabelVisible: unreadNotifications > 0,
-                      label: Text('$unreadNotifications'),
+                      label: Text(
+                        unreadNotifications > 99 ? '99+' : '$unreadNotifications',
+                      ),
                       child: const Icon(Icons.notifications_outlined),
                     ),
                     selectedIcon: Badge(
                       isLabelVisible: unreadNotifications > 0,
-                      label: Text('$unreadNotifications'),
+                      label: Text(
+                        unreadNotifications > 99 ? '99+' : '$unreadNotifications',
+                      ),
                       child: const Icon(
                         Icons.notifications,
-                        color: Color(0xFF062326),
+                        color: AppColors.ink,
                       ),
                     ),
                     label: 'Thông Báo',
                   ),
                   const NavigationDestination(
                     icon: Icon(Icons.person_outline),
-                    selectedIcon: Icon(Icons.person, color: Color(0xFF062326)),
+                    selectedIcon: Icon(Icons.person, color: Color(0xFF0B5E56)),
                     label: 'Hồ Sơ',
                   ),
                 ]
@@ -404,7 +456,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                           : (isTech
                                 ? Icons.precision_manufacturing
                                 : Icons.dashboard),
-                      color: const Color(0xFF062326),
+                      color: const Color(0xFF0B5E56),
                     ),
                     label: isFarmer
                         ? 'Khu Vực'
@@ -422,7 +474,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       isTech
                           ? Icons.monitor_heart
                           : (isOwner ? Icons.assignment_ind : Icons.eco),
-                      color: const Color(0xFF062326),
+                      color: const Color(0xFF0B5E56),
                     ),
                     label: isTech
                         ? 'Thiết Bị'
@@ -430,7 +482,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                   ),
                   const NavigationDestination(
                     icon: Icon(Icons.map_outlined),
-                    selectedIcon: Icon(Icons.map, color: Color(0xFF062326)),
+                    selectedIcon: Icon(Icons.map, color: Color(0xFF0B5E56)),
                     label: 'Bản Đồ',
                   ),
                   NavigationDestination(
@@ -439,25 +491,40 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                         : isTech
                         ? const Icon(Icons.home_repair_service_outlined)
                         : Badge(
-                            isLabelVisible: pendingAlerts > 0,
-                            label: Text('$pendingAlerts'),
+                            isLabelVisible: farmerInboxCount > 0,
+                            label: Text(
+                              farmerInboxCount > 99
+                                  ? '99+'
+                                  : '$farmerInboxCount',
+                            ),
                             child: const Icon(Icons.assignment_outlined),
                           ),
-                    selectedIcon: Icon(
-                      isOwner
-                          ? Icons.psychology
-                          : (isTech
-                                ? Icons.home_repair_service
-                                : Icons.assignment),
-                      color: const Color(0xFF062326),
-                    ),
+                    selectedIcon: isOwner
+                        ? const Icon(Icons.psychology, color: AppColors.ink)
+                        : isTech
+                        ? const Icon(
+                            Icons.home_repair_service,
+                            color: AppColors.ink,
+                          )
+                        : Badge(
+                            isLabelVisible: farmerInboxCount > 0,
+                            label: Text(
+                              farmerInboxCount > 99
+                                  ? '99+'
+                                  : '$farmerInboxCount',
+                            ),
+                            child: const Icon(
+                              Icons.assignment,
+                              color: AppColors.ink,
+                            ),
+                          ),
                     label: isOwner
                         ? 'Trợ Lý AI'
                         : (isTech ? 'Công Việc' : 'Tác Vụ'),
                   ),
                   const NavigationDestination(
                     icon: Icon(Icons.person_outline),
-                    selectedIcon: Icon(Icons.person, color: Color(0xFF062326)),
+                    selectedIcon: Icon(Icons.person, color: Color(0xFF0B5E56)),
                     label: 'Hồ Sơ',
                   ),
                 ],

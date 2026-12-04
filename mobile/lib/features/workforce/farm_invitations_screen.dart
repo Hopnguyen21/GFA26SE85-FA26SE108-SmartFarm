@@ -93,7 +93,7 @@ class _FarmInvitationsScreenState extends State<FarmInvitationsScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
         title: const Text(
@@ -260,9 +260,12 @@ class _FarmInvitationsScreenState extends State<FarmInvitationsScreen> {
                               ),
                               padding: const EdgeInsets.symmetric(vertical: 11),
                             ),
-                            onPressed: _busy
+                            onPressed: _busy || _expired(inv)
                                 ? null
-                                : () => _respond(inv['id'].toString(), false),
+                                : () {
+                                    final id = '${inv['id'] ?? ''}';
+                                    if (id.isNotEmpty) _respond(id, false);
+                                  },
                             child: const Text(
                               'Từ chối',
                               style: TextStyle(fontWeight: FontWeight.bold),
@@ -283,7 +286,10 @@ class _FarmInvitationsScreenState extends State<FarmInvitationsScreen> {
                             ),
                             onPressed: _busy || _expired(inv)
                                 ? null
-                                : () => _respond(inv['id'].toString(), true),
+                                : () {
+                                    final id = '${inv['id'] ?? ''}';
+                                    if (id.isNotEmpty) _respond(id, true);
+                                  },
                             child: const Text(
                               'Chấp nhận',
                               style: TextStyle(fontWeight: FontWeight.bold),

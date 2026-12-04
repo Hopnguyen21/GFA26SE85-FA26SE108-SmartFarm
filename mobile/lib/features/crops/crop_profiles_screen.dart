@@ -36,11 +36,13 @@ class CropProfilesScreen extends StatefulWidget {
 class _CropProfilesScreenState extends State<CropProfilesScreen> {
   String _searchQuery = '';
   String _selectedCategory = 'ALL';
+  final _searchCtrl = TextEditingController();
   final _searchDebouncer = Debouncer(milliseconds: 300);
 
   @override
   void dispose() {
     _searchDebouncer.cancel();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -122,7 +124,7 @@ class _CropProfilesScreenState extends State<CropProfilesScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         elevation: 0,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -183,7 +185,7 @@ class _CropProfilesScreenState extends State<CropProfilesScreen> {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFF062326), Color(0xFF0F3E2E)],
+                colors: [Color(0xFF0B5E56), Color(0xFF0F3E2E)],
               ),
               borderRadius: BorderRadius.only(
                 bottomLeft: Radius.circular(20),
@@ -238,28 +240,33 @@ class _CropProfilesScreenState extends State<CropProfilesScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
+              controller: _searchCtrl,
               onChanged: (v) => _searchDebouncer.run(() => setState(() => _searchQuery = v)),
               style: const TextStyle(fontSize: 13),
               decoration: InputDecoration(
                 hintText: 'Tìm kiếm cây trồng (Tên, giống, VietGAP)...',
                 hintStyle: const TextStyle(
                   fontSize: 12,
-                  color: Color(0xFF94A3B8),
+                  color: Color(0xFF64748B),
                 ),
                 prefixIcon: const Icon(
                   Icons.search,
                   size: 20,
-                  color: Color(0xFF94A3B8),
+                  color: Color(0xFF64748B),
                 ),
-                suffixIcon: _searchQuery.isNotEmpty
+                suffixIcon: (_searchQuery.isNotEmpty || _searchCtrl.text.isNotEmpty)
                     ? IconButton(
                         tooltip: 'Xóa nội dung tìm kiếm',
                         icon: const Icon(
                           Icons.clear,
                           size: 18,
-                          color: Color(0xFF94A3B8),
+                          color: Color(0xFF64748B),
                         ),
-                        onPressed: () => setState(() => _searchQuery = ''),
+                        onPressed: () {
+                          _searchDebouncer.cancel();
+                          _searchCtrl.clear();
+                          setState(() => _searchQuery = '');
+                        },
                       )
                     : null,
                 border: OutlineInputBorder(

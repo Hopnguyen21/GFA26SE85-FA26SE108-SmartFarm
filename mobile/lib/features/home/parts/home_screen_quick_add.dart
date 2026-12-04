@@ -333,7 +333,7 @@ extension _HomeScreenQuickAdd on HomeScreen {
       text: 'Lô đất C$nextNum (Khu Canh Tác Mới)',
     );
     final descCtrl = TextEditingController(
-      text: 'Quy hoạch cụm nhà màng thông minh chuẩn VietGAP',
+      text: 'Quy hoạch cụm khu đất thông minh chuẩn VietGAP',
     );
     final areaCtrl = TextEditingController(text: '12000');
 
@@ -547,6 +547,7 @@ extension _HomeScreenQuickAdd on HomeScreen {
                             provider.currentFarm.longitude,
                           ),
                           level: 'FIELD',
+                          emitInitialPolygon: true,
                           existingPolygons: provider.fieldsForCurrentFarm
                               .where(
                                 (f) =>

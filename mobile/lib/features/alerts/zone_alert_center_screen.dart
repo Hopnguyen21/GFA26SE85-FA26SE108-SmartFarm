@@ -1,11 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/models/models.dart';
 import '../../core/providers/farm_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/widgets/auto_refresh.dart';
+import '../../core/widgets/dispose_later.dart';
+import '../../core/widgets/page_bar.dart';
 import '../../core/widgets/state_views.dart';
 import '../ai/ai_screen.dart';
 import 'alert_rules_logic.dart';
+import '../../core/utils/ai_text.dart';
 import '../../core/utils/user_error.dart';
 import '../../core/utils/haptics.dart';
 
@@ -26,6 +32,9 @@ class ZoneAlertCenterScreen extends StatefulWidget {
 }
 
 class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
+  static const _historyPageSize = 5;
+  final _historyAnchor = GlobalKey();
+  int _historyPage = 0;
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _rules = [];
@@ -33,14 +42,75 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
   String?
   _rulesNote; // lý do chưa có quy tắc (vd. Zone chưa có vụ đang canh tác)
   final Set<String> _busy = {};
+  String _historyFilter = 'All'; // All | Open | Acknowledged | Resolved
+  bool _liveExpanded = true;
+  bool _historyExpanded = true;
+  bool _livePolling = true;
+  Timer? _pollTimer;
+  // Thông số thực tế mà Node của Zone cung cấp từ GET /zones/{id}/telemetry/latest
+  Map<String, double>? _nodeTelemetry;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _startPolling();
   }
 
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  void _startPolling() {
+    _pollTimer?.cancel();
+    if (!_livePolling) return;
+    _pollTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (!mounted || !_livePolling || _loading || _busy.isNotEmpty) return;
+      if (!isAppOnScreen()) return;
+      if (!(ModalRoute.isCurrentOf(context) ?? true)) return;
+      _silentRefresh();
+    });
+  }
+
+  Map<String, double>? _normalizeNodeTelemetry(Map<String, double>? raw) {
+    if (raw == null) return null;
+    final out = <String, double>{};
+    for (final entry in raw.entries) {
+      if (entry.key.startsWith('__')) continue;
+      final canonical = canonicalParameter(entry.key) ?? entry.key;
+      out[canonical] = entry.value;
+    }
+    return out;
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      final zoneId = widget.zone.zoneId;
+      final seq = _loadSeq;
+      final alerts = await AlertApi.getZoneAlerts(zoneId);
+      final rawTelemetry = await FarmApi.getLatestTelemetry(
+        zoneId,
+      ).catchError((_) => null);
+      if (!mounted || seq != _loadSeq || _busy.isNotEmpty) return;
+      setState(() {
+        _replaceAlerts(alerts);
+        if (rawTelemetry != null) {
+          _nodeTelemetry = _normalizeNodeTelemetry(rawTelemetry);
+        }
+      });
+    } catch (_) {
+      // Bỏ qua lỗi mạng tạm thời trong lần tự động cập nhật nền.
+    }
+  }
+
+  /// Tăng mỗi lần tải đầy đủ để lượt tự cập nhật nền cũ hơn không ghi đè.
+  int _loadSeq = 0;
+
   Future<void> _load() async {
+    if (!mounted) return;
+    _loadSeq++;
     setState(() {
       _loading = true;
       _error = null;
@@ -56,11 +126,17 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
         note = _err(e);
       }
       final alerts = await AlertApi.getZoneAlerts(zoneId);
+      final rawTelemetry = await FarmApi.getLatestTelemetry(
+        zoneId,
+      ).catchError((_) => null);
       if (!mounted) return;
       setState(() {
         _rules = rules;
-        _alerts = alerts;
+        _replaceAlerts(alerts);
         _rulesNote = note;
+        if (rawTelemetry != null) {
+          _nodeTelemetry = _normalizeNodeTelemetry(rawTelemetry);
+        }
         _loading = false;
       });
     } catch (e) {
@@ -73,22 +149,46 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
   }
 
   bool get _isOwner => context.read<FarmProvider>().currentRole == 'OWNER';
+  bool get _canHandleAlerts =>
+      context.read<FarmProvider>().currentRole != 'TECHNICIAN';
+
+  String _normStatus(Object? raw) {
+    final s = '${raw ?? ''}'.trim();
+    return switch (s.toLowerCase()) {
+      'open' => 'Open',
+      'acknowledged' => 'Acknowledged',
+      'resolved' => 'Resolved',
+      _ => s,
+    };
+  }
 
   /// Zone mới nhất từ FarmProvider (số đo/ngưỡng cập nhật liên tục); không có thì dùng bản được truyền vào.
   ZoneModel _zoneFrom(FarmProvider p) =>
-      p.allZones.where((z) => z.zoneId == widget.zone.zoneId).firstOrNull ??
+      p.allZones
+          .where(
+            (z) => z.zoneId.toLowerCase() == widget.zone.zoneId.toLowerCase(),
+          )
+          .firstOrNull ??
       widget.zone;
 
   Future<void> _guard(
     String key,
     Future<void> Function() job,
-    String ok,
-  ) async {
-    if (_busy.contains(key)) return;
+    String ok, {
+    bool syncFarmAlerts = false,
+  }) async {
+    if (!mounted || _busy.contains(key)) return;
     setState(() => _busy.add(key));
     try {
       await job();
-      if (mounted) showAppSnack(context, ok);
+      if (mounted) {
+        showAppSnack(context, ok);
+        if (syncFarmAlerts) {
+          final fp = context.read<FarmProvider>();
+          unawaited(fp.refreshAlerts());
+          unawaited(fp.fetchNotifications());
+        }
+      }
       await _load();
     } catch (e) {
       if (mounted) showAppSnack(context, _err(e), error: true);
@@ -99,20 +199,31 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
 
   Future<void> _toggle(Map<String, dynamic> r, bool value) {
     AppHaptics.selection();
-    return _guard(
-      'rule-${r['ruleId']}',
-      () => AlertApi.updateRule(
+    final minVal = (r['minThreshold'] as num?)?.toDouble();
+    final maxVal = (r['maxThreshold'] as num?)?.toDouble();
+    final coolVal = (r['cooldownMinutes'] as num?)?.toInt() ?? 15;
+    if (minVal == null || maxVal == null) {
+      showAppSnack(
+        context,
+        'Dữ liệu ngưỡng quy tắc không hợp lệ.',
+        error: true,
+      );
+      return Future.value();
+    }
+    return _guard('rule-${r['ruleId']}', () async {
+      if (!value) await _setLinkedRelays(r, active: false);
+      await AlertApi.updateRule(
         widget.zone.zoneId,
         '${r['ruleId']}',
         parameterCode: '${r['parameterCode']}',
-        minThreshold: (r['minThreshold'] as num).toDouble(),
-        maxThreshold: (r['maxThreshold'] as num).toDouble(),
+        minThreshold: minVal,
+        maxThreshold: maxVal,
         severity: '${r['severity']}',
-        cooldownMinutes: (r['cooldownMinutes'] as num).toInt(),
+        cooldownMinutes: coolVal,
         isActive: value,
-      ),
-      value ? 'Đã bật quy tắc.' : 'Đã tắt quy tắc.',
-    );
+      );
+      if (value) await _setLinkedRelays(r, active: true);
+    }, value ? 'Đã bật quy tắc.' : 'Đã tắt quy tắc.');
   }
 
   Future<void> _delete(Map<String, dynamic> r) async {
@@ -139,16 +250,42 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
       ),
     );
     if (ok != true) return;
-    await _guard(
-      'rule-${r['ruleId']}',
-      () => AlertApi.archiveRule(widget.zone.zoneId, '${r['ruleId']}'),
-      'Đã xóa quy tắc.',
+    await _guard('rule-${r['ruleId']}', () async {
+      await _setLinkedRelays(r, active: null);
+      await AlertApi.archiveRule(widget.zone.zoneId, '${r['ruleId']}');
+    }, 'Đã xóa quy tắc.');
+  }
+
+  Future<void> _setLinkedRelays(
+    Map<String, dynamic> rule, {
+    required bool? active,
+  }) async {
+    final zoneId = widget.zone.zoneId;
+    final linked = _linkedRelayRules(
+      rule,
+      _rules,
+      await AutomationApi.getAutoRules(zoneId),
     );
+    for (final relay in linked) {
+      final id = '${relay['ruleId']}';
+      if (active == null) {
+        await AutomationApi.archiveAutoRule(zoneId, id);
+      } else {
+        await AutomationApi.updateAutoRule(zoneId, id, {
+          ...relay,
+          'isActive': active,
+        });
+      }
+    }
+    if (linked.isNotEmpty && mounted) {
+      unawaited(context.read<FarmProvider>().refreshSchedulesAndRules());
+    }
   }
 
   Future<void> _openEditor([Map<String, dynamic>? rule]) async {
     final zone = _zoneFrom(context.read<FarmProvider>());
-    final saved = await showModalBottomSheet<bool>(
+    // true: đã lưu; chuỗi: đã lưu quy tắc nhưng tự động hóa bị lỗi.
+    final saved = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
@@ -157,8 +294,10 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
       ),
       builder: (_) => _RuleEditor(zone: zone, rule: rule, existing: _rules),
     );
-    if (saved == true) {
-      if (mounted) {
+    if (saved == true || saved is String) {
+      if (saved is String && mounted) {
+        showAppSnack(context, saved, error: true);
+      } else if (mounted) {
         showAppSnack(
           context,
           rule == null ? 'Đã thêm quy tắc cảnh báo.' : 'Đã lưu quy tắc.',
@@ -175,6 +314,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
       notes: 'Đã xác nhận từ ứng dụng di động',
     ),
     'Đã xác nhận cảnh báo.',
+    syncFarmAlerts: true,
   );
 
   Future<void> _resolve(Map<String, dynamic> a) async {
@@ -217,22 +357,25 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
         ),
       ),
     );
-    if (action == null) return;
+    disposeControllersLater([c]);
+    if (!mounted || action == null) return;
     await _guard(
       'alert-${a['alertId']}',
       () => AlertApi.resolve('${a['alertId']}', actionTaken: action),
       'Đã đóng cảnh báo.',
+      syncFarmAlerts: true,
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final zone = _zoneFrom(context.watch<FarmProvider>());
-    final open = _alerts.where((a) => '${a['status']}' == 'Open').length;
+    final open = _alerts.where((a) => _normStatus(a['status']) == 'Open').length;
+    final history = _filteredAlerts();
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
         title: Text(
@@ -278,80 +421,733 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
               onRefresh: _load,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
                 children: [
-                  _summary(open),
+                  _summary(
+                    zone,
+                    open,
+                    _alerts
+                        .where(
+                          (a) => _normStatus(a['status']) == 'Acknowledged',
+                        )
+                        .length,
+                  ),
+                  const SizedBox(height: 12),
+                  _sensorGaugeGrid(zone),
                   const SizedBox(height: 14),
                   _rulesCard(zone),
+                  if (open > 0) ...[
+                    const SizedBox(height: 16),
+                    _liveOpenAlertsSection(
+                      _alerts
+                          .where((a) => _normStatus(a['status']) == 'Open')
+                          .toList(),
+                    ),
+                  ],
                   const SizedBox(height: 18),
-                  Text(
-                    'Nhật ký sự cố & cảnh báo (${_alerts.length})',
-                    key: const Key('alert_log_title'),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: _ink,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  if (_alerts.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Text(
-                        'Zone chưa có cảnh báo nào.',
-                        style: TextStyle(fontSize: 12, color: _muted),
+                  Row(
+                    key: _historyAnchor,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Nhật ký sự cố & cảnh báo (${_alerts.length})',
+                          key: const Key('alert_log_title'),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: _ink,
+                          ),
+                        ),
                       ),
-                    ),
-                  for (final a in _alerts) _alertCard(a),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          foregroundColor: _muted,
+                        ),
+                        onPressed: () => setState(
+                          () => _historyExpanded = !_historyExpanded,
+                        ),
+                        icon: Icon(
+                          _historyExpanded
+                              ? Icons.expand_less
+                              : Icons.expand_more,
+                          size: 16,
+                        ),
+                        label: Text(
+                          _historyExpanded ? 'Thu gọn' : 'Xem nhật ký',
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_historyExpanded) ...[
+                    if (_alerts.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      _historyFilterBar(),
+                    ],
+                    const SizedBox(height: 8),
+                    if (_alerts.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          'Zone chưa có cảnh báo nào.',
+                          style: TextStyle(fontSize: 12, color: _muted),
+                        ),
+                      )
+                    else if (history.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          'Không có cảnh báo nào khớp bộ lọc trạng thái hiện tại.',
+                          style: TextStyle(fontSize: 12, color: _muted),
+                        ),
+                      )
+                    else ...[
+                      for (final a in pageSlice(
+                        history,
+                        _historyPage,
+                        _historyPageSize,
+                      ))
+                        _alertCard(a),
+                      PageBar(
+                        page: _historyPage,
+                        total: history.length,
+                        size: _historyPageSize,
+                        onPage: _goToHistoryPage,
+                      ),
+                    ],
+                  ],
+                  const SizedBox(height: 14),
+                  _liveTelemetryFooter(),
                 ],
               ),
             ),
     );
   }
 
-  Widget _summary(int open) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        colors: [Color(0xFF119653), Color(0xFF0B6F3C)],
+  void _replaceAlerts(List<Map<String, dynamic>> alerts) {
+    _alerts = sortNewestFirst(alerts, (a) => parseTime(a['createdAtUtc']));
+    _historyPage = clampPage(
+      _historyPage,
+      _filteredAlerts().length,
+      _historyPageSize,
+    );
+  }
+
+  void _goToHistoryPage(int page) {
+    setState(() => _historyPage = page);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final anchor = _historyAnchor.currentContext;
+      if (mounted && anchor != null) Scrollable.ensureVisible(anchor);
+    });
+  }
+
+  List<Map<String, dynamic>> _filteredAlerts() {
+    if (_historyFilter == 'All') return _alerts;
+    return _alerts
+        .where((a) => _normStatus(a['status']) == _historyFilter)
+        .toList();
+  }
+
+  Widget _historyFilterBar() {
+    final openCount = _alerts
+        .where((a) => _normStatus(a['status']) == 'Open')
+        .length;
+    final ackCount = _alerts
+        .where((a) => _normStatus(a['status']) == 'Acknowledged')
+        .length;
+    final resCount = _alerts
+        .where((a) => _normStatus(a['status']) == 'Resolved')
+        .length;
+    final items = [
+      ('All', 'Tất cả (${_alerts.length})'),
+      ('Open', 'Đang mở ($openCount)'),
+      ('Acknowledged', 'Đã xác nhận ($ackCount)'),
+      ('Resolved', 'Đã xử lý ($resCount)'),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (code, label) in items)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(
+                key: Key('alert_filter_$code'),
+                label: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: _historyFilter == code ? Colors.white : _ink,
+                  ),
+                ),
+                selected: _historyFilter == code,
+                selectedColor: _green,
+                backgroundColor: Colors.white,
+                side: BorderSide(
+                  color: _historyFilter == code
+                      ? _green
+                      : const Color(0xFFE2E8F0),
+                ),
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => setState(() {
+                  _historyFilter = code;
+                  _historyPage = 0;
+                }),
+              ),
+            ),
+        ],
       ),
-      borderRadius: BorderRadius.circular(16),
+    );
+  }
+
+  String _shortMetricLabel(String code) =>
+      switch (canonicalParameter(code) ?? code) {
+        'Temperature' => 'Nhiệt độ',
+        'AirHumidity' => 'Độ ẩm KK',
+        'SoilMoisture' => 'Độ ẩm đất',
+        'LightIntensity' => 'Ánh sáng',
+        'Ph' => 'pH đất',
+        'Ec' => 'Độ dẫn điện EC',
+        _ => parameterLabel(code),
+      };
+
+  Widget _sensorGaugeGrid(ZoneModel zone) {
+    final List<({String code, String label, String unit, double value})>
+    metrics;
+    if (_nodeTelemetry != null) {
+      // Hiển thị CHÍNH XÁC các thông số mà Node của Zone đang gửi lên (bao gồm cả pH, EC nếu có).
+      const preferredOrder = [
+        'Temperature',
+        'AirHumidity',
+        'SoilMoisture',
+        'LightIntensity',
+        'Ph',
+        'Ec',
+      ];
+      final keys = _nodeTelemetry!.keys.toList()
+        ..sort((a, b) {
+          final ia = preferredOrder.indexOf(a);
+          final ib = preferredOrder.indexOf(b);
+          if (ia != -1 && ib != -1) return ia.compareTo(ib);
+          if (ia != -1) return -1;
+          if (ib != -1) return 1;
+          return a.compareTo(b);
+        });
+      metrics = [
+        for (final k in keys)
+          (
+            code: k,
+            label: _shortMetricLabel(k),
+            unit: parameterUnit(k),
+            value: _nodeTelemetry![k]!,
+          ),
+      ];
+    } else {
+      // Fallback theo các cảm biến còn hiệu lực trên ZoneModel khi chưa gọi được API latest.
+      final fallback = [
+        (
+          code: 'Temperature',
+          label: 'Nhiệt độ',
+          unit: '°C',
+          value: zone.isFresh('Temperature')
+              ? zone.currentTemp.toDouble()
+              : null,
+        ),
+        (
+          code: 'AirHumidity',
+          label: 'Độ ẩm KK',
+          unit: '%',
+          value: zone.isFresh('AirHumidity')
+              ? zone.currentHumidity.toDouble()
+              : null,
+        ),
+        (
+          code: 'SoilMoisture',
+          label: 'Độ ẩm đất',
+          unit: '%',
+          value: zone.isFresh('SoilMoisture')
+              ? zone.currentSoilMoisture.toDouble()
+              : null,
+        ),
+        (
+          code: 'LightIntensity',
+          label: 'Ánh sáng',
+          unit: 'lux',
+          value: zone.isFresh('LightIntensity')
+              ? zone.currentLux.toDouble()
+              : null,
+        ),
+      ];
+      metrics = [
+        for (final m in fallback)
+          if (m.value != null)
+            (code: m.code, label: m.label, unit: m.unit, value: m.value!),
+      ];
+    }
+
+    if (metrics.isEmpty) return const SizedBox.shrink();
+
+    String fmt(double v, String code) {
+      if (code == 'LightIntensity') {
+        return v >= 1000
+            ? '${(v / 1000).toStringAsFixed(1)}k'
+            : v.toStringAsFixed(0);
+      }
+      if (code == 'Ph' || code == 'Ec') {
+        return v == v.roundToDouble() ? '${v.toInt()}' : v.toStringAsFixed(2);
+      }
+      return v == v.roundToDouble() ? '${v.toInt()}' : v.toStringAsFixed(1);
+    }
+
+    Widget buildGaugeCard(
+      ({String code, String label, String unit, double value}) m,
+    ) {
+      final val = m.value;
+      final violatingRule = _rules.where((r) {
+        if (r['isActive'] != true) return false;
+        if (canonicalParameter('${r['parameterCode']}') != m.code) {
+          return false;
+        }
+        final mn = (r['minThreshold'] as num?)?.toDouble();
+        final mx = (r['maxThreshold'] as num?)?.toDouble();
+        if (mn == null || mx == null) return false;
+        return val < mn || val > mx;
+      }).firstOrNull;
+      final bad = violatingRule != null;
+      return Container(
+        key: Key('sensor_gauge_${m.code}'),
+        height: 88,
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+        decoration: BoxDecoration(
+          color: bad ? const Color(0xFFFFF1F2) : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: bad ? const Color(0xFFFDA4AF) : const Color(0xFFE2E8F0),
+            width: bad ? 1.4 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    m.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: _muted,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  parameterIcon(m.code),
+                  size: 15,
+                  color: bad
+                      ? const Color(0xFFDC2626)
+                      : parameterColor(m.code),
+                ),
+              ],
+            ),
+            Text(
+              '${fmt(val, m.code)}${m.unit.isEmpty ? '' : ' ${m.unit}'}',
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w800,
+                color: bad ? const Color(0xFFBE123C) : _ink,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            Text(
+              bad
+                  ? 'Vượt ngưỡng ${_trimNum((violatingRule['minThreshold'] as num?) ?? 0)}–${_trimNum((violatingRule['maxThreshold'] as num?) ?? 0)}${m.unit}'
+                  : '✓ Chuẩn an toàn',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: bad
+                    ? const Color(0xFFBE123C)
+                    : const Color(0xFF047857),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Bố cục linh hoạt theo đúng số thông số Node gửi: chẵn -> 2 cột đều; lẻ (1/3/5) -> thẻ cuối dàn full chiều rộng, không để khoảng trống.
+    return LayoutBuilder(
+      key: const Key('live_sensor_gauges'),
+      builder: (context, constraints) {
+        const spacing = 8.0;
+        final fullW = constraints.maxWidth;
+        final halfW = (fullW - spacing) / 2;
+        final isOdd = metrics.length.isOdd;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (var i = 0; i < metrics.length; i++)
+              SizedBox(
+                width: (isOdd && i == metrics.length - 1) ? fullW : halfW,
+                child: buildGaugeCard(metrics[i]),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _liveOpenAlertsSection(List<Map<String, dynamic>> openAlerts) {
+    return Column(
+      key: const Key('live_alerts_section'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.notifications_active_outlined,
+                    size: 16,
+                    color: Color(0xFFBE123C),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Cảnh báo Vi phạm Real-time (${openAlerts.length})',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFFBE123C),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                foregroundColor: _muted,
+              ),
+              onPressed: () => setState(() => _liveExpanded = !_liveExpanded),
+              icon: Icon(
+                _liveExpanded ? Icons.expand_less : Icons.expand_more,
+                size: 16,
+              ),
+              label: Text(
+                _liveExpanded ? 'Thu gọn' : 'Mở rộng',
+                style: const TextStyle(fontSize: 11.5),
+              ),
+            ),
+          ],
+        ),
+        if (_liveExpanded) ...[
+          const SizedBox(height: 6),
+          for (final a in openAlerts) _liveAlertBannerCard(a),
+        ],
+      ],
+    );
+  }
+
+  Widget _liveAlertBannerCard(Map<String, dynamic> a) {
+    final id = '${a['alertId']}';
+    final sev = '${a['severity']}';
+    final isCrit = sev.toLowerCase() == 'critical';
+    final isInfo = sev.toLowerCase() == 'info';
+    final code = '${a['parameterCode']}';
+    final unit = '${a['unit'] ?? parameterUnit(code)}';
+    String n(Object? v) => v is num
+        ? (v == v.roundToDouble() ? '${v.toInt()}' : v.toStringAsFixed(1))
+        : '—';
+    final busy = _busy.contains('alert-$id');
+    return Container(
+      key: Key('live_alert_$id'),
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: isCrit
+            ? const Color(0xFFFFF1F2)
+            : isInfo
+            ? const Color(0xFFF0F9FF)
+            : const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isCrit
+              ? const Color(0xFFFDA4AF)
+              : isInfo
+              ? const Color(0xFF7DD3FC)
+              : const Color(0xFFFCD34D),
+          width: 1.4,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 4,
+              color: isCrit
+                  ? const Color(0xFFE11D48)
+                  : isInfo
+                  ? const Color(0xFF0284C7)
+                  : const Color(0xFFF59E0B),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(11),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        _badge(
+                          severityCode(sev),
+                          isCrit
+                              ? const Color(0xFFDC2626)
+                              : isInfo
+                              ? const Color(0xFF0284C7)
+                              : const Color(0xFFD97706),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            parameterLabel(code),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                              color: _ink,
+                            ),
+                          ),
+                        ),
+                        _badge('LIVE', const Color(0xFF047857)),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Thực đo: ${n(a['observedValue'])} $unit — ngoài dải [${n(a['minThreshold'])} – ${n(a['maxThreshold'])} $unit]',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: isCrit
+                            ? const Color(0xFF9F1239)
+                            : isInfo
+                            ? const Color(0xFF0369A1)
+                            : const Color(0xFF92400E),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        if (_isOwner)
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              minimumSize: const Size(0, 34),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                            ),
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => AiAssistantScreen(
+                                  initialZoneId: widget.zone.zoneId,
+                                ),
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.smart_toy_outlined,
+                              size: 14,
+                              color: _green,
+                            ),
+                            label: const Text(
+                              'AI Tư vấn',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                          ),
+                        if (_canHandleAlerts)
+                          FilledButton.icon(
+                            key: Key('live_ack_$id'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF0F172A),
+                              minimumSize: const Size(0, 34),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                            ),
+                            onPressed: busy ? null : () => _ack(a),
+                            icon: const Icon(
+                              Icons.check_circle_outline,
+                              size: 14,
+                            ),
+                            label: const Text(
+                              'Xác nhận nhanh',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _liveTelemetryFooter() => Container(
+    key: const Key('telemetry_live_footer'),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: const Color(0xFF0F172A),
+      borderRadius: BorderRadius.circular(12),
     ),
     child: Row(
       children: [
-        const Icon(Icons.shield_outlined, color: Colors.white, size: 26),
-        const SizedBox(width: 10),
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: _livePolling
+                ? const Color(0xFF34D399)
+                : const Color(0xFF64748B),
+          ),
+        ),
+        const SizedBox(width: 8),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'TRUNG TÂM CẢNH BÁO NÔNG NGHIỆP',
-                style: TextStyle(
-                  color: Color(0xFFD1FAE5),
-                  fontWeight: FontWeight.w800,
-                  fontSize: 10.5,
-                  letterSpacing: 0.4,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                open > 0
-                    ? '$open cảnh báo đang mở cần xử lý'
-                    : 'An toàn 100% · không có cảnh báo đang mở',
-                key: const Key('alert_summary'),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 14,
-                ),
-              ),
-            ],
+          child: Text(
+            _livePolling
+                ? 'Telemetry Node thực: ĐANG CẬP NHẬT (10s)'
+                : 'Telemetry Node thực: TẠM DỪNG',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.white,
+            side: const BorderSide(color: Color(0xFF334155)),
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+          ),
+          onPressed: () {
+            setState(() => _livePolling = !_livePolling);
+            _startPolling();
+          },
+          icon: Icon(
+            _livePolling ? Icons.pause : Icons.play_arrow,
+            size: 14,
+            color: _livePolling
+                ? const Color(0xFFFBBF24)
+                : const Color(0xFF34D399),
+          ),
+          label: Text(
+            _livePolling ? 'Tạm dừng' : 'Đọc telemetry',
+            style: const TextStyle(fontSize: 11),
           ),
         ),
       ],
     ),
   );
+
+  Widget _summary(ZoneModel zone, int open, int acknowledged) {
+    final hasCrop =
+        zone.currentCrop.isNotEmpty && !zone.currentCrop.startsWith('Chưa gán');
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF119653), Color(0xFF0B6F3C)],
+        ),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.shield_outlined, color: Colors.white, size: 26),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text(
+                      'TRUNG TÂM CẢNH BÁO NÔNG NGHIỆP',
+                      style: TextStyle(
+                        color: Color(0xFFD1FAE5),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 10.5,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    if (hasCrop)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          zone.currentCrop,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  open > 0
+                      ? '$open cảnh báo đang mở cần xử lý'
+                      : acknowledged > 0
+                      ? '$acknowledged cảnh báo đã xác nhận, chưa xử lý xong'
+                      : 'An toàn 100% · không có cảnh báo đang mở',
+                  key: const Key('alert_summary'),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _rulesCard(ZoneModel zone) {
     final canEdit = _isOwner;
@@ -426,19 +1222,22 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
 
   Widget _ruleRow(Map<String, dynamic> r, ZoneModel zone, bool canEdit) {
     final code = '${r['parameterCode']}';
-    final min = (r['minThreshold'] as num).toDouble();
-    final max = (r['maxThreshold'] as num).toDouble();
+    final min = (r['minThreshold'] as num?)?.toDouble() ?? 0.0;
+    final max = (r['maxThreshold'] as num?)?.toDouble() ?? 0.0;
     final active = r['isActive'] == true;
     final system = r['isSystemGenerated'] == true;
     final sev = '${r['severity']}';
-    final current = currentValueOf(
-      code,
-      telemetryFresh: zone.isFresh(canonicalParameter(code) ?? code),
-      temp: zone.currentTemp.toDouble(),
-      soil: zone.currentSoilMoisture.toDouble(),
-      humidity: zone.currentHumidity.toDouble(),
-      lux: zone.currentLux.toDouble(),
-    );
+    final canonical = canonicalParameter(code) ?? code;
+    final current = _nodeTelemetry != null
+        ? _nodeTelemetry![canonical]
+        : currentValueOf(
+            code,
+            telemetryFresh: zone.isFresh(canonical),
+            temp: zone.currentTemp.toDouble(),
+            soil: zone.currentSoilMoisture.toDouble(),
+            humidity: zone.currentHumidity.toDouble(),
+            lux: zone.currentLux.toDouble(),
+          );
     final bad = isViolating(
       ruleActive: active,
       current: current,
@@ -509,8 +1308,10 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                       ),
                       _badge(
                         severityCode(sev),
-                        sev == 'Critical'
+                        sev.toLowerCase() == 'critical'
                             ? const Color(0xFFDC2626)
+                            : sev.toLowerCase() == 'info'
+                            ? const Color(0xFF2563EB)
                             : const Color(0xFFD97706),
                       ),
                       if (system) _badge('Hệ thống', _muted),
@@ -586,7 +1387,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
   );
 
   Widget _alertCard(Map<String, dynamic> a) {
-    final status = '${a['status']}';
+    final status = _normStatus(a['status']);
     final sev = '${a['severity']}';
     final code = '${a['parameterCode']}';
     final unit = '${a['unit'] ?? parameterUnit(code)}';
@@ -605,12 +1406,19 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
       'Acknowledged' => const Color(0xFFD97706),
       _ => const Color(0xFF047857),
     };
-    final history = (a['history'] as List?)?.cast<Map>() ?? const [];
-    final lastAction = history
-        .where((h) => '${h['eventType']}' == 'Resolved')
-        .map((h) => '${h['actionTaken'] ?? ''}')
-        .where((t) => t.isNotEmpty)
-        .firstOrNull;
+    final history =
+        (a['history'] as List?)?.whereType<Map>().toList() ?? const [];
+    final topAction = cleanTechnicalIds('${a['actionTaken'] ?? ''}');
+    final lastAction =
+        history
+            .where((h) => '${h['eventType']}'.toLowerCase() == 'resolved')
+            .map((h) => cleanTechnicalIds('${h['actionTaken'] ?? ''}'))
+            .where((t) => t.isNotEmpty)
+            .firstOrNull ??
+        (topAction.isNotEmpty ? topAction : null);
+    final cleanTitle = cleanTechnicalIds('${a['title'] ?? ''}');
+    final isCrit = sev.toLowerCase() == 'critical';
+    final isInfo = sev.toLowerCase() == 'info';
     return Container(
       key: Key('alert_$id'),
       margin: const EdgeInsets.only(bottom: 10),
@@ -631,8 +1439,10 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
               _badge(alertStatusLabels[status] ?? status, statusColor),
               _badge(
                 severityLabel(sev),
-                sev == 'Critical'
+                isCrit
                     ? const Color(0xFFDC2626)
+                    : isInfo
+                    ? const Color(0xFF0284C7)
                     : const Color(0xFFD97706),
               ),
               Text(when, style: const TextStyle(fontSize: 11, color: _muted)),
@@ -640,7 +1450,9 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            '${a['title'] ?? 'Cảnh báo ${parameterLabel(code)}'}',
+            cleanTitle.isNotEmpty
+                ? cleanTitle
+                : 'Cảnh báo ${parameterLabel(code)}',
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 13,
@@ -665,23 +1477,29 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
             spacing: 8,
             runSpacing: 6,
             children: [
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const AiAssistantScreen()),
+              if (_isOwner)
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                  ),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          AiAssistantScreen(initialZoneId: widget.zone.zoneId),
+                    ),
+                  ),
+                  icon: const Icon(
+                    Icons.smart_toy_outlined,
+                    size: 16,
+                    color: _green,
+                  ),
+                  label: const Text(
+                    'Chẩn đoán AI',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
-                icon: const Icon(
-                  Icons.smart_toy_outlined,
-                  size: 16,
-                  color: _green,
-                ),
-                label: const Text(
-                  'Chẩn đoán AI',
-                  style: TextStyle(fontSize: 12),
-                ),
-              ),
-              if (status == 'Open')
+              if (_canHandleAlerts && status == 'Open')
                 FilledButton.icon(
                   key: Key('ack_$id'),
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
@@ -689,7 +1507,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                   icon: const Icon(Icons.check_circle_outline, size: 16),
                   label: const Text('Xác nhận', style: TextStyle(fontSize: 12)),
                 ),
-              if (status != 'Resolved')
+              if (_canHandleAlerts && status != 'Resolved')
                 FilledButton.tonalIcon(
                   key: Key('resolve_$id'),
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
@@ -709,6 +1527,82 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
 }
 
 /// Biểu mẫu thêm/sửa quy tắc: tham số lấy từ ngưỡng của giai đoạn hiện tại (backend chỉ nhận tham số có trong giai đoạn).
+/// 18.0 → "18", 18.5 → "18.5".
+String _trimNum(num v) => v == v.roundToDouble() ? '${v.toInt()}' : '$v';
+
+final _alertLinkSuffix = RegExp(r' \[alert:[^\]]+\]$');
+
+String _withoutAlertLink(String name) =>
+    name.replaceFirst(_alertLinkSuffix, '');
+
+String _linkedRelayName(String name, String direction, String alertId) {
+  final suffix = ' $direction [alert:$alertId]';
+  final maxLength = 200 - suffix.length;
+  return '${name.length > maxLength ? name.substring(0, maxLength) : name}$suffix';
+}
+
+List<Map<String, dynamic>> _linkedRelayRules(
+  Map<String, dynamic> alert,
+  List<Map<String, dynamic>> alerts,
+  List<Map<String, dynamic>> relays,
+) {
+  final marker = ' [alert:${alert['ruleId']}]';
+  final parameter = canonicalParameter('${alert['parameterCode']}');
+  final sameParameter = relays.where(
+    (relay) => canonicalParameter('${relay['parameterCode']}') == parameter,
+  );
+  final linked = sameParameter
+      .where((relay) => '${relay['name']}'.endsWith(marker))
+      .toList();
+  if (linked.map((relay) => relay['operator']).toSet().length !=
+      linked.length) {
+    throw StateError(
+      'Có nhiều luật relay cùng chiều cho quy tắc cảnh báo này.',
+    );
+  }
+  if (linked.length == 2) return linked;
+
+  final legacyCandidates = sameParameter.where((relay) {
+    final name = '${relay['name']}';
+    return name.endsWith(' (vượt MAX)') || name.endsWith(' (dưới MIN)');
+  }).toList();
+  final legacy = legacyCandidates.where((relay) {
+    final name = '${relay['name']}';
+    return switch (relay['operator']) {
+      'GreaterThan' =>
+        name.endsWith(' (vượt MAX)') &&
+            relay['threshold'] == alert['maxThreshold'],
+      'LessThan' =>
+        name.endsWith(' (dưới MIN)') &&
+            relay['threshold'] == alert['minThreshold'],
+      _ => false,
+    };
+  }).toList();
+  if (legacyCandidates.isEmpty) return linked;
+  final sameMetricAlerts = alerts.where(
+    (rule) => canonicalParameter('${rule['parameterCode']}') == parameter,
+  );
+  final pair = [...linked, ...legacy];
+  final names = pair
+      .map(
+        (relay) => _withoutAlertLink(
+          '${relay['name']}',
+        ).replaceFirst(RegExp(r' \((vượt MAX|dưới MIN)\)$'), ''),
+      )
+      .toSet();
+  if (sameMetricAlerts.length > 1 ||
+      pair.length != 2 ||
+      names.length != 1 ||
+      pair.map((relay) => relay['operator']).toSet().length != 2 ||
+      (linked.isEmpty &&
+          pair.map((relay) => relay['actuatorId']).toSet().length != 1)) {
+    throw StateError(
+      'Không xác định được cặp luật relay cũ. Kiểm tra mục Lịch & Luật tự động.',
+    );
+  }
+  return pair;
+}
+
 class _RuleEditor extends StatefulWidget {
   final ZoneModel zone;
   final Map<String, dynamic>? rule;
@@ -724,16 +1618,38 @@ class _RuleEditor extends StatefulWidget {
 }
 
 class _RuleEditorState extends State<_RuleEditor> {
+  late final TextEditingController _nameCtrl;
   late String? _param;
   late String _severity;
   late bool _active;
   late final TextEditingController _min;
   late final TextEditingController _max;
   late final TextEditingController _cool;
+  final _violationSamples = TextEditingController(text: '2');
+  final _maxActions = TextEditingController(text: '3');
+  final _actuatorFieldKey = GlobalKey<FormFieldState<String?>>();
+  final _actionModeFieldKey = GlobalKey<FormFieldState<String>>();
+  String? _selectedActuatorId;
+  String _actionMode = 'TurnOn';
+  late final TextEditingController _durationCtrl;
+  late final TextEditingController _actionCtrl;
+  List<ActuatorModel> _zoneActuators = [];
+  bool _loadingActuators = true;
+  String? _linkageError;
+  Map<String, dynamic>? _linkedMaxAutoRule;
+  Map<String, dynamic>? _linkedMinAutoRule;
+  bool _hadLinkedRelay = false;
   String? _error;
   bool _saving = false;
 
   bool get _editing => widget.rule != null;
+
+  /// Zone có vụ mùa đang canh tác (như Web): cần vụ đang chạy để hệ thống tính giai đoạn và nạp ngưỡng.
+  bool get _hasActiveSeason =>
+      _available.isNotEmpty ||
+      widget.zone.seasonStatus == 'InProgress' ||
+      (!widget.zone.currentCrop.startsWith('Chưa gán cây') &&
+          !widget.zone.currentStage.startsWith('Chưa có vụ'));
 
   /// Tham số có trong giai đoạn hiện tại và được backend hỗ trợ (kèm khoảng gợi ý min/max của giai đoạn).
   Map<String, ({double min, double max})> get _available {
@@ -742,8 +1658,9 @@ class _RuleEditorState extends State<_RuleEditor> {
       final code = canonicalParameter('${r['parameterCode']}');
       final mn = (r['minValue'] as num?)?.toDouble();
       final mx = (r['maxValue'] as num?)?.toDouble();
-      if (code != null && mn != null && mx != null)
+      if (code != null && mn != null && mx != null) {
         out[code] = (min: mn, max: mx);
+      }
     }
     return out;
   }
@@ -755,8 +1672,21 @@ class _RuleEditorState extends State<_RuleEditor> {
     _param = r == null
         ? _available.keys.firstOrNull
         : canonicalParameter('${r['parameterCode']}');
-    _severity = r == null ? 'Warning' : '${r['severity']}';
+    final rawSeverity = r == null ? 'Warning' : '${r['severity'] ?? ''}'.trim();
+    _severity = switch (rawSeverity.toLowerCase()) {
+      'critical' => 'Critical',
+      'info' => 'Info',
+      _ => 'Warning',
+    };
     _active = r == null ? true : r['isActive'] == true;
+    _nameCtrl = TextEditingController(
+      text: r != null
+          ? (r['name']?.toString() ??
+                '${parameterLabel(_param ?? '')} - Cảnh báo ngưỡng')
+          : (_param != null
+                ? '${parameterLabel(_param!)} - Cảnh báo ngưỡng'
+                : ''),
+    );
     String f(Object? v) =>
         v is num ? (v == v.roundToDouble() ? '${v.toInt()}' : '$v') : '';
     final hint = _param == null ? null : _available[_param];
@@ -769,12 +1699,124 @@ class _RuleEditorState extends State<_RuleEditor> {
     _cool = TextEditingController(
       text: r != null ? f(r['cooldownMinutes']) : '30',
     );
+    _durationCtrl = TextEditingController(text: '60');
+    _actionCtrl = TextEditingController(text: r?['action']?.toString() ?? '');
+    _loadZoneActuators();
+  }
+
+  Future<void> _loadZoneActuators() async {
+    final provider = context.read<FarmProvider>();
+    var actuators = provider.actuators
+        .where(
+          (a) => a.zoneId.toLowerCase() == widget.zone.zoneId.toLowerCase(),
+        )
+        .toList();
+    if (actuators.isEmpty) {
+      if (mounted) setState(() => _loadingActuators = true);
+      try {
+        actuators = await FarmApi.fetchZoneActuators(widget.zone.zoneId);
+      } catch (_) {}
+    }
+
+    List<Map<String, dynamic>> linkedRules = [];
+    String? linkageError;
+    if (_editing) {
+      try {
+        linkedRules = _linkedRelayRules(
+          widget.rule!,
+          widget.existing,
+          await AutomationApi.getAutoRules(widget.zone.zoneId),
+        );
+      } catch (error) {
+        linkageError = _err(error);
+      }
+    }
+    final maxRule = linkedRules
+        .where((r) => r['operator'] == 'GreaterThan')
+        .firstOrNull;
+    final minRule = linkedRules
+        .where((r) => r['operator'] == 'LessThan')
+        .firstOrNull;
+
+    if (!mounted) return;
+    final linked = maxRule ?? minRule;
+    final linkedActuatorId = linked?['actuatorId']?.toString();
+    final matchedActuator = linkedActuatorId == null
+        ? null
+        : actuators
+              .where(
+                (a) =>
+                    a.actuatorId.toLowerCase() ==
+                    linkedActuatorId.toLowerCase(),
+              )
+              .firstOrNull;
+    final hasActuatorInList = matchedActuator != null;
+
+    setState(() {
+      _zoneActuators = actuators;
+      _loadingActuators = false;
+      _linkageError = linkageError;
+      if (linkageError != null) _error = linkageError;
+      _linkedMaxAutoRule = maxRule;
+      _linkedMinAutoRule = minRule;
+      if (linked != null && hasActuatorInList) {
+        _hadLinkedRelay = true;
+        _selectedActuatorId = matchedActuator.actuatorId;
+        final act = '${linked['action'] ?? ''}';
+        if (act == 'TurnOn' || act == 'TurnOff') {
+          _actionMode = act;
+        }
+        final dur = (linked['durationSeconds'] as num?)?.toInt();
+        _violationSamples.text = '${linked['requiredViolationSamples'] ?? 2}';
+        _maxActions.text = '${linked['maxActionsPerViolation'] ?? 3}';
+        if (dur != null && dur > 0) {
+          _durationCtrl.text = '$dur';
+        }
+        final rawLinkedName = _withoutAlertLink(
+          '${linked['name'] ?? ''}',
+        ).replaceAll(' (vượt MAX)', '').replaceAll(' (dưới MIN)', '').trim();
+        if (rawLinkedName.isNotEmpty &&
+            (_nameCtrl.text.isEmpty ||
+                _nameCtrl.text.endsWith(' - Cảnh báo ngưỡng'))) {
+          _nameCtrl.text = rawLinkedName;
+        }
+      }
+    });
+    if (linked != null && hasActuatorInList) {
+      _actuatorFieldKey.currentState?.didChange(_selectedActuatorId);
+      _actionModeFieldKey.currentState?.didChange(_actionMode);
+    }
   }
 
   Future<void> _save() async {
+    if (_loadingActuators || _linkageError != null) return;
+    if (!_editing && !_hasActiveSeason) {
+      setState(
+        () => _error =
+            'Zone chưa có vụ mùa đang canh tác. Hãy bắt đầu vụ mùa trước khi tạo quy tắc.',
+      );
+      return;
+    }
+    final ruleName = _nameCtrl.text.trim();
+    if (ruleName.isEmpty) {
+      setState(() => _error = 'Vui lòng nhập Tên Quy tắc Cảnh báo.');
+      return;
+    }
     final min = double.tryParse(_min.text.trim().replaceAll(',', '.'));
     final max = double.tryParse(_max.text.trim().replaceAll(',', '.'));
     final cool = int.tryParse(_cool.text.trim());
+    final violationSamples = int.tryParse(_violationSamples.text.trim());
+    final maxActions = int.tryParse(_maxActions.text.trim());
+    if (_selectedActuatorId?.isNotEmpty == true &&
+        (violationSamples == null ||
+            violationSamples < 1 ||
+            violationSamples > 100 ||
+            maxActions == null ||
+            maxActions < 1 ||
+            maxActions > 100)) {
+      setState(() => _error = 'Số mẫu và số lần hành động phải từ 1 đến 100.');
+      return;
+    }
     if (_param == null) {
       setState(() => _error = 'Chọn tham số cần theo dõi.');
       return;
@@ -785,11 +1827,12 @@ class _RuleEditorState extends State<_RuleEditor> {
       return;
     }
     // Backend không cho hai quy tắc cùng tham số + mức độ trong một giai đoạn: báo sớm, đỡ một vòng gọi API.
+    final editingRuleId = '${widget.rule?['ruleId'] ?? ''}'.toLowerCase();
     final dup = widget.existing.any(
       (e) =>
-          '${e['ruleId']}' != '${widget.rule?['ruleId']}' &&
+          '${e['ruleId'] ?? ''}'.toLowerCase() != editingRuleId &&
           canonicalParameter('${e['parameterCode']}') == _param &&
-          '${e['severity']}' == _severity,
+          '${e['severity'] ?? ''}'.toLowerCase() == _severity.toLowerCase(),
     );
     if (dup) {
       setState(
@@ -803,7 +1846,9 @@ class _RuleEditorState extends State<_RuleEditor> {
       _error = null;
     });
     try {
+      String alertRuleId;
       if (_editing) {
+        alertRuleId = widget.rule!['ruleId'].toString();
         await AlertApi.updateRule(
           widget.zone.zoneId,
           '${widget.rule!['ruleId']}',
@@ -815,7 +1860,7 @@ class _RuleEditorState extends State<_RuleEditor> {
           isActive: _active,
         );
       } else {
-        await AlertApi.createRule(
+        final created = await AlertApi.createRule(
           widget.zone.zoneId,
           parameterCode: _param!,
           minThreshold: min!,
@@ -823,8 +1868,100 @@ class _RuleEditorState extends State<_RuleEditor> {
           severity: _severity,
           cooldownMinutes: cool!,
         );
+        alertRuleId = created['ruleId']?.toString() ?? '';
       }
-      if (mounted) Navigator.pop(context, true);
+
+      String? automationError;
+      var touchedAutoRules = false;
+      // NẾU người dùng đã chọn thiết bị chấp hành khi vi phạm (cả khi Thêm mới và Chỉnh sửa):
+      // Tạo mới hoặc cập nhật cặp 2 AutoRule (vượt MAX và dưới MIN) để kích hoạt relay chấp hành, giống Web (CF2 -> CF3)
+      if (_selectedActuatorId != null && _selectedActuatorId!.isNotEmpty) {
+        try {
+          final durSec = (int.tryParse(_durationCtrl.text.trim()) ?? 60).clamp(
+            1,
+            1800,
+          );
+          final autoRuleBase = {
+            'parameterCode': _param!,
+            'conditionDurationMinutes': 1,
+            'requiredViolationSamples': violationSamples,
+            'maxActionsPerViolation': maxActions,
+            'actuatorId': _selectedActuatorId,
+            'action': _actionMode,
+            'durationSeconds': durSec,
+            'priority': _severity == 'Critical' ? 1 : 2,
+            'cooldownMinutes': cool,
+            'enableRainDelay': true,
+            'rainThresholdPercent': 70,
+            'isActive': _editing ? _active : true,
+          };
+          if (alertRuleId.isEmpty) {
+            throw StateError('Không nhận được mã quy tắc cảnh báo.');
+          }
+          final maxName = _linkedRelayName(ruleName, '(vượt MAX)', alertRuleId);
+          final minName = _linkedRelayName(ruleName, '(dưới MIN)', alertRuleId);
+          final maxBody = {
+            ...autoRuleBase,
+            'name': maxName,
+            'operator': 'GreaterThan',
+            'threshold': max,
+          };
+          final minBody = {
+            ...autoRuleBase,
+            'name': minName,
+            'operator': 'LessThan',
+            'threshold': min,
+          };
+
+          final maxId = _linkedMaxAutoRule?['ruleId']?.toString() ?? '';
+          final minId = _linkedMinAutoRule?['ruleId']?.toString() ?? '';
+          if (_editing && maxId.isNotEmpty) {
+            await AutomationApi.updateAutoRule(
+              widget.zone.zoneId,
+              maxId,
+              maxBody,
+            );
+          } else {
+            await AutomationApi.createAutoRule(widget.zone.zoneId, maxBody);
+          }
+          if (_editing && minId.isNotEmpty) {
+            await AutomationApi.updateAutoRule(
+              widget.zone.zoneId,
+              minId,
+              minBody,
+            );
+          } else {
+            await AutomationApi.createAutoRule(widget.zone.zoneId, minBody);
+          }
+          touchedAutoRules = true;
+        } catch (autoErr) {
+          automationError =
+              'Đã lưu quy tắc cảnh báo, nhưng chưa đồng bộ đủ luật tự động cho relay: ${_err(autoErr)} '
+              'Kiểm tra lại trong mục Lịch & Luật tự động.';
+        }
+      } else if (_editing && _hadLinkedRelay) {
+        // Người dùng bỏ chọn relay liên kết: gỡ (lưu trữ) 2 AutoRule đã gắn trước đó.
+        try {
+          final maxId = _linkedMaxAutoRule?['ruleId']?.toString() ?? '';
+          final minId = _linkedMinAutoRule?['ruleId']?.toString() ?? '';
+          if (maxId.isNotEmpty) {
+            await AutomationApi.archiveAutoRule(widget.zone.zoneId, maxId);
+          }
+          if (minId.isNotEmpty) {
+            await AutomationApi.archiveAutoRule(widget.zone.zoneId, minId);
+          }
+          touchedAutoRules = true;
+        } catch (autoErr) {
+          automationError =
+              'Đã lưu quy tắc cảnh báo, nhưng chưa gỡ được liên kết relay cũ: ${_err(autoErr)}';
+        }
+      }
+
+      if (touchedAutoRules && mounted) {
+        unawaited(context.read<FarmProvider>().refreshSchedulesAndRules());
+      }
+
+      if (mounted) Navigator.pop<Object>(context, automationError ?? true);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -864,35 +2001,98 @@ class _RuleEditorState extends State<_RuleEditor> {
                 style: TextStyle(fontSize: 12, color: Color(0xFFB45309)),
               )
             else ...[
-              DropdownButtonFormField<String>(
-                key: const Key('rule_param'),
-                isExpanded: true,
-                initialValue: _param,
+              TextField(
+                key: const Key('rule_name'),
+                controller: _nameCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'Tham số Cảm biến *',
+                  labelText: 'Tên Quy tắc Cảnh báo *',
+                  hintText: 'Ví dụ: Đất quá khô – Bật máy bơm nhỏ giọt',
                   border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                 ),
-                items: [
-                  for (final code in {?_param, ...avail.keys})
-                    DropdownMenuItem(
-                      value: code,
-                      child: Text(parameterLabel(code)),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      key: const Key('rule_param'),
+                      isExpanded: true,
+                      initialValue: _param,
+                      decoration: const InputDecoration(
+                        labelText: 'Tham số Cảm biến *',
+                        border: OutlineInputBorder(),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
+                        ),
+                      ),
+                      items: [
+                        for (final code in {?_param, ...avail.keys})
+                          DropdownMenuItem(
+                            value: code,
+                            child: Text(
+                              parameterLabel(code),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: _editing
+                          ? null
+                          : (v) => setState(() {
+                              _param = v;
+                              final h = v == null ? null : avail[v];
+                              if (h != null) {
+                                _min.text = h.min == h.min.roundToDouble()
+                                    ? '${h.min.toInt()}'
+                                    : '${h.min}';
+                                _max.text = h.max == h.max.roundToDouble()
+                                    ? '${h.max.toInt()}'
+                                    : '${h.max}';
+                              }
+                              if (_nameCtrl.text.isEmpty ||
+                                  _nameCtrl.text.endsWith(
+                                    ' - Cảnh báo ngưỡng',
+                                  )) {
+                                _nameCtrl.text = v != null
+                                    ? '${parameterLabel(v)} - Cảnh báo ngưỡng'
+                                    : '';
+                              }
+                            }),
                     ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      key: const Key('rule_severity'),
+                      isExpanded: true,
+                      initialValue: _severity,
+                      decoration: const InputDecoration(
+                        labelText: 'Mức độ Nghiêm trọng *',
+                        border: OutlineInputBorder(),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
+                        ),
+                      ),
+                      items: [
+                        for (final e in alertSeverityFormLabels.entries)
+                          DropdownMenuItem(
+                            value: e.key,
+                            child: Text(
+                              e.value,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) =>
+                          setState(() => _severity = v ?? _severity),
+                    ),
+                  ),
                 ],
-                onChanged: _editing
-                    ? null
-                    : (v) => setState(() {
-                        _param = v;
-                        final h = v == null ? null : avail[v];
-                        if (h != null) {
-                          _min.text = h.min == h.min.roundToDouble()
-                              ? '${h.min.toInt()}'
-                              : '${h.min}';
-                          _max.text = h.max == h.max.roundToDouble()
-                              ? '${h.max.toInt()}'
-                              : '${h.max}';
-                        }
-                      }),
               ),
               const SizedBox(height: 10),
               Row(
@@ -906,9 +2106,15 @@ class _RuleEditorState extends State<_RuleEditor> {
                         signed: true,
                       ),
                       decoration: InputDecoration(
-                        labelText:
-                            'Ngưỡng MIN (Dưới ngưỡng sẽ kích hoạt) ${_param == null ? '' : parameterUnit(_param!)}',
+                        labelText: 'Ngưỡng MIN (Dưới ngưỡng kích hoạt)',
+                        suffixText: _param == null
+                            ? null
+                            : parameterUnit(_param!),
                         border: const OutlineInputBorder(),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
                       ),
                     ),
                   ),
@@ -922,38 +2128,171 @@ class _RuleEditorState extends State<_RuleEditor> {
                         signed: true,
                       ),
                       decoration: InputDecoration(
-                        labelText:
-                            'Ngưỡng MAX (Vượt ngưỡng sẽ kích hoạt) ${_param == null ? '' : parameterUnit(_param!)}',
+                        labelText: 'Ngưỡng MAX (Vượt ngưỡng kích hoạt)',
+                        suffixText: _param == null
+                            ? null
+                            : parameterUnit(_param!),
                         border: const OutlineInputBorder(),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                key: const Key('rule_severity'),
-                isExpanded: true,
-                initialValue: _severity,
-                decoration: const InputDecoration(
-                  labelText: 'Mức độ Nghiêm trọng *',
-                  border: OutlineInputBorder(),
+              KeyedSubtree(
+                key: const Key('rule_actuator'),
+                child: DropdownButtonFormField<String?>(
+                  key: _actuatorFieldKey,
+                  isExpanded: true,
+                  initialValue: _selectedActuatorId,
+                  decoration: InputDecoration(
+                    labelText: 'Thiết bị chấp hành khi vi phạm',
+                    border: const OutlineInputBorder(),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 10,
+                    ),
+                    helperText: _zoneActuators.isEmpty
+                        ? (_loadingActuators
+                              ? 'Đang tải thiết bị...'
+                              : 'Zone chưa có relay (vẫn lưu cảnh báo bình thường)')
+                        : 'Tự động kích hoạt khi vi phạm ngưỡng MIN/MAX',
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text(
+                        '-- Chọn thiết bị điều khiển của Zone --',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    for (final a in _zoneActuators)
+                      DropdownMenuItem<String?>(
+                        value: a.actuatorId,
+                        child: Text(
+                          'Thiết bị ${a.name.isNotEmpty ? a.name : switch (a.actuatorType.toUpperCase()) {
+                                  'PUMP' => 'Máy bơm',
+                                  'VALVE' => 'Van tưới',
+                                  'FAN' => 'Quạt',
+                                  'GROW_LIGHT' || 'LIGHT' => 'Đèn trồng cây',
+                                  _ => 'Chấp hành',
+                                }} - Kênh ${a.relayChannel ?? 1}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => _selectedActuatorId = v),
                 ),
-                items: [
-                  for (final e in alertSeverityFormLabels.entries)
-                    DropdownMenuItem(value: e.key, child: Text(e.value)),
-                ],
-                onChanged: (v) => setState(() => _severity = v ?? _severity),
               ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: KeyedSubtree(
+                      key: const Key('rule_action_mode'),
+                      child: DropdownButtonFormField<String>(
+                        key: _actionModeFieldKey,
+                        isExpanded: true,
+                        initialValue: _actionMode,
+                        decoration: const InputDecoration(
+                          labelText: 'Lệnh',
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'TurnOn',
+                            child: Text('Bật relay'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'TurnOff',
+                            child: Text('Tắt relay'),
+                          ),
+                        ],
+                        onChanged: (v) =>
+                            setState(() => _actionMode = v ?? 'TurnOn'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      key: const Key('rule_duration'),
+                      controller: _durationCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Thời gian chạy (giây)',
+                        border: OutlineInputBorder(),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('rule_action_desc'),
+                controller: _actionCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Mô tả hành động',
+                  hintText: 'Ví dụ: Bật quạt đối lưu & Phun sương',
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                ),
+              ),
+              if (_selectedActuatorId?.isNotEmpty == true) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('rule_violation_samples'),
+                  controller: _violationSamples,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Số mẫu vượt ngưỡng liên tiếp',
+                    helperText: 'Số mẫu cần ghi nhận trước khi chạy relay.',
+                    helperMaxLines: 2,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('rule_max_actions'),
+                  controller: _maxActions,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Số lần hành động tối đa',
+                    helperText: 'Giới hạn số lệnh trong một đợt vi phạm.',
+                    helperMaxLines: 2,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               TextField(
                 key: const Key('rule_cooldown'),
                 controller: _cool,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText:
-                      'Thời gian chờ giữa hai lần cảnh báo (phút, 1–1440)',
+                  labelText: 'Thời gian chờ theo quy tắc (phút, 1–1440)',
+                  helperText: 'Áp dụng cho cảnh báo và lần chạy relay kế tiếp.',
+                  helperMaxLines: 2,
                   border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                 ),
               ),
               if (_editing)
@@ -991,11 +2330,19 @@ class _RuleEditorState extends State<_RuleEditor> {
                 Expanded(
                   child: FilledButton(
                     key: const Key('rule_save'),
-                    onPressed: _saving || (!_editing && avail.isEmpty)
+                    onPressed:
+                        _saving ||
+                            _loadingActuators ||
+                            _linkageError != null ||
+                            (!_editing && avail.isEmpty)
                         ? null
                         : _save,
-                    child: Text(
-                      _saving ? 'Đang lưu...' : 'Lưu Quy tắc Cảnh báo',
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        _saving ? 'Đang lưu...' : 'Lưu Quy tắc Cảnh báo',
+                        maxLines: 1,
+                      ),
                     ),
                   ),
                 ),
@@ -1009,25 +2356,31 @@ class _RuleEditorState extends State<_RuleEditor> {
 
   @override
   void dispose() {
+    _nameCtrl.dispose();
     _min.dispose();
     _max.dispose();
     _cool.dispose();
+    _violationSamples.dispose();
+    _maxActions.dispose();
+    _durationCtrl.dispose();
+    _actionCtrl.dispose();
     super.dispose();
   }
 }
 
 /// Biểu tượng và màu theo tham số (như các thẻ chỉ số của trang web).
-IconData parameterIcon(String code) => switch (code) {
-  'Temperature' => Icons.thermostat,
-  'SoilMoisture' => Icons.water_drop_outlined,
-  'AirHumidity' => Icons.air,
-  'LightIntensity' => Icons.wb_sunny_outlined,
-  'Ph' => Icons.science_outlined,
-  'Ec' => Icons.bolt,
-  _ => Icons.sensors,
-};
+IconData parameterIcon(String code) =>
+    switch (canonicalParameter(code) ?? code) {
+      'Temperature' => Icons.thermostat,
+      'SoilMoisture' => Icons.water_drop_outlined,
+      'AirHumidity' => Icons.air,
+      'LightIntensity' => Icons.wb_sunny_outlined,
+      'Ph' => Icons.science_outlined,
+      'Ec' => Icons.bolt,
+      _ => Icons.sensors,
+    };
 
-Color parameterColor(String code) => switch (code) {
+Color parameterColor(String code) => switch (canonicalParameter(code) ?? code) {
   'Temperature' => const Color(0xFFEA580C),
   'SoilMoisture' => const Color(0xFF0284C7),
   'AirHumidity' => const Color(0xFF0D9488),

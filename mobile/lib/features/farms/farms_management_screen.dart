@@ -28,7 +28,7 @@ class FarmsManagementScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         elevation: 0,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -81,10 +81,10 @@ class FarmsManagementScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF062326).withValues(alpha: 0.05),
+                  color: const Color(0xFF0B5E56).withValues(alpha: 0.05),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: const Color(0xFF062326).withValues(alpha: 0.15),
+                    color: const Color(0xFF0B5E56).withValues(alpha: 0.15),
                   ),
                 ),
                 child: Row(
@@ -92,7 +92,7 @@ class FarmsManagementScreen extends StatelessWidget {
                   children: [
                     const Icon(
                       Icons.corporate_fare,
-                      color: Color(0xFF062326),
+                      color: Color(0xFF0B5E56),
                       size: 22,
                     ),
                     const SizedBox(width: 10),
@@ -105,7 +105,7 @@ class FarmsManagementScreen extends StatelessWidget {
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
-                              color: Color(0xFF062326),
+                              color: Color(0xFF0B5E56),
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -417,7 +417,7 @@ class FarmsManagementScreen extends StatelessWidget {
                           child: _buildFieldItem(
                             f.name,
                             '${f.description} • ${(f.areaM2 / 10000).toStringAsFixed(1)} ha',
-                            '$fieldZoneCount Nhà màng',
+                            '$fieldZoneCount Khu đất',
                             isSelected: isFieldSelected,
                           ),
                         ),
@@ -434,7 +434,7 @@ class FarmsManagementScreen extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'CÁC NHÀ MÀNG TRONG LÔ / TRANG TRẠI (ZONES)',
+                    'CÁC KHU ĐẤT TRONG LÔ / TRANG TRẠI (ZONES)',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
@@ -488,7 +488,7 @@ class FarmsManagementScreen extends StatelessWidget {
           ? FloatingActionButton.extended(
               onPressed: () =>
                   CropProfilesScreen.showCreateZone(context, provider),
-              backgroundColor: const Color(0xFF062326),
+              backgroundColor: const Color(0xFF0B5E56),
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add_home_work_outlined, size: 20),
               label: const Text(

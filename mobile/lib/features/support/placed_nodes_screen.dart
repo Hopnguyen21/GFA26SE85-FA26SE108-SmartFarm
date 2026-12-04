@@ -96,6 +96,12 @@ class _PlacedNodesScreenState extends State<PlacedNodesScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _map.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -135,10 +141,15 @@ class _PlacedNodesScreenState extends State<PlacedNodesScreen> {
         final id = '${l['deviceId']}';
         final raw = byId[id.toLowerCase()];
         final test = raw?['latestConnectionTest'];
+        final rawHw = '${l['hardwareAddress'] ?? raw?['hardwareAddress'] ?? ''}'
+            .trim();
+        final devName = '${l['deviceName'] ?? raw?['deviceName'] ?? ''}'.trim();
         nodes.add(
           _PlacedNode(
             id: id,
-            address: '${l['hardwareAddress'] ?? raw?['hardwareAddress'] ?? id}',
+            address: devName.isNotEmpty
+                ? devName
+                : (rawHw.isNotEmpty ? rawHw : 'Node chưa có mã'),
             type: '${l['deviceType'] ?? raw?['deviceType'] ?? ''}',
             lat: lat,
             lng: lng,
@@ -493,7 +504,7 @@ class _PlacedNodesScreenState extends State<PlacedNodesScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         titleSpacing: 0,
         title: Text(

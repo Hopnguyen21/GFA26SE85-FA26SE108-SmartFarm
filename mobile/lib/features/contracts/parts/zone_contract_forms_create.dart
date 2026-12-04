@@ -26,8 +26,9 @@ class _ZoneContractCreateScreenState extends State<ZoneContractCreateScreen> {
   late String _zoneId =
       widget.zones.any((z) => z.zoneId == widget.initialZoneId)
       ? widget.initialZoneId!
-      : widget.zones.first.zoneId;
+      : (widget.zones.isNotEmpty ? widget.zones.first.zoneId : '');
   String? _parentId;
+  bool _updatingDiscountFromVoucher = false;
   final _number = TextEditingController();
   final _name = TextEditingController();
   final _phone = TextEditingController();
@@ -97,12 +98,12 @@ class _ZoneContractCreateScreenState extends State<ZoneContractCreateScreen> {
       c.addListener(() => setState(() {}));
     }
     _discount.addListener(() {
+      if (_updatingDiscountFromVoucher) return;
       if (_appliedVoucher != null) {
-        final currentPct = double.tryParse(
-          _discount.text.trim().replaceAll(',', '.'),
-        );
-        final voucherPct = (_appliedVoucher!['discountPercent'] as num?)
-            ?.toDouble();
+        final currentPct =
+            double.tryParse(_discount.text.trim().replaceAll(',', '.')) ?? 0.0;
+        final voucherPct =
+            (_appliedVoucher!['discountPercent'] as num?)?.toDouble() ?? 0.0;
         if (currentPct != voucherPct) {
           setState(() {
             _appliedVoucher = null;
@@ -111,6 +112,7 @@ class _ZoneContractCreateScreenState extends State<ZoneContractCreateScreen> {
                 'Đã hủy áp dụng mã vì phần trăm chiết khấu đã thay đổi thủ công.';
             _voucherSuccess = false;
           });
+          return;
         }
       }
       setState(() {});
@@ -160,19 +162,24 @@ class _ZoneContractCreateScreenState extends State<ZoneContractCreateScreen> {
       );
       if (!mounted) return;
       if (res['isValid'] == true) {
-        setState(() {
-          _appliedVoucher = res;
-          final pct = (res['discountPercent'] as num?)?.toDouble() ?? 0.0;
+        final pct = (res['discountPercent'] as num?)?.toDouble() ?? 0.0;
+        _updatingDiscountFromVoucher = true;
+        try {
           _discount.text = pct > 0
               ? (pct == pct.roundToDouble()
                     ? pct.toInt().toString()
                     : pct.toString())
               : '';
+          _voucherCode.text = trimmed;
+        } finally {
+          _updatingDiscountFromVoucher = false;
+        }
+        setState(() {
+          _appliedVoucher = res;
           _voucherMessage =
               res['message']?.toString() ??
               'Áp dụng mã giảm giá [$trimmed] thành công!';
           _voucherSuccess = true;
-          _voucherCode.text = trimmed;
         });
       } else {
         setState(() {
@@ -304,10 +311,11 @@ class _ZoneContractCreateScreenState extends State<ZoneContractCreateScreen> {
   }
 
   String? _validate() {
-    final isOwner = context.read<FarmProvider>().canManageFarmStructure;
+    final role = context.read<FarmProvider>().currentRole;
+    final canCreateContract = role == 'TECHNICIAN' || role == 'ADMIN';
     final zone = widget.zones.where((z) => z.zoneId == _zoneId).firstOrNull;
     final baseErr = validateZoneContractInput(
-      isOwner: isOwner,
+      canCreateContract: canCreateContract,
       zoneInSelectedFarm:
           zone != null &&
           zoneBelongsToFarm(zoneFarmId: zone.farmId, farmId: widget.farmId),
@@ -697,7 +705,7 @@ class _ZoneContractCreateScreenState extends State<ZoneContractCreateScreen> {
       return Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF062326),
+          backgroundColor: const Color(0xFF0B5E56),
           foregroundColor: Colors.white,
           elevation: 0,
           title: const Text(
@@ -719,7 +727,7 @@ class _ZoneContractCreateScreenState extends State<ZoneContractCreateScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
         title: const Text(
@@ -866,9 +874,10 @@ class _ZoneContractCreateScreenState extends State<ZoneContractCreateScreen> {
                         firstDate: _start.add(const Duration(days: 1)),
                         lastDate: DateTime(2100),
                       );
-                      if (d == null) return;
+                      if (d == null || !mounted) return;
                       _customEnd = d;
                     }
+                    if (!mounted) return;
                     setState(() => _months = m);
                   },
                 ),
@@ -1051,7 +1060,23 @@ class _ZoneContractCreateScreenState extends State<ZoneContractCreateScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Giảm ${_appliedVoucher!['discountPercent']}% (-${_vnd.format((_appliedVoucher!['discountAmount'] as num?)?.toDouble() ?? 0)})',
+                          () {
+                            final pct =
+                                (_appliedVoucher!['discountPercent'] as num?)
+                                    ?.toDouble() ??
+                                0;
+                            final amt =
+                                (_appliedVoucher!['discountAmount'] as num?)
+                                    ?.toDouble() ??
+                                0;
+                            if (pct > 0) {
+                              final pctStr = pct == pct.roundToDouble()
+                                  ? '${pct.toInt()}'
+                                  : '$pct';
+                              return 'Giảm $pctStr% (-${_vnd.format(amt)})';
+                            }
+                            return 'Giảm trực tiếp -${_vnd.format(amt)}';
+                          }(),
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,

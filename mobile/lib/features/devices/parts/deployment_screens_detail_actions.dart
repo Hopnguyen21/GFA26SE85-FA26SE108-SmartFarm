@@ -278,7 +278,7 @@ extension _DeploymentRequestDetailScreenStateActions
       return;
     }
     await _act(() async {
-      final serviceId = await DeploymentApi.failDeploymentRequest(
+      await DeploymentApi.failDeploymentRequest(
         r.requestId,
         failureCode: codeText,
         description: descText,
@@ -286,7 +286,7 @@ extension _DeploymentRequestDetailScreenStateActions
       if (mounted)
         _toast(
           context,
-          'Đã chuyển bảo trì, mã service request: ${serviceId.substring(0, 8)}',
+          'Đã chuyển sang phiếu bảo trì. Theo dõi trong mục Công việc.',
         );
     });
   }

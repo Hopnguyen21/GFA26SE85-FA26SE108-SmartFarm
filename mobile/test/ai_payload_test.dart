@@ -136,8 +136,8 @@ void main() {
       expect(find.text('RAG VietGAP (1)'), findsOneWidget);
       // Tab đầu: số đo và độ tươi.
       expect(find.text('52.4 %'), findsOneWidget);
-      expect(find.text('Tươi mới'), findsOneWidget);
-      expect(find.text('Cũ (stale)'), findsOneWidget);
+      expect(find.text('Dữ liệu mới'), findsOneWidget);
+      expect(find.text('Dữ liệu cũ'), findsOneWidget);
     });
 
     testWidgets('chuyển tab ngưỡng và RAG', (t) async {

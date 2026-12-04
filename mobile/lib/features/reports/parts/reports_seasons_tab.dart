@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/providers/farm_provider.dart';
 import '../../../core/utils/crop_emoji.dart';
@@ -11,7 +12,7 @@ import 'reports_season_summary_sheet.dart';
 class ReportsSeasonsTab extends StatefulWidget {
   final FarmProvider farmProvider;
   final List<Map<String, dynamic>> plantingSeasons;
-  final VoidCallback onRefresh;
+  final FutureOr<void> Function() onRefresh;
 
   const ReportsSeasonsTab({
     super.key,
@@ -51,7 +52,7 @@ class _ReportsSeasonsTabState extends State<ReportsSeasonsTab> {
         : all.where((s) => '${s['status']}' == _selectedStatus).toList();
 
     return RefreshIndicator(
-      onRefresh: () async => widget.onRefresh(),
+      onRefresh: () async => await widget.onRefresh(),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -227,7 +228,11 @@ class _ReportsSeasonsTabState extends State<ReportsSeasonsTab> {
         ? 'Đang canh tác'
         : isPlanned
         ? 'Kế hoạch'
-        : status;
+        : switch (status.toLowerCase()) {
+            'cancelled' || 'canceled' => 'Đã hủy',
+            'failed' => 'Thất bại',
+            _ => status,
+          };
     final statusColor = isDone
         ? const Color(0xFF7C3AED)
         : isRunning
@@ -376,12 +381,14 @@ class _ReportsSeasonsTabState extends State<ReportsSeasonsTab> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Tiến độ canh tác: Ngày ${progress.day} / ${progress.totalDays} ngày (${progress.percent}%)',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF334155),
+                  Expanded(
+                    child: Text(
+                      'Tiến độ canh tác: Ngày ${progress.day} / ${progress.totalDays} ngày (${progress.percent}%)',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
                     ),
                   ),
                 ],
@@ -453,7 +460,19 @@ class _ReportsSeasonsTabState extends State<ReportsSeasonsTab> {
                           border: Border.all(color: const Color(0xFFE2E8F0)),
                         ),
                         child: Text(
-                          '${r['parameterCode']}: ${r['minValue']}–${r['maxValue']} ${r['unit'] ?? ''}',
+                          '${() {
+                            final p = '${r['parameterCode'] ?? ''}'.toUpperCase();
+                            return switch (p) {
+                              'TEMPERATURE' || 'TEMP' => 'Nhiệt độ',
+                              'AIRHUMIDITY' || 'AIR_HUMIDITY' || 'HUMIDITY' => 'Độ ẩm không khí',
+                              'SOILMOISTURE' || 'SOIL_MOISTURE' => 'Độ ẩm đất',
+                              'LIGHTINTENSITY' || 'LIGHT_INTENSITY' || 'LIGHT' => 'Ánh sáng',
+                              'PH' || 'SOIL_PH' => 'Độ pH',
+                              'EC' || 'SOIL_EC' => 'Độ dẫn điện (EC)',
+                              'CO2' => 'Nồng độ CO₂',
+                              _ => '${r['parameterCode'] ?? ''}',
+                            };
+                          }()}: ${r['minValue']}–${r['maxValue']} ${r['unit'] ?? ''}',
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w500,

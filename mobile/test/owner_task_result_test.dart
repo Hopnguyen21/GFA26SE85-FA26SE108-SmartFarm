@@ -348,15 +348,15 @@ void main() {
   group('Thông báo tự làm mới', () {
     const idle = Scaffold(body: Text('trang khác'));
 
-    /// Đủ một chu kỳ hỏi thông báo (bộ đếm 5 giây, mỗi 6 nhịp).
+    /// Đủ hai chu kỳ hỏi thông báo (mỗi 5 giây), trong hạn 10 giây của F-15.
     Future<void> oneCycle(WidgetTester tester) async {
-      for (var i = 0; i < 7; i++) {
+      for (var i = 0; i < 2; i++) {
         await tester.pump(const Duration(seconds: 5));
       }
       await settle(tester);
     }
 
-    testWidgets('Owner thấy thông báo mới sau ~30 giây dù đang ở màn khác', (
+    testWidgets('Owner thấy thông báo mới trong 10 giây dù đang ở màn khác', (
       tester,
     ) async {
       await pump(tester, idle);
@@ -369,13 +369,14 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('Farmer không bị hỏi định kỳ', (tester) async {
+    testWidgets('Farmer cũng thấy thông báo mới theo chu kỳ', (tester) async {
       ApiService.setTokens(accessToken: 'test-token', role: 'Farmer');
       await pump(tester, idle);
-      final before = _notificationReads().length;
+
+      _inbox.add(_notificationJson('n2', 'Bạn được giao việc mới'));
       await oneCycle(tester);
 
-      expect(_notificationReads().length, before);
+      expect(provider.notifications, hasLength(2));
       await finish(tester);
     });
 

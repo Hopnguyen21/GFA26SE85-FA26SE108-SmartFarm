@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers/farm_provider.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/utils/cron_utils.dart';
+import '../../../core/widgets/wheel_time_picker.dart';
 import '../profile_irrigation_logic.dart';
 import '../zone_irrigation_logic.dart';
 import '../crop_sync_logic.dart';
@@ -47,12 +50,26 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
   ({SyncProblemKind kind, String message, String hint})? _problem;
 
   String? get _profileId {
+    final targetId = widget.zone.zoneId.toLowerCase();
     final live = context
         .read<FarmProvider>()
         .allZones
-        .where((z) => z.zoneId == widget.zone.zoneId)
+        .where((z) => z.zoneId.toLowerCase() == targetId)
         .firstOrNull;
     return (live ?? widget.zone).growthProfileId;
+  }
+
+  void _syncProviderSchedules() {
+    if (!mounted) return;
+    try {
+      unawaited(
+        context.read<FarmProvider>().fetchSchedules(
+          zoneId: widget.zone.zoneId,
+        ),
+      );
+    } catch (_) {
+      // Bỏ qua nếu widget test không bọc FarmProvider.
+    }
   }
 
   @override
@@ -111,8 +128,16 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
       if (act is List<ActuatorModel>) {
         _actuators = act;
         final usable = irrigationActuators(act);
-        if (!usable.any((a) => a.actuatorId == _actuatorId))
-          _actuatorId = usable.firstOrNull?.actuatorId;
+        final matched = _actuatorId == null
+            ? null
+            : usable
+                  .where(
+                    (a) =>
+                        a.actuatorId.toLowerCase() ==
+                        _actuatorId!.toLowerCase(),
+                  )
+                  .firstOrNull;
+        _actuatorId = matched?.actuatorId ?? usable.firstOrNull?.actuatorId;
       } else {
         _actuatorsError = _err(act!);
       }
@@ -199,8 +224,301 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
         _schedules = fresh;
         _message = success;
       });
+      _syncProviderSchedules();
     } catch (e) {
       if (mounted) setState(() => _message = 'Không lưu được lịch: ${_err(e)}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _deleteSchedule(ScheduleModel s) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xóa lịch tưới?', style: TextStyle(fontSize: 15)),
+        content: Text(
+          'Lịch "${s.name}" sẽ bị gỡ bỏ khỏi Zone này.',
+          style: const TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Giữ lại'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+      _problem = null;
+    });
+    try {
+      await AutomationApi.archiveSchedule(widget.zone.zoneId, s.scheduleId);
+      final fresh = await AutomationApi.fetchZoneSchedules(widget.zone.zoneId);
+      if (!mounted) return;
+      setState(() {
+        _schedules = fresh;
+        _message = 'Đã xóa lịch "${s.name}".';
+      });
+      _syncProviderSchedules();
+    } catch (e) {
+      if (mounted) setState(() => _message = 'Không xóa được lịch: ${_err(e)}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _createNewSchedule() async {
+    final usable = irrigationActuators(_actuators);
+    if (usable.isEmpty) {
+      setState(
+        () => _message =
+            'Zone chưa có bơm/van tưới để đặt lịch. Thiết bị do kỹ thuật viên lắp và gán vào Zone.',
+      );
+      return;
+    }
+    final matchedAct = _actuatorId == null
+        ? null
+        : usable
+              .where(
+                (a) => a.actuatorId.toLowerCase() == _actuatorId!.toLowerCase(),
+              )
+              .firstOrNull;
+    String actId = matchedAct?.actuatorId ?? usable.first.actuatorId;
+    final nameC = TextEditingController(text: 'Lịch tưới định kỳ');
+    final timeC = TextEditingController(text: '06:30');
+    final minC = TextEditingController(text: '10');
+    final rainC = TextEditingController(
+      text: BusinessParametersStore.current.rainGuardThresholdPercent
+          .toStringAsFixed(0),
+    );
+    var rainDelay = true;
+    var saving = false;
+    String? error;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text(
+            'Tạo lịch tưới mới',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: actId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Bơm / van tưới',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    for (final a in usable)
+                      DropdownMenuItem(
+                        value: a.actuatorId,
+                        child: Text(
+                          [a.name, ?actuatorPlaceLabel(a, usable)].join(' · '),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setLocal(() => actId = v);
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: nameC,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên lịch',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: timeC,
+                        decoration: InputDecoration(
+                          labelText: 'Giờ (HH:mm)',
+                          isDense: true,
+                          border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            icon: const Icon(Icons.access_time, size: 18),
+                            onPressed: () async {
+                              final p = timeC.text.split(':');
+                              final picked = await showWheelTimePicker(
+                                ctx,
+                                initialTime: TimeOfDay(
+                                  hour: (int.tryParse(p.first) ?? 6).clamp(0, 23),
+                                  minute: (p.length > 1
+                                          ? (int.tryParse(p[1]) ?? 30)
+                                          : 30)
+                                      .clamp(0, 59),
+                                ),
+                                title: 'Chọn giờ bắt đầu',
+                              );
+                              if (picked != null) {
+                                setLocal(() {
+                                  timeC.text =
+                                      '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+                                });
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: minC,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Phút (1–30)',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text(
+                    'Hoãn khi có mưa',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  value: rainDelay,
+                  onChanged: (v) => setLocal(() => rainDelay = v),
+                ),
+                if (rainDelay)
+                  TextField(
+                    controller: rainC,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Ngưỡng xác suất mưa (%)',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      error!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFFB91C1C),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final name = nameC.text.trim();
+                      final timeText = timeC.text.trim();
+                      final dur = int.tryParse(minC.text.trim());
+                      final rain = double.tryParse(
+                        rainC.text.trim().replaceAll(',', '.'),
+                      );
+                      if (name.isEmpty) {
+                        setLocal(() => error = 'Vui lòng nhập tên lịch.');
+                        return;
+                      }
+                      if (parseHhmm(timeText) == null) {
+                        setLocal(
+                          () => error = 'Giờ tưới phải theo định dạng HH:mm (vd. 06:30).',
+                        );
+                        return;
+                      }
+                      if (dur == null || dur < 1 || dur > 30) {
+                        setLocal(
+                          () => error = 'Thời lượng phải từ 1 đến 30 phút.',
+                        );
+                        return;
+                      }
+                      if (rainDelay &&
+                          (rain == null || rain < 0 || rain > 100)) {
+                        setLocal(
+                          () => error =
+                              'Ngưỡng xác suất mưa phải từ 0 đến 100%.',
+                        );
+                        return;
+                      }
+                      setLocal(() {
+                        saving = true;
+                        error = null;
+                      });
+                      try {
+                        await AutomationApi.createSchedule(
+                          zoneId: widget.zone.zoneId,
+                          actuatorId: actId,
+                          name: name,
+                          startTime: timeText,
+                          durationMinutes: dur,
+                          enableRainDelay: rainDelay,
+                          rainThresholdPercent: rain,
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx, true);
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          setLocal(() {
+                            saving = false;
+                            error = _err(e);
+                          });
+                        }
+                      }
+                    },
+              child: Text(saving ? 'Đang lưu...' : 'Lưu lịch'),
+            ),
+          ],
+        ),
+      ),
+    );
+    Future.delayed(const Duration(milliseconds: 500), () {
+      nameC.dispose();
+      timeC.dispose();
+      minC.dispose();
+      rainC.dispose();
+    });
+    if (saved != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final fresh = await AutomationApi.fetchZoneSchedules(widget.zone.zoneId);
+      if (!mounted) return;
+      setState(() {
+        _schedules = fresh;
+        _message = 'Đã tạo lịch tưới mới cho Zone.';
+      });
+      _syncProviderSchedules();
+    } catch (e) {
+      if (mounted) setState(() => _message = _err(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -210,12 +528,23 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
     final usable = irrigationActuators(_actuators);
     final actId = s.actuatorId.isNotEmpty
         ? s.actuatorId
-        : usable.firstOrNull?.actuatorId;
+        : (usable.length == 1 ? usable.first.actuatorId : null);
     if (actId == null) {
-      setState(() => _message = 'Lịch chưa gán thiết bị rơ-le bơm/van.');
+      setState(
+        () => _message =
+            'Lịch chưa gán thiết bị rơ-le bơm/van cụ thể nên không thể bật tự động.',
+      );
       return;
     }
-    final mins = (s.durationSeconds / 60).clamp(1, 15).round();
+    final act = _actuators
+        .where((a) => a.actuatorId.toLowerCase() == actId.toLowerCase())
+        .firstOrNull;
+    final notReady = act == null ? null : actuatorNotReadyReason(act);
+    if (notReady != null) {
+      setState(() => _message = notReady);
+      return;
+    }
+    final mins = (s.durationSeconds / 60).clamp(1, 30).round();
     setState(() {
       _busy = true;
       _message = null;
@@ -223,11 +552,18 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
     try {
       final result = await AutomationApi.sendActuatorCommand(
         zoneId: widget.zone.zoneId,
-        actuatorId: actId,
+        actuatorId: act?.actuatorId ?? actId,
         action: 'TurnOn',
         durationSeconds: mins * 60,
       );
       if (!mounted) return;
+      context.read<FarmProvider>().watchSentCommand(
+        zoneId: widget.zone.zoneId,
+        actuatorId: act?.actuatorId ?? actId,
+        actuatorName: act?.name ?? s.name,
+        expectRunning: true,
+        result: result,
+      );
       // HTTP 202 chỉ nghĩa là đã lưu/đã gửi: chỉ báo "đã bật" khi gateway ACK.
       setState(() {
         _message = result.failed
@@ -240,7 +576,8 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _message = 'Không kích hoạt được rơ-le: ${_err(e)}';
+        _message =
+            'Không kích hoạt được rơ-le: ${friendlyActuatorCommandError(_err(e))}';
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -426,6 +763,7 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
             'Đã đồng bộ $created lịch từ giai đoạn "${r['stageName']}" của hồ sơ "${r['profileName']}" '
             '(nguồn: ${syncSourceText(r)}). Thiết bị lặp lịch này hằng ngày; hãy đồng bộ lại khi sang ngày/giai đoạn có lịch khác.';
       });
+      _syncProviderSchedules();
     } catch (e) {
       if (mounted) setState(() => _problem = classifySyncError(_err(e)));
     } finally {
@@ -480,6 +818,7 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
         _message =
             'Đã đồng bộ ${created.length} ca tưới Sáng-Trưa-Chiều & vi khí hậu từ Thư viện Cây sang Zone "${widget.zone.name}".';
       });
+      _syncProviderSchedules();
     } catch (e) {
       final msg = _err(e);
       if (mounted) {
@@ -498,11 +837,12 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
   @override
   Widget build(BuildContext context) {
     // Hồ sơ của Zone đổi (ở phần hồ sơ phía trên) thì tải lại lịch của hồ sơ mới.
+    final targetZoneId = widget.zone.zoneId.toLowerCase();
     final liveProfileId =
         context
             .watch<FarmProvider>()
             .allZones
-            .where((z) => z.zoneId == widget.zone.zoneId)
+            .where((z) => z.zoneId.toLowerCase() == targetZoneId)
             .firstOrNull
             ?.growthProfileId ??
         widget.zone.growthProfileId;
@@ -529,7 +869,7 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
         ),
         if (_loadedProfileId == null)
           const _Note(
-            'Zone chưa gắn hồ sơ canh tác nên chưa có lịch khuyến nhị. Gắn hồ sơ ở mục "Cây trồng & hồ sơ canh tác" phía trên.',
+            'Zone chưa gắn hồ sơ canh tác nên chưa có lịch khuyến nghị. Gắn hồ sơ ở mục "Cây trồng & hồ sơ canh tác" phía trên.',
           )
         else if (_profileError != null)
           _error('Không tải được lịch của hồ sơ: $_profileError')
@@ -542,9 +882,26 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
         const SizedBox(height: 12),
 
         // 2. Lịch đang áp dụng cho Zone
-        const Text(
-          'Lịch đang áp dụng cho thiết bị của Zone (ControlSchedule)',
-          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Lịch đang áp dụng cho thiết bị của Zone (ControlSchedule)',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+            if (usable.isNotEmpty)
+              TextButton.icon(
+                key: const ValueKey('zone-add-schedule-btn'),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                onPressed: _busy ? null : _createNewSchedule,
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('Tạo lịch', style: TextStyle(fontSize: 12)),
+              ),
+          ],
         ),
         if (_schedulesError != null)
           _error('Không tải được lịch của Zone: $_schedulesError')
@@ -568,45 +925,78 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
           for (final s in nameSchedules(_schedules, [widget.zone], _actuators))
             Card(
               margin: const EdgeInsets.only(top: 6),
-              child: ListTile(
-                dense: true,
-                leading: _sessionIcon(s),
-                title: Text(
-                  s.name,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                subtitle: Text(
-                  '${[s.zoneName, s.actuatorName].where((x) => x.isNotEmpty).join(' • ')}\n${describeSchedule(s)}${s.nextRunFormatted == null ? '' : '\nLần chạy tới: ${s.nextRunFormatted}'}',
-                  style: const TextStyle(fontSize: 11),
-                ),
-                isThreeLine: true,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    IconButton(
-                      tooltip: 'Bật tưới ngay qua LoRa',
-                      icon: const Icon(
-                        Icons.play_circle_fill_rounded,
-                        size: 20,
-                        color: Color(0xFF047857),
-                      ),
-                      onPressed: _busy
-                          ? null
-                          : () => _triggerScheduleActuator(s),
+                    Row(
+                      children: [
+                        _sessionIcon(s),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                s.name,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                '${[s.zoneName, s.actuatorName].where((x) => x.isNotEmpty).join(' • ')}\n${describeSchedule(s)}${s.nextRunFormatted == null ? '' : '\nLần chạy tới: ${s.nextRunFormatted}'}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: _muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          value: s.isActive,
+                          onChanged: _busy ? null : (v) => _toggle(s, v),
+                        ),
+                      ],
                     ),
-                    IconButton(
-                      tooltip: 'Sửa lịch',
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      onPressed: _busy || cronToHhmm(s.cronExpression) == null
-                          ? null
-                          : () => _edit(s),
-                    ),
-                    Switch(
-                      value: s.isActive,
-                      onChanged: _busy ? null : (v) => _toggle(s, v),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        IconButton(
+                          tooltip: 'Bật tưới ngay qua LoRa',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(
+                            Icons.play_circle_fill_rounded,
+                            size: 20,
+                            color: Color(0xFF047857),
+                          ),
+                          onPressed: _busy
+                              ? null
+                              : () => _triggerScheduleActuator(s),
+                        ),
+                        IconButton(
+                          tooltip: 'Sửa lịch',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          onPressed:
+                              _busy || cronToHhmm(s.cronExpression) == null
+                              ? null
+                              : () => _edit(s),
+                        ),
+                        IconButton(
+                          key: ValueKey('zone-delete-schedule-${s.scheduleId}'),
+                          tooltip: 'Xóa lịch',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            size: 18,
+                            color: Color(0xFFDC2626),
+                          ),
+                          onPressed: _busy ? null : () => _deleteSchedule(s),
+                        ),
+                      ],
                     ),
                   ],
                 ),

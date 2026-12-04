@@ -27,6 +27,25 @@ String cleanTechnicalIds(String? text) {
       .trim();
 }
 
+/// Tên dữ liệu còn thiếu mà backend ghép nguyên tiếng Anh vào câu trả lời (`MissingData` của `AiAdvisoryService`).
+const Map<String, String> _aiMissingDataLabels = {
+  'active planting season': 'vụ trồng đang canh tác',
+  'planting season crop matching the Zone crop':
+      'vụ trồng đúng với cây của Zone',
+  'crop': 'cây trồng',
+  'growth profile': 'hồ sơ sinh trưởng',
+  'growth stage': 'giai đoạn sinh trưởng',
+  'fresh telemetry': 'số đo cảm biến mới',
+  'weather': 'dữ liệu thời tiết',
+};
+
+/// Việt hóa danh sách đứng sau "Thiếu thông tin:" / "Thiếu hoặc chưa cập nhật:". Chữ khác và tên lạ giữ nguyên.
+String localizeAiMissingData(String text) => text.replaceAllMapped(
+  RegExp(r'(Thiếu thông tin|Thiếu hoặc chưa cập nhật): ([A-Za-z ,]+)'),
+  (m) =>
+      '${m[1]}: ${m[2]!.split(', ').map((x) => _aiMissingDataLabels[x] ?? x).join(', ')}',
+);
+
 /// Chuyển đổi cú pháp Markdown inline cơ bản (**in đậm**, `mã`) thành danh sách InlineSpan hiển thị đẹp.
 List<InlineSpan> parseAiMarkdownSpans(String text, TextStyle baseStyle) {
   if (text.isEmpty) return const [];

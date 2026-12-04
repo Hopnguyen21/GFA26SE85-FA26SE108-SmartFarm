@@ -25,7 +25,7 @@ extension _ContractsDepreciationScreenStateContractsTab
       color: const Color(0xFF10B981),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
         children: [
           // Phân biệt với cọc/nghiệm thu của yêu cầu dịch vụ kỹ thuật (nằm ở "Yêu cầu & Hợp đồng").
           Container(
@@ -228,7 +228,7 @@ extension _ContractsDepreciationScreenStateContractsTab
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF062326),
+                              color: const Color(0xFF0B5E56),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(

@@ -14,8 +14,28 @@ class QuotationDraft {
   final List<Map<String, dynamic>> items;
   final String notes;
   final String terms;
-  const QuotationDraft(this.items, this.notes, this.terms);
+
+  /// Ưu đãi đang áp trên bảng (null: không giảm); gửi kèm để máy chủ tính đúng tổng và tiền cọc.
+  final String? discountCode;
+  final double? discountAmount;
+  final double? discountPercent;
+  const QuotationDraft(
+    this.items,
+    this.notes,
+    this.terms, {
+    this.discountCode,
+    this.discountAmount,
+    this.discountPercent,
+  });
 }
+
+/// Mã web gửi cho ưu đãi mua lần 2: không có trong danh mục mã, chỉ tính theo phần trăm.
+const _repeatPurchaseCode = 'REPEAT_PURCHASE';
+
+/// Câu ghi chú ưu đãi do app hoặc web chèn vào điều khoản; bỏ đi khi mở lại để không chèn trùng hay giữ số cũ.
+final _discountNotePattern = RegExp(
+  r'[ \t]*\n?\[(Áp dụng ưu đãi:|Áp dụng mã ưu đãi|Ưu đãi mua lần 2)[^\]]*\]\.?',
+);
 
 /// 12500000 → "12.500.000 đ" (làm tròn đồng).
 String formatMoney(double v) {
@@ -125,7 +145,7 @@ class _Line {
     'unit': unit.text.trim(),
     'quantity': int.parse(quantity.text.trim()),
     'unitPrice': double.parse(price.text.trim()),
-    'vatPercent': double.parse(vat.text.trim()),
+    'vatPercent': double.tryParse(vat.text.trim()) ?? 0,
   };
 
   void dispose() {
@@ -179,6 +199,12 @@ class _QuotationEditorState extends State<QuotationEditor> {
   String? _packagesError;
   ValidateDiscountResult? _appliedDiscount;
 
+  /// Giá trị bảng (hàng + VAT) mà số tiền giảm hiện tại được tính trên đó; lệch thì phải tính lại.
+  double? _discountBase;
+  double? _discountFailedBase;
+  String? _discountError;
+  bool _discountChecking = false;
+
   bool get _ro => widget.readOnly;
 
   @override
@@ -197,9 +223,22 @@ class _QuotationEditorState extends State<QuotationEditor> {
       _loadStockSilently();
     }
     final saved = widget.initial?.contractTerms?.trim() ?? '';
-    _terms = TextEditingController(
-      text: saved.isNotEmpty ? saved : widget.initial?.notes,
-    );
+    var text = saved.isNotEmpty ? saved : widget.initial?.notes ?? '';
+    final q = widget.initial;
+    if (!_ro) {
+      text = text.replaceAll(_discountNotePattern, '').trim();
+      // Hợp đồng đang sửa đã có ưu đãi: giữ lại và tính lại theo bảng hiện tại.
+      if (q != null && (q.discountAmount ?? 0) > 0) {
+        _appliedDiscount = ValidateDiscountResult(
+          isValid: true,
+          code: q.discountCode?.trim() ?? '',
+          discountAmount: q.discountAmount!,
+          discountPercent: q.discountPercent ?? 0,
+          finalAmount: q.totalAmount,
+        );
+      }
+    }
+    _terms = TextEditingController(text: text);
   }
 
   @override
@@ -587,12 +626,97 @@ class _QuotationEditorState extends State<QuotationEditor> {
   double get _vat => _ro && widget.initial != null
       ? widget.initial!.vatAmount
       : _chosen.fold(0, (s, l) => s + l.vatAmount);
-  double get _discountValue => _appliedDiscount?.discountAmount ?? 0.0;
+  bool get _discountStale =>
+      !_ro &&
+      _appliedDiscount != null &&
+      (_discountBase == null || (_discountBase! - (_net + _vat)).abs() > 0.5);
+
+  /// Số tiền giảm đang tính vào tổng; bảng vừa đổi mà chưa tính lại thì chưa trừ.
+  double get _discountValue {
+    if (_ro) return widget.initial?.discountAmount ?? 0.0;
+    if (_discountStale) return 0.0;
+    return _appliedDiscount?.discountAmount ?? 0.0;
+  }
+
   double get _total => _ro && widget.initial != null
       ? widget.initial!.totalAmount
       : math.max(0.0, (_net + _vat) - _discountValue);
 
+  String get _discountCodeLabel {
+    final code = (_ro ? widget.initial?.discountCode : _appliedDiscount?.code)
+        ?.trim();
+    if (code == null || code.isEmpty) return 'ưu đãi';
+    return code == _repeatPurchaseCode ? 'mua lần 2' : code;
+  }
+
+  double get _discountPercentValue =>
+      (_ro
+          ? widget.initial?.discountPercent
+          : _appliedDiscount?.discountPercent) ??
+      0;
+
+  /// Tính lại ưu đãi theo giá trị bảng hiện tại (mã trong danh mục thì hỏi máy chủ).
+  Future<void> _recheckDiscount() async {
+    final applied = _appliedDiscount;
+    if (!mounted || _discountChecking || applied == null || !_discountStale) {
+      return;
+    }
+    final base = _net + _vat;
+    if (base <= 0) return; // chưa có hạng mục: giữ mã, chờ bảng có tiền
+    if (applied.code.isEmpty || applied.code == _repeatPurchaseCode) {
+      setState(() {
+        _appliedDiscount = ValidateDiscountResult(
+          isValid: true,
+          code: applied.code,
+          discountPercent: applied.discountPercent,
+          discountAmount: (base * applied.discountPercent / 100).roundToDouble(),
+          finalAmount: base,
+        );
+        _discountBase = base;
+      });
+      return;
+    }
+    setState(() {
+      _discountChecking = true;
+      _discountError = null;
+    });
+    try {
+      final result = await DiscountApi.validateDiscountCode(
+        code: applied.code,
+        contractAmount: base,
+      );
+      // Người dùng đã đổi hoặc bỏ mã trong lúc chờ: bỏ kết quả cũ.
+      if (!mounted || !identical(_appliedDiscount, applied)) return;
+      if (result.isValid) {
+        setState(() {
+          _appliedDiscount = result;
+          _discountBase = base;
+          _discountFailedBase = null;
+        });
+      } else {
+        setState(() => _appliedDiscount = null);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Đã bỏ mã giảm giá: ${result.message ?? 'mã không còn áp dụng được.'}',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted || !identical(_appliedDiscount, applied)) return;
+      setState(() {
+        _discountError = friendlyError(e);
+        _discountFailedBase = base;
+      });
+    } finally {
+      if (mounted) setState(() => _discountChecking = false);
+    }
+  }
+
   Widget _discountCard() {
+    final shown = _ro ? _discountValue > 0 : _appliedDiscount != null;
+    final failed = _discountStale && _discountError != null;
     return Card(
       margin: const EdgeInsets.only(top: 12),
       elevation: 0,
@@ -635,6 +759,7 @@ class _QuotationEditorState extends State<QuotationEditor> {
                       style: const TextStyle(fontSize: 12),
                     ),
                     onPressed: () {
+                      final base = _net + _vat;
                       showModalBottomSheet(
                         context: context,
                         isScrollControlled: true,
@@ -642,9 +767,14 @@ class _QuotationEditorState extends State<QuotationEditor> {
                         builder: (_) => FractionallySizedBox(
                           heightFactor: 0.85,
                           child: DiscountCodesSheet(
-                            currentAmount: _net + _vat,
+                            currentAmount: base,
                             onApply: (res) {
-                              setState(() => _appliedDiscount = res);
+                              setState(() {
+                                _appliedDiscount = res;
+                                _discountBase = base;
+                                _discountError = null;
+                                _discountFailedBase = null;
+                              });
                             },
                           ),
                         ),
@@ -653,7 +783,7 @@ class _QuotationEditorState extends State<QuotationEditor> {
                   ),
               ],
             ),
-            if (_appliedDiscount != null) ...[
+            if (shown) ...[
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -675,7 +805,11 @@ class _QuotationEditorState extends State<QuotationEditor> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'Đã áp dụng mã ${_appliedDiscount!.code}: Giảm ${formatMoney(_appliedDiscount!.discountAmount)} (${_appliedDiscount!.discountPercent}%)',
+                        failed
+                            ? 'Chưa tính lại được mã $_discountCodeLabel: $_discountError'
+                            : _discountStale
+                            ? 'Mã $_discountCodeLabel: đang chờ tính lại theo bảng hiện tại'
+                            : 'Đã áp dụng mã $_discountCodeLabel: Giảm ${formatMoney(_discountValue)} (${_num(_discountPercentValue)}%)',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -683,6 +817,16 @@ class _QuotationEditorState extends State<QuotationEditor> {
                         ),
                       ),
                     ),
+                    if (failed)
+                      TextButton(
+                        onPressed: () {
+                          setState(() {
+                            _discountError = null;
+                            _discountFailedBase = null;
+                          });
+                        },
+                        child: const Text('Thử lại'),
+                      ),
                     if (!_ro)
                       IconButton(
                         icon: const Icon(
@@ -1052,7 +1196,12 @@ class _QuotationEditorState extends State<QuotationEditor> {
     }
     // Chỉ dòng THIẾT BỊ lấy giá từ kho mới bắt buộc có đơn giá (gói dịch vụ giá 0 hoặc dòng dịch vụ không bị chặn).
     final noPrice = _chosen
-        .where((l) => _deviceCategories.contains(l.category) && l._price <= 0)
+        // Dòng để trống đơn giá cũng bị chặn: ô giá không hiện nên không kiểm được ở form.
+        .where(
+          (l) =>
+              double.tryParse(l.price.text.trim()) == null ||
+              (_deviceCategories.contains(l.category) && l._price <= 0),
+        )
         .toList();
     if (noPrice.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1075,15 +1224,37 @@ class _QuotationEditorState extends State<QuotationEditor> {
       );
       return;
     }
+    if (_discountStale && _net + _vat > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _discountError == null
+                ? 'Đang tính lại mã giảm giá. Kiểm tra tổng tiền rồi gửi lại.'
+                : 'Chưa tính lại được mã giảm giá. Bấm "Thử lại" hoặc bỏ mã.',
+          ),
+        ),
+      );
+      return;
+    }
     var text = _terms.text.trim();
-    if (_appliedDiscount != null) {
+    final discount = _discountValue > 0 ? _appliedDiscount : null;
+    if (discount != null) {
       final discountNote =
-          '[Áp dụng ưu đãi: Mã ${_appliedDiscount!.code} giảm ${formatMoney(_appliedDiscount!.discountAmount)} (${_appliedDiscount!.discountPercent}%)]';
+          '[Áp dụng ưu đãi: Mã $_discountCodeLabel giảm ${formatMoney(discount.discountAmount)} (${_num(discount.discountPercent)}%)]';
       text = text.isEmpty ? discountNote : '$text\n$discountNote';
     }
     Navigator.pop(
       context,
-      QuotationDraft(_chosen.map((l) => l.toJson()).toList(), text, text),
+      QuotationDraft(
+        _chosen.map((l) => l.toJson()).toList(),
+        text,
+        text,
+        discountCode: discount == null || discount.code.isEmpty
+            ? null
+            : discount.code,
+        discountAmount: discount?.discountAmount,
+        discountPercent: discount?.discountPercent,
+      ),
     );
   }
 
@@ -1134,7 +1305,12 @@ class _QuotationEditorState extends State<QuotationEditor> {
                         Text(
                           line.pendingDevice
                               ? 'Chưa chọn thiết bị'
-                              : (code.isEmpty ? 'Hạng mục $index' : code),
+                              : (code.isEmpty
+                                    ? 'Hạng mục $index'
+                                    : (code.toUpperCase().startsWith('PKG-') &&
+                                              code.length >= 20
+                                          ? 'Gói dịch vụ'
+                                          : code)),
                           style: TextStyle(
                             fontFamily: 'monospace',
                             fontSize: 11.5,
@@ -1372,10 +1548,15 @@ class _QuotationEditorState extends State<QuotationEditor> {
   Widget build(BuildContext context) {
     final chosen = _chosen.length;
     final allSelected = chosen == _lines.length;
+    if (_discountStale &&
+        !_discountChecking &&
+        _discountFailedBase != _net + _vat) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _recheckDiscount());
+    }
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF062326),
+        backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         title: Text(
           _ro
@@ -1544,7 +1725,7 @@ class _QuotationEditorState extends State<QuotationEditor> {
                   _moneyRow('Thuế VAT', _vat),
                   if (_discountValue > 0)
                     _moneyRow(
-                      'Chiết khấu (${_appliedDiscount!.code})',
+                      'Chiết khấu ($_discountCodeLabel)',
                       -_discountValue,
                     ),
                   const Divider(),

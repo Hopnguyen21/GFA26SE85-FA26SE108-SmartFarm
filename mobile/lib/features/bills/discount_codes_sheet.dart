@@ -62,6 +62,7 @@ class _DiscountCodesSheetState extends State<DiscountCodesSheet> {
   }
 
   Future<void> _checkCode(String code) async {
+    if (_validating) return;
     final c = code.trim();
     if (c.isEmpty) return;
     setState(() {
@@ -77,14 +78,14 @@ class _DiscountCodesSheetState extends State<DiscountCodesSheet> {
       if (!mounted) return;
       setState(() {
         _validatedResult = result;
-        _validating = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _validateError = userFacingError(e);
-        _validating = false;
       });
+    } finally {
+      if (mounted) setState(() => _validating = false);
     }
   }
 
@@ -167,7 +168,9 @@ class _DiscountCodesSheetState extends State<DiscountCodesSheet> {
                           ),
                         ),
                         Text(
-                          'Áp dụng cho đơn hàng: ${formatMoney(widget.currentAmount)}',
+                          widget.onApply != null
+                              ? 'Áp dụng cho đơn hàng: ${formatMoney(widget.currentAmount)}'
+                              : 'Chỉ tra cứu, tính thử trên ${formatMoney(widget.currentAmount)}',
                           style: const TextStyle(
                             fontSize: 12,
                             color: Color(0xFF64748B),
@@ -382,6 +385,10 @@ class _DiscountCodesSheetState extends State<DiscountCodesSheet> {
                             color: Color(0xFF047857),
                           ),
                         ),
+                      ],
+                      // Chỉ hiện nút khi nơi mở bảng thực sự nhận mã để áp dụng.
+                      if (_validatedResult!.isValid &&
+                          widget.onApply != null) ...[
                         const SizedBox(height: 8),
                         Align(
                           alignment: Alignment.centerRight,
@@ -391,9 +398,7 @@ class _DiscountCodesSheetState extends State<DiscountCodesSheet> {
                               minimumSize: const Size(120, 44),
                             ),
                             onPressed: () {
-                              if (widget.onApply != null) {
-                                widget.onApply!(_validatedResult!);
-                              }
+                              widget.onApply!(_validatedResult!);
                               Navigator.pop(context);
                             },
                             child: const Text(
@@ -453,10 +458,12 @@ class _DiscountCodesSheetState extends State<DiscountCodesSheet> {
                             borderRadius: BorderRadius.circular(10),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(10),
-                              onTap: () {
-                                _inputController.text = c.code;
-                                _checkCode(c.code);
-                              },
+                              onTap: _validating
+                                  ? null
+                                  : () {
+                                      _inputController.text = c.code;
+                                      _checkCode(c.code);
+                                    },
                               child: Container(
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
@@ -545,10 +552,12 @@ class _DiscountCodesSheetState extends State<DiscountCodesSheet> {
                                           0xFF7C3AED,
                                         ),
                                       ),
-                                      onPressed: () {
-                                        _inputController.text = c.code;
-                                        _checkCode(c.code);
-                                      },
+                                      onPressed: _validating
+                                          ? null
+                                          : () {
+                                              _inputController.text = c.code;
+                                              _checkCode(c.code);
+                                            },
                                       child: const Text(
                                         'Chọn',
                                         style: TextStyle(

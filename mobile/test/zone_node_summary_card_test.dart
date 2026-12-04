@@ -76,6 +76,34 @@ void main() {
     expect(find.textContaining('87%'), findsNothing);
   });
 
+  testWidgets('pin dưới 30% tô đỏ như web, từ 30% thì không', (tester) async {
+    Future<Color?> colorFor(int level) async {
+      handler = (_) => http.Response(
+        jsonEncode({
+          'zoneId': 'z1',
+          'devices': [
+            {
+              'deviceId': 'd1',
+              'status': 'Online',
+              'batteryLevel': level,
+              'metrics': [],
+            },
+          ],
+        }),
+        200,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await pumpCard(tester);
+      return tester
+          .widget<Text>(find.text('🔋 thấp nhất $level%'))
+          .style
+          ?.color;
+    }
+
+    expect(await colorFor(29), const Color(0xFFDC2626));
+    expect(await colorFor(30), const Color(0xFF047857));
+  });
+
   testWidgets('Zone chưa có node thì báo rõ, không bịa số liệu', (
     tester,
   ) async {

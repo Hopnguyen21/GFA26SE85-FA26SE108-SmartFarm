@@ -190,7 +190,7 @@ abstract final class CropApi {
     if (response == null || response.statusCode != 200) {
       throw Exception(ApiService._apiErrorMessage(response));
     }
-    final decoded = jsonDecode(response.body);
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     final rawList = decoded is List
         ? decoded
         : (decoded is Map ? decoded['value'] : null);
@@ -211,7 +211,7 @@ abstract final class CropApi {
     if (response == null || response.statusCode != 200) {
       throw Exception(ApiService._apiErrorMessage(response));
     }
-    final decoded = jsonDecode(response.body);
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     final rawList = decoded is List
         ? decoded
         : (decoded is Map ? decoded['value'] : null);
@@ -240,7 +240,7 @@ abstract final class CropApi {
         (response.statusCode != 201 && response.statusCode != 200)) {
       throw Exception(ApiService._apiErrorMessage(response));
     }
-    return jsonDecode(response.body) as Map<String, dynamic>;
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }
 
   /// POST /api/v1/zones/{zoneId}/planting-seasons/{seasonId}/start (Owner): bắt đầu một vụ DỰ KIẾN. Vụ vừa tạo ở trạng thái dự kiến;
@@ -357,6 +357,6 @@ abstract final class CropApi {
         (response.statusCode != 201 && response.statusCode != 200)) {
       throw Exception(ApiService._apiErrorMessage(response));
     }
-    return jsonDecode(response.body) as Map<String, dynamic>;
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }
 }

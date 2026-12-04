@@ -1,8 +1,8 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/models/models.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/utils/json_utils.dart';
+import '../../../core/widgets/auto_refresh.dart';
 import '../zone_climate_logic.dart';
 import '../zone_crop_plan_logic.dart';
 import 'stage_draft_tile.dart' show fmtNumber;
@@ -104,7 +104,7 @@ class ZoneClimatePanel extends StatefulWidget {
     super.key,
     required this.zone,
     this.footer,
-    this.refreshEvery = const Duration(seconds: 15),
+    this.refreshEvery = const Duration(seconds: 5),
     this.clock,
   });
 
@@ -122,7 +122,19 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
   List<StageDraft> _stages = [];
   String? _profileName;
   String? _loadedProfileId;
-  Timer? _timer;
+
+  String? _loadingZoneId; // Zone đang có lượt tải số đo chưa xong
+  DateTime? _telemetryOkAt;
+  int _telemetryMisses = 0;
+
+  /// Làm mới hỏng 3 lần liên tiếp, hoặc đã hơn 1 phút không lấy được gì: số đo đang giữ không còn được coi là mới nên
+  /// không dùng để đánh giá ngưỡng (cùng quy tắc với vòng cập nhật của trang chủ).
+  bool get _readingsOutdated {
+    if (_telemetryError == null) return false;
+    final okAt = _telemetryOkAt;
+    return _telemetryMisses >= 3 ||
+        (okAt != null && _now.difference(okAt) > const Duration(minutes: 1));
+  }
 
   DateTime get _now => (widget.clock ?? DateTime.now)().toUtc();
   String _err(Object e) => userFacingError(e);
@@ -132,9 +144,6 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
     super.initState();
     _loadTelemetry();
     _loadProfile();
-    final every = widget.refreshEvery;
-    if (every != null)
-      _timer = Timer.periodic(every, (_) => _loadTelemetry(silent: true));
   }
 
   @override
@@ -142,6 +151,9 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
     super.didUpdateWidget(old);
     if (old.zone.zoneId != widget.zone.zoneId) {
       _telemetry = null;
+      _telemetryError = null;
+      _telemetryOkAt = null;
+      _telemetryMisses = 0;
       _loadTelemetry();
     }
     if (old.zone.zoneId != widget.zone.zoneId ||
@@ -150,14 +162,11 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
     }
   }
 
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
   Future<void> _loadTelemetry({bool silent = false}) async {
     final zoneId = widget.zone.zoneId;
+    // Lượt chạy nền bỏ qua khi lượt trước của cùng Zone chưa xong (mạng chậm), tránh dồn yêu cầu.
+    if (silent && _loadingZoneId == zoneId) return;
+    _loadingZoneId = zoneId;
     if (!silent) setState(() => _telemetryLoading = true);
     try {
       final json = await FarmApi.getZoneTelemetry(zoneId);
@@ -166,6 +175,8 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
         _telemetry = ZoneTelemetrySnapshot.fromJson(json);
         _telemetryError = null;
         _telemetryLoading = false;
+        _telemetryOkAt = _now;
+        _telemetryMisses = 0;
       });
     } catch (e) {
       if (!mounted || widget.zone.zoneId != zoneId) return;
@@ -173,7 +184,10 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
         // Giữ số đo đã có nhưng báo lỗi làm mới; không coi là "mới nhất".
         _telemetryError = _err(e);
         _telemetryLoading = false;
+        _telemetryMisses++;
       });
+    } finally {
+      if (_loadingZoneId == zoneId) _loadingZoneId = null;
     }
   }
 
@@ -249,7 +263,7 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
       border: Border.all(color: const Color(0xFFBBF7D0)),
       boxShadow: [
         BoxShadow(
-          color: const Color(0xFF062326).withValues(alpha: 0.03),
+          color: const Color(0xFF0B5E56).withValues(alpha: 0.03),
           blurRadius: 8,
           offset: const Offset(0, 2),
         ),
@@ -317,10 +331,10 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
       seasonStatus: z.seasonStatus,
       currentStageName: z.currentStage,
     );
-    final snap = _telemetry;
+    final snap = _readingsOutdated ? _telemetry?.asStale() : _telemetry;
     final now = _now;
 
-    return SingleChildScrollView(
+    final content = SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -428,6 +442,14 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
           const SizedBox(height: 80),
         ],
       ),
+    );
+    final every = widget.refreshEvery;
+    if (every == null) return content;
+    // Chỉ hỏi số đo khi tab đang hiện và app đang mở; quay lại thì hỏi ngay.
+    return AutoRefresh(
+      interval: every,
+      onRefresh: () => _loadTelemetry(silent: true),
+      child: content,
     );
   }
 
@@ -563,11 +585,11 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isWarning
-              ? const Color(0xFFFCA5A5)
+              ? const Color(0xFFEF4444)
               : (metric == null
-                    ? const Color(0xFFE2E8F0)
-                    : spec.color.withValues(alpha: 0.2)),
-          width: isWarning ? 1.4 : 1,
+                    ? const Color(0xFFCBD5E1)
+                    : spec.color.withValues(alpha: 0.3)),
+          width: isWarning ? 1.5 : 1,
         ),
         boxShadow: [
           BoxShadow(
