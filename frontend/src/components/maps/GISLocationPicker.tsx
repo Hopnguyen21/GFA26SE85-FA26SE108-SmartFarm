@@ -68,7 +68,7 @@ const createDevicePinIcon = (name: string, isActuator?: boolean, isOnline?: bool
     html: `
       <div style="position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer;">
         <div style="
-          background: ${isActuator ? '#0284c7' : '#059669'};
+          background: ${isOnline ? (isActuator ? '#0284c7' : '#059669') : '#dc2626'};
           color: white;
           width: 26px;
           height: 26px;
@@ -129,6 +129,8 @@ interface GISLocationPickerProps {
   hideAddressSearch?: boolean;
   /** Called when center drag completes with reverse-geocoded address (Farm only) */
   onAddressChange?: (address: string) => void;
+  /** Hide the center pin until a location is explicitly selected. */
+  showCenterMarker?: boolean;
   /** Reports whether current polygon has validation errors (e.g. outside parent or overlapping other polygons) */
   onValidationChange?: (isValid: boolean, errorMessage: string | null) => void;
 }
@@ -397,6 +399,7 @@ export const GISLocationPicker: React.FC<GISLocationPickerProps> = ({
   addressSearchQuery = '',
   hideAddressSearch = true,
   onAddressChange,
+  showCenterMarker = true,
   onValidationChange,
 }) => {
   const [mapCenter, setMapCenter] = useState<[number, number]>(center);
@@ -1130,21 +1133,23 @@ export const GISLocationPicker: React.FC<GISLocationPickerProps> = ({
             />
 
             {/* Center Point Marker (Draggable) */}
-            <Marker
-              position={center}
-              icon={createCenterPinIcon()}
-              draggable={!readOnly}
-              eventHandlers={centerEventHandlers}
-            >
-              <Popup>
-                <div className="text-xs font-semibold text-slate-900">
-                  Tâm điểm {level}
-                  {!readOnly && <p className="text-[10px] text-emerald-700 font-normal mt-1">
-                    Kéo ghim để chọn vị trí{level === 'FARM' ? ' — Địa chỉ sẽ tự động cập nhật' : ''}
-                  </p>}
-                </div>
-              </Popup>
-            </Marker>
+            {showCenterMarker && (
+              <Marker
+                position={center}
+                icon={createCenterPinIcon()}
+                draggable={!readOnly}
+                eventHandlers={centerEventHandlers}
+              >
+                <Popup>
+                  <div className="text-xs font-semibold text-slate-900">
+                    Tâm điểm {level}
+                    {!readOnly && <p className="text-[10px] text-emerald-700 font-normal mt-1">
+                      Kéo ghim để chọn vị trí{level === 'FARM' ? ' — Địa chỉ sẽ tự động cập nhật' : ''}
+                    </p>}
+                  </div>
+                </Popup>
+              </Marker>
+            )}
 
 
             {/* Parent Farm Polygon (for FIELD level) */}
@@ -1222,7 +1227,9 @@ export const GISLocationPicker: React.FC<GISLocationPickerProps> = ({
               const isOnline = dev.status === 'ONLINE' || dev.status === 'Online';
               return (
                 <Marker
-                  key={`dev-marker-${dev.id}`}
+                  // Recreate the Leaflet icon when liveness changes; otherwise
+                  // Leaflet can retain the previous green SVG/HTML icon.
+                  key={`dev-marker-${dev.id}-${isOnline ? 'online' : 'offline'}`}
                   position={dev.coords}
                   icon={createDevicePinIcon(dev.code || dev.name, isActuator, isOnline)}
                 >

@@ -462,7 +462,8 @@ public sealed class PlatformAdminService(
         catch { dbOk = "Degraded"; }
         sw.Stop();
         var mem = GC.GetTotalMemory(false);
-        return new SystemHealthView(sw.ElapsedMilliseconds, mem, 8_589_934_592L, activeTenants, activeGateways, connectedNodes, totalTelemetry, "Online", dbOk, DateTime.UtcNow);
+        var totalMemory = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        return new SystemHealthView(sw.ElapsedMilliseconds, mem, totalMemory, activeTenants, activeGateways, connectedNodes, totalTelemetry, "Online", dbOk, DateTime.UtcNow);
     }
 
     public async Task<IReadOnlyList<AllGrowthProfileView>> GetAllGrowthProfilesAsync(bool? isSystemDefined, string? search, CancellationToken ct)
@@ -575,11 +576,35 @@ public sealed class QuotationService(SmartFarmDbContext db) : IQuotationService
             db.ServiceRequestQuotations.RemoveRange(existingDrafts);
         }
 
-        var items = command.Items.Select(i => new ServiceRequestQuotationItem
+        var codes = command.Items.Select(i => i.Code.Trim()).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var catalogItems = await db.PlatformHardwareItems.AsNoTracking()
+            .Where(x => codes.Contains(x.Code))
+            .ToListAsync(ct);
+        // A quantity split assigned to a Technician creates a second inventory
+        // row with the same catalog Code. Quotations identify the catalog item
+        // by Code, so prefer the Technician-stock row and never throw on a
+        // duplicate code here.
+        var catalogByCode = catalogItems
+            .GroupBy(x => x.Code, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(x => string.Equals(x.Status, "InTechnicianStock", StringComparison.OrdinalIgnoreCase))
+                      .ThenByDescending(x => x.AssignedTechnicianId.HasValue)
+                      .First(),
+                StringComparer.OrdinalIgnoreCase);
+        var items = command.Items.Select(i =>
         {
-            HardwareItemCode = i.Code, HardwareItemName = i.Name, Category = i.Category,
-            Unit = i.Unit, Quantity = i.Quantity, UnitPrice = i.UnitPrice, VatPercent = i.VatPercent,
-            TotalAmount = i.Quantity * i.UnitPrice * (1 + i.VatPercent / 100m), Notes = i.Notes
+            if (!catalogByCode.TryGetValue(i.Code.Trim(), out var catalog))
+                throw new RequestValidationException("items", $"Thiết bị {i.Code} không tồn tại trong danh mục/kho.");
+            if (catalog.UnitPrice <= 0)
+                throw new RequestValidationException("items", $"Thiết bị {catalog.Code} chưa có đơn giá chung hợp lệ trong danh mục.");
+            var unitPrice = catalog.UnitPrice;
+            return new ServiceRequestQuotationItem
+            {
+                HardwareItemCode = catalog.Code, HardwareItemName = catalog.Name, Category = catalog.Category,
+                Unit = i.Unit, Quantity = i.Quantity, UnitPrice = unitPrice, VatPercent = i.VatPercent,
+                TotalAmount = i.Quantity * unitPrice * (1 + i.VatPercent / 100m), Notes = i.Notes
+            };
         }).ToList();
         var subtotal = items.Sum(i => i.Quantity * i.UnitPrice);
         var vatAmount = items.Sum(i => i.TotalAmount) - subtotal;
@@ -828,7 +853,10 @@ public sealed class QuotationService(SmartFarmDbContext db) : IQuotationService
         sr.IsFullyPaid = true;
         quotation.Status = "Completed";
         // Nghiệm thu xong là kết thúc luồng lắp đặt: đóng phiếu (có ghi lịch sử) để không kẹt ở Assigned/InProgress.
-        SmartFarm.Infrastructure.IoTDeployment.DeploymentSupport.CloseInstallationRequest(db, sr, ownerId, DateTime.UtcNow, "Chủ trang trại ký nghiệm thu.");
+        var acceptanceNote = string.IsNullOrWhiteSpace(command.Notes)
+            ? "Chủ trang trại ký nghiệm thu."
+            : $"Chủ trang trại ký nghiệm thu: {command.Notes.Trim()}";
+        SmartFarm.Infrastructure.IoTDeployment.DeploymentSupport.CloseInstallationRequest(db, sr, ownerId, DateTime.UtcNow, acceptanceNote);
         db.ServiceRequestPayments.Add(payment);
         if (sr.AssignedTechnicianId is { } finalTech)
             Notifications.FlowNotifications.Add(db, finalTech, null, "Chủ trang trại đã ký nghiệm thu",
@@ -1168,6 +1196,7 @@ public sealed class FarmWizardService(SmartFarmDbContext db) : IFarmWizardServic
                                 OwnerUserId = ownerId, Status = DeploymentRequestStatus.Submitted,
                                 RequiredParametersCsv = string.Join(",", firstStage.Requirements.Select(x => x.ParameterCode).Distinct()),
                                 OwnerNotes = command.InitialDeploymentRequest.OwnerNotes,
+                                EstimateSnapshotJson = command.InitialDeploymentRequest.EstimateSnapshotJson,
                                 SubmittedAtUtc = DateTime.UtcNow
                             };
                             await AddEstimateItemsAsync(dr, command.InitialDeploymentRequest.EstimateItems, ct);
