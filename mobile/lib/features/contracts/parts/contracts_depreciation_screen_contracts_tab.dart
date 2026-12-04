@@ -407,7 +407,9 @@ extension _ContractsDepreciationScreenStateContractsTab
                         ],
                       ),
                       if (isOwner)
-                        Row(
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
                           children: [
                             OutlinedButton.icon(
                               onPressed: () =>
@@ -441,6 +443,16 @@ extension _ContractsDepreciationScreenStateContractsTab
                                 visualDensity: VisualDensity.compact,
                               ),
                             ),
+                            if (contract.isInEffect())
+                              OutlinedButton.icon(
+                                onPressed: () =>
+                                    _openSupportForm(contract.zoneId),
+                                icon: const Icon(
+                                  Icons.add_circle_outline,
+                                  size: 16,
+                                ),
+                                label: const Text('Yêu cầu mở rộng'),
+                              ),
                           ],
                         ),
                     ],

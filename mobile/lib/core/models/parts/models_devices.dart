@@ -19,6 +19,7 @@ class ActuatorModel {
 
   /// Node (thiết bị) chứa actuator này và cổng relay trên node đó; một node van nhiều cổng sinh nhiều actuator cùng tên.
   final String deviceId;
+  final String nodeCode;
   final int? relayChannel;
 
   /// Trạng thái thô backend trả (ON/OFF/MAINTENANCE/...).
@@ -32,6 +33,7 @@ class ActuatorModel {
     this.isRunning = false,
     this.remainingMinutes = 0,
     this.deviceId = '',
+    this.nodeCode = '',
     this.relayChannel,
     this.status = '',
   });
@@ -67,6 +69,7 @@ class ActuatorModel {
       isRunning: isRunning,
       remainingMinutes: (remainingSec / 60).ceil(),
       deviceId: json['deviceId']?.toString() ?? '',
+      nodeCode: (json['nodeCode'] ?? json['NodeCode'])?.toString().trim() ?? '',
       relayChannel: (json['relayChannel'] as num?)?.toInt(),
       status: state,
     );

@@ -191,7 +191,8 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
               child: InkWell(
                 onTap: () {
                   _rebuild(() => _showSensors = !_showSensors);
-                  if (_showSensors) unawaited(_loadRainRules(_dataZoneId ?? ''));
+                  if (_showSensors)
+                    unawaited(_loadRainRules(_dataZoneId ?? ''));
                 },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -547,11 +548,12 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
               ),
             ),
             const SizedBox(width: 8),
-            for (final (label, question)
+            for (final (icon, label, question)
                 in _AiAssistantScreenState._quickPrompts)
               Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: ActionChip(
+                  avatar: Icon(icon, size: 15),
                   label: Text(
                     label,
                     style: const TextStyle(

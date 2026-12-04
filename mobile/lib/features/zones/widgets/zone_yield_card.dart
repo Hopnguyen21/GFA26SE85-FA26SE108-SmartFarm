@@ -240,7 +240,7 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
     final kg = (yieldKg ?? 0).toDouble();
     final area = widget.zone.areaM2;
     final id = harvestSeasonId(s);
-    final cached = id == null ? null : harvestNoteCache[id];
+    final cached = harvestNotes(s);
 
     return Container(
       key: const Key('zone_yield_card'),
@@ -351,7 +351,9 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
                   ),
                   _line(
                     'Phân loại chất lượng',
-                    cached?.quality ?? 'Chưa ghi nhận',
+                    (cached?.quality ?? '').isEmpty
+                        ? 'Chưa ghi nhận'
+                        : cached!.quality,
                   ),
                   _line(
                     done ? 'Ngày thu hoạch' : 'Dự kiến kết thúc',

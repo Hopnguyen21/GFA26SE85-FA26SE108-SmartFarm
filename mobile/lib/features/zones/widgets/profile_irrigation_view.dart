@@ -31,7 +31,7 @@ class ProfileIrrigationView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Hồ sơ "${s.profileName}" · ${s.isSystemDefined ? 'hệ thống (chỉ xem)' : 'riêng của trang trại'} · '
+          'Hồ sơ "${irrigationProfileLabel(s.profileName)}" · ${s.isSystemDefined ? 'hệ thống (chỉ xem)' : 'riêng của trang trại'} · '
           'lặp hằng ngày, giờ theo múi giờ ${s.timeZone.isEmpty ? 'của trang trại' : s.timeZone}',
           style: const TextStyle(fontSize: 11, color: _muted, height: 1.35),
         ),

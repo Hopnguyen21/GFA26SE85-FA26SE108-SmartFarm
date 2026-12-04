@@ -248,17 +248,7 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
     (_) => '.',
   );
 
-  List<Widget> _bottomOverlaysSection(
-    BuildContext context,
-    double currentHeight,
-  ) {
-    // Đè lên vùng khác (Thửa đất / Zone) hoặc, ở cấp ZONE, đỉnh ra ngoài Thửa đất: hiện thanh cảnh báo đỏ.
-    final overlapName = widget.isReadOnly ? null : _validity().overlap;
-    final showOutsideWarning =
-        overlapName != null ||
-        (!widget.isReadOnly &&
-            widget.level == 'ZONE' &&
-            _hasPointOutsideParent);
+  List<Widget> _bottomOverlaysSection() {
     return [
       // Floating Controls (Bottom-Right): Nút zoom, GPS & Nút "Mở rộng Map" xanh lá chuẩn Web
       Positioned(
@@ -284,8 +274,8 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                         _openLocationSearch();
                       },
                       child: const SizedBox(
-                        width: 36,
-                        height: 36,
+                        width: 44,
+                        height: 44,
                         child: Icon(
                           Icons.search,
                           size: 18,
@@ -312,8 +302,8 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                       }
                     },
                     child: const SizedBox(
-                      width: 36,
-                      height: 36,
+                      width: 44,
+                      height: 44,
                       child: Icon(
                         Icons.gps_fixed_rounded,
                         size: 18,
@@ -346,8 +336,8 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                           } catch (_) {}
                         },
                         child: const SizedBox(
-                          width: 32,
-                          height: 36,
+                          width: 44,
+                          height: 44,
                           child: Icon(
                             Icons.add,
                             size: 18,
@@ -376,8 +366,8 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                           } catch (_) {}
                         },
                         child: const SizedBox(
-                          width: 32,
-                          height: 36,
+                          width: 44,
+                          height: 44,
                           child: Icon(
                             Icons.remove,
                             size: 18,
@@ -404,6 +394,7 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                 });
               },
               child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 7.5,
@@ -435,7 +426,7 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      _isExpanded ? 'Thu nhỏ' : 'Mở rộng Map',
+                      _isExpanded ? 'Thu nhỏ' : 'Mở rộng bản đồ',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 12,
@@ -449,116 +440,6 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
           ],
         ),
       ),
-
-      // Chú giải màu chuẩn Web (gis-legend): chỉ hiện ở cấp ZONE khi có ranh giới Thửa đất mẹ
-      if (!widget.isReadOnly &&
-          widget.level == 'ZONE' &&
-          widget.parentPolygon != null &&
-          widget.parentPolygon!.length >= 3)
-        Positioned(
-          bottom: 24,
-          left: 8,
-          child: IgnorePointer(
-            child: Container(
-              key: const ValueKey('gis-legend'),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 5.5,
-              ),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.95),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFCBD5E1), width: 1),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (widget.parentPolygon != null &&
-                      widget.parentPolygon!.length >= 3) ...[
-                    Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(3),
-                        border: Border.all(
-                          color: const Color(0xFF64748B),
-                          width: 1.5,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.15),
-                            blurRadius: 2,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    const Text(
-                      'Thửa đất mẹ',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: Color(0xFF334155),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                  ],
-                  if (_otherPolygons.isNotEmpty) ...[
-                    Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0284C7).withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(3),
-                        border: Border.all(
-                          color: const Color(0xFF38BDF8),
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    const Text(
-                      'Zone khác',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: Color(0xFF334155),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                  ],
-                  Container(
-                    width: 14,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      color: _isPolygonInvalid
-                          ? const Color(0xFFEF4444)
-                          : const Color(0xFF10B981),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    'Hiện tại (${widget.level})',
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF334155),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
 
       // Attribution Leaflet / OpenStreetMap chuẩn web GISLocationPicker
       Positioned(
@@ -585,15 +466,49 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
           ),
         ),
       ),
+    ];
+  }
 
-      // Bottom Alert / Action / Lock Pill: chỉ hiện khi đang chọn đỉnh hoặc ở ZONE khi đỉnh ra ngoài Thửa đất mẹ
+  List<Widget> _mapFooter() {
+    // Đè lên vùng khác (Thửa đất / Zone) hoặc, ở cấp ZONE, đỉnh ra ngoài Thửa đất: hiện thanh cảnh báo đỏ.
+    final overlapName = widget.isReadOnly ? null : _validity().overlap;
+    final showOutsideWarning =
+        overlapName != null ||
+        (!widget.isReadOnly &&
+            widget.level == 'ZONE' &&
+            _hasPointOutsideParent);
+    return [
+      if (!widget.isReadOnly &&
+          widget.level == 'ZONE' &&
+          (widget.parentPolygon?.length ?? 0) >= 3)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(
+            key: const ValueKey('gis-legend'),
+            spacing: 12,
+            runSpacing: 6,
+            children: [
+              _legendItem('Thửa đất mẹ', Colors.white, const Color(0xFF64748B)),
+              if (_otherPolygons.isNotEmpty)
+                _legendItem(
+                  'Zone khác',
+                  const Color(0xFFBAE6FD),
+                  const Color(0xFF0284C7),
+                ),
+              _legendItem(
+                'Hiện tại (ZONE)',
+                _isPolygonInvalid
+                    ? const Color(0xFFEF4444)
+                    : const Color(0xFF10B981),
+              ),
+            ],
+          ),
+        ),
       if (widget.isReadOnly ||
           _selectedVertexIndex != null ||
           showOutsideWarning)
-        Positioned(
-          bottom: 4,
-          left: 8,
-          right: 8,
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -645,8 +560,6 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                           ? FontWeight.bold
                           : FontWeight.w500,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 if (!widget.isReadOnly &&
@@ -710,4 +623,24 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
         ),
     ];
   }
+
+  Widget _legendItem(String label, Color fill, [Color? border]) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 12,
+        height: 12,
+        decoration: BoxDecoration(
+          color: fill,
+          border: border == null ? null : Border.all(color: border),
+          borderRadius: BorderRadius.circular(3),
+        ),
+      ),
+      const SizedBox(width: 5),
+      Text(
+        label,
+        style: const TextStyle(fontSize: 11, color: Color(0xFF334155)),
+      ),
+    ],
+  );
 }

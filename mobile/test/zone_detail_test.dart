@@ -285,7 +285,7 @@ void main() {
         );
         expect(find.text('Trong ngưỡng'), findsNothing);
         expect(find.textContaining('Chưa đánh giá được'), findsOneWidget);
-        expect(find.textContaining('Telemetry mới'), findsOneWidget);
+        expect(find.textContaining('Số đo mới'), findsOneWidget);
         await _dispose(tester);
       },
     );
@@ -355,13 +355,37 @@ void main() {
             clock: () => DateTime.utc(2026, 11, 12, 8),
           ),
         );
-        expect(find.textContaining('Telemetry đã cũ'), findsWidgets);
+        expect(find.textContaining('Số đo đã cũ'), findsWidgets);
         expect(find.text('Số đo cũ'), findsOneWidget);
         expect(find.text('Trong ngưỡng'), findsNothing);
-        expect(find.textContaining('Telemetry mới'), findsNothing);
+        expect(find.textContaining('Số đo mới'), findsNothing);
         await _dispose(tester);
       },
     );
+
+    testWidgets('hai thẻ cùng hàng cao bằng nhau khi một số đo đã cũ', (
+      tester,
+    ) async {
+      _route(
+        telemetry: _telemetry(
+          metrics: [
+            _metric('Ph', 6.3, unit: 'pH'),
+            _metric('Ec', 1.4, fresh: false, unit: 'mS/cm'),
+          ],
+        ),
+      );
+      await _pump(tester, ZoneClimatePanel(zone: _zone(), refreshEvery: null));
+      final ph = tester.getRect(
+        find.byKey(const ValueKey('climate-metric-ph')),
+      );
+      final ec = tester.getRect(
+        find.byKey(const ValueKey('climate-metric-ec')),
+      );
+      expect(ph.top, ec.top);
+      expect(ph.bottom, ec.bottom);
+      expect(find.text('Số đo cũ'), findsOneWidget);
+      await _dispose(tester);
+    });
 
     testWidgets(
       'chưa có số đo nào / lỗi 403: báo rõ, có thử lại, không bịa số',

@@ -429,6 +429,8 @@ void main() {
   testWidgets(
     'giống web: thanh số liệu "N đỉnh · Diện tích" và chú giải Phân khu mẹ / Hiện tại (ZONE)',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
         withParent(const [
           LatLng(11.9412, 108.4572),
@@ -442,6 +444,17 @@ void main() {
       expect(find.byKey(const ValueKey('gis-legend')), findsOneWidget);
       expect(find.text('Thửa đất mẹ'), findsOneWidget);
       expect(find.text('Hiện tại (ZONE)'), findsOneWidget);
+
+      final legend = find.byKey(const ValueKey('gis-legend'));
+      final expand = find.text('Mở rộng bản đồ');
+      expect(
+        tester.getRect(legend).top,
+        greaterThan(tester.getRect(expand).bottom),
+      );
+      await tester.tap(expand);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Thu nhỏ'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 

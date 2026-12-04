@@ -36,12 +36,14 @@ class _NotificationsTabViewState extends State<NotificationsTabView> {
           duration: reduceMotion
               ? Duration.zero
               : const Duration(milliseconds: 180),
+          constraints: const BoxConstraints(minHeight: 48),
+          alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: active ? const Color(0xFF10B981) : Colors.white,
+            color: active ? const Color(0xFF047857) : Colors.white,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: active ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
+              color: active ? const Color(0xFF047857) : const Color(0xFFE2E8F0),
             ),
             boxShadow: active
                 ? [
@@ -304,13 +306,13 @@ class _NotificationsTabViewState extends State<NotificationsTabView> {
                                 ) ??
                                 false);
 
-                        Color badgeColor = const Color(0xFF10B981);
+                        Color badgeColor = const Color(0xFF047857);
                         if (isPersistentAlert) {
                           badgeColor = const Color(0xFFB91C1C);
                         } else if (isCritical) {
-                          badgeColor = const Color(0xFFEF4444);
+                          badgeColor = const Color(0xFFB91C1C);
                         } else if (isWarning) {
-                          badgeColor = const Color(0xFFF59E0B);
+                          badgeColor = const Color(0xFF92400E);
                         }
 
                         return Dismissible(

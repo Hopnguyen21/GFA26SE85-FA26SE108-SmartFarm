@@ -36,8 +36,9 @@ class ReportsZonesTab extends StatelessWidget {
   Widget build(BuildContext context) {
     // Lấy danh sách Zone của trang trại đang chọn
     // Tổng nước/điện là của cả trang trại: không lọc theo thửa, không lấy Zone trang trại khác.
+    final selectedFarmNorm = farmProvider.selectedFarmId.toLowerCase();
     final zones = farmProvider.allZones
-        .where((z) => z.farmId == farmProvider.selectedFarmId)
+        .where((z) => z.farmId.toLowerCase() == selectedFarmNorm)
         .toList();
 
     final waterByZoneId = _sumBucketsByZoneId(water);
@@ -281,40 +282,44 @@ class ReportsZonesTab extends StatelessWidget {
             const Divider(height: 1, color: Color(0xFFF1F5F9)),
             const SizedBox(height: 12),
 
-            // Row 2: Vi khí hậu trực tiếp (nếu có dữ liệu cảm biến)
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                _sensorChip(
-                  icon: Icons.thermostat_rounded,
-                  label: z.isFresh('Temperature')
-                      ? '${z.currentTemp.toStringAsFixed(1)}°C'
-                      : '—°C',
-                  color: const Color(0xFFEA580C),
-                ),
-                _sensorChip(
-                  icon: Icons.water_drop_outlined,
-                  label: z.isFresh('AirHumidity')
-                      ? '${z.currentHumidity.toStringAsFixed(0)}% KK'
-                      : '—% KK',
-                  color: const Color(0xFF0284C7),
-                ),
-                _sensorChip(
-                  icon: Icons.grass_rounded,
-                  label: z.isFresh('SoilMoisture')
-                      ? '${z.currentSoilMoisture.toStringAsFixed(0)}% Đất'
-                      : '—% Đất',
-                  color: const Color(0xFF16A34A),
-                ),
-                _sensorChip(
-                  icon: Icons.light_mode_outlined,
-                  label: z.isFresh('LightIntensity')
-                      ? '${z.currentLux.toStringAsFixed(0)} lux'
-                      : '— lux',
-                  color: const Color(0xFFD97706),
-                ),
-              ],
+            // Row 2: Vi khí hậu trực tiếp (chỉ hiển thị thông số thực sự có dữ liệu truyền về)
+            Builder(
+              builder: (_) {
+                final chips = <Widget>[
+                  if (z.isFresh('Temperature'))
+                    _sensorChip(
+                      icon: Icons.thermostat_rounded,
+                      label: '${z.currentTemp.toStringAsFixed(1)}°C',
+                      color: const Color(0xFFEA580C),
+                    ),
+                  if (z.isFresh('AirHumidity'))
+                    _sensorChip(
+                      icon: Icons.water_drop_outlined,
+                      label: '${z.currentHumidity.toStringAsFixed(0)}% KK',
+                      color: const Color(0xFF0284C7),
+                    ),
+                  if (z.isFresh('SoilMoisture'))
+                    _sensorChip(
+                      icon: Icons.grass_rounded,
+                      label: '${z.currentSoilMoisture.toStringAsFixed(0)}% Đất',
+                      color: const Color(0xFF16A34A),
+                    ),
+                  if (z.isFresh('LightIntensity'))
+                    _sensorChip(
+                      icon: Icons.light_mode_outlined,
+                      label: '${z.currentLux.toStringAsFixed(0)} lux',
+                      color: const Color(0xFFD97706),
+                    ),
+                ];
+                if (chips.isEmpty) {
+                  return _sensorChip(
+                    icon: Icons.sensors_off_outlined,
+                    label: 'Chưa có dữ liệu cảm biến',
+                    color: const Color(0xFF64748B),
+                  );
+                }
+                return Wrap(spacing: 8, runSpacing: 6, children: chips);
+              },
             ),
 
             const SizedBox(height: 14),

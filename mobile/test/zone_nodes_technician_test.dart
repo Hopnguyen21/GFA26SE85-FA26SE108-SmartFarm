@@ -113,7 +113,10 @@ void main() {
       expect(find.textContaining('not allowed'), findsNothing);
       expect(find.text('Node đất 01'), findsOneWidget);
       expect(find.text('Cập nhật toạ độ các node'), findsOneWidget);
-      expect(find.textContaining('không được xem số đo'), findsOneWidget);
+      expect(
+        find.textContaining('Không tải được số đo thiết bị'),
+        findsOneWidget,
+      );
     },
   );
 
@@ -143,7 +146,7 @@ void main() {
     telemetryAllowed = true;
     await pump(tester);
     expect(find.text('Node đất 01'), findsOneWidget);
-    expect(find.textContaining('không được xem số đo'), findsNothing);
+    expect(find.textContaining('Không tải được số đo thiết bị'), findsNothing);
   });
 
   testWidgets('vị trí node lỗi thì vẫn báo lỗi và cho thử lại', (tester) async {

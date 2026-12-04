@@ -415,22 +415,44 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
                     ),
                   );
                 }
-                return LayoutBuilder(
-                  builder: (context, box) {
-                    final isSingle = activeSpecs.length == 1;
-                    final w = isSingle ? box.maxWidth : (box.maxWidth - 12) / 2;
-                    return Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: [
-                        for (final spec in activeSpecs)
-                          SizedBox(
-                            width: w,
-                            child: _metricCard(spec, snap, stage, now),
-                          ),
-                      ],
-                    );
-                  },
+                if (activeSpecs.length == 1) {
+                  return SizedBox(
+                    width: double.infinity,
+                    child: _metricCard(activeSpecs.single, snap, stage, now),
+                  );
+                }
+                return Column(
+                  children: [
+                    for (var i = 0; i < activeSpecs.length; i += 2) ...[
+                      if (i > 0) const SizedBox(height: 12),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: _metricCard(
+                                activeSpecs[i],
+                                snap,
+                                stage,
+                                now,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: i + 1 < activeSpecs.length
+                                  ? _metricCard(
+                                      activeSpecs[i + 1],
+                                      snap,
+                                      stage,
+                                      now,
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
                 );
               },
             ),
@@ -476,18 +498,17 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
     final String text;
     final Color color;
     if (snap.isEmpty) {
-      text =
-          'Chưa có số đo telemetry nào cho Zone này (chưa gán node cảm biến hoặc node chưa gửi dữ liệu).';
+      text = 'Khu vực chưa nhận được số đo cảm biến.';
       color = _amber;
     } else if (snap.hasFreshTelemetry) {
       final at = snap.latestReceivedAtUtc;
       text =
-          'Telemetry mới${at == null ? '' : ' · nhận lúc ${_fmtTime(at)} (${ageText(at, now)})'}';
+          'Số đo mới${at == null ? '' : ' · nhận lúc ${_fmtTime(at)} (${ageText(at, now)})'}';
       color = _green;
     } else {
       final at = snap.latestReceivedAtUtc;
       text =
-          'Telemetry đã cũ${at == null ? '' : ' · lần nhận cuối ${_fmtTime(at)} (${ageText(at, now)})'}. Kiểm tra node cảm biến và kết nối.';
+          'Số đo đã cũ${at == null ? '' : ' · lần nhận cuối ${_fmtTime(at)} (${ageText(at, now)})'}. Kiểm tra node cảm biến và kết nối.';
       color = _amber;
     }
     return Padding(
@@ -569,6 +590,7 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
         verdict == MetricVerdict.below || verdict == MetricVerdict.above;
 
     return Container(
+      key: ValueKey('climate-metric-${spec.code}'),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -715,7 +737,7 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
             : 'Zone chưa có vụ đang canh tác nên chưa biết đang ở giai đoạn nào.',
       if (snap == null || snap.isEmpty) 'Chưa có số đo telemetry.',
       if (snap != null && !snap.isEmpty && !snap.hasFreshTelemetry)
-        'Telemetry đã cũ.',
+        'Số đo đã cũ.',
     ];
     final rows = <Widget>[];
     if (stage != null && snap != null) {

@@ -61,7 +61,11 @@ Future<void> _pump(WidgetTester tester, {String role = 'FarmOwner'}) async {
     role: role,
   );
   final provider = FarmProvider()
-    ..switchRole(role == 'FarmOwner' ? 'OWNER' : 'TECHNICIAN');
+    ..switchRole(switch (role) {
+      'FarmOwner' => 'OWNER',
+      'Farmer' => 'FARMER',
+      _ => 'TECHNICIAN',
+    });
   await tester.pumpWidget(
     ChangeNotifierProvider.value(
       value: provider,
@@ -196,14 +200,14 @@ void main() {
   });
 
   testWidgets(
-    'nhập sản lượng: xem trước tấn + kg/m², gửi PUT /yield kèm phân loại + chốt vụ',
+    'nhập sản lượng: xem trước tấn + kg/m², gửi PUT /yield kèm phân loại, không đóng vụ',
     (tester) async {
       Map<String, dynamic>? body;
       handler = (r) async {
         calls.add(r);
         if (r.method == 'PUT' && r.url.path.endsWith('/yield')) {
           body = jsonDecode(r.body) as Map<String, dynamic>;
-          return _json(_season(status: 'Completed', yieldKg: 500));
+          return _json(_season(yieldKg: 500));
         }
         return _json([_season()]);
       };
@@ -221,12 +225,54 @@ void main() {
       });
       expect(body, isNotNull);
       expect(body!['actualYieldKg'], 500);
-      expect(body!['markCompleted'], true);
-      expect(body!['notes'], 'Loại 1 (Xuất khẩu / Siêu thị cao cấp) - Ngọt');
-      expect(body!['actualEndDate'], isNotNull);
+      expect(body!.containsKey('markCompleted'), isFalse);
+      expect(body!['notes'], 'Ngọt');
+      expect(body!.containsKey('actualEndDate'), isFalse);
+      expect(calls.where((c) => c.url.path.endsWith('/close')), isEmpty);
       await _dispose(tester);
     },
   );
+
+  testWidgets(
+    'Owner đóng vụ: phải xác nhận, gọi PUT /close, không gửi sản lượng trống',
+    (tester) async {
+      handler = (r) async {
+        return r.method == 'PUT'
+            ? _json(_season(status: 'Completed'))
+            : _json([_season()]);
+      };
+      await _withHttp(() async {
+        await _pump(tester);
+        await tester.tap(find.byKey(const Key('yield_open')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('yield_close')));
+        await tester.pumpAndSettle();
+        expect(calls.where((c) => c.method == 'PUT'), isEmpty);
+        await tester.tap(find.byKey(const Key('yield_close_confirm')));
+        await tester.pumpAndSettle();
+      });
+      final put = calls.singleWhere((c) => c.method == 'PUT');
+      expect(put.url.path.endsWith('/close'), isTrue);
+      final sent = jsonDecode(put.body) as Map<String, dynamic>;
+      expect(sent['actualEndDate'], isNotNull);
+      expect(sent.containsKey('actualYieldKg'), isFalse);
+      await _dispose(tester);
+    },
+  );
+
+  testWidgets('Farmer nhập được sản lượng nhưng không có nút đóng vụ', (
+    tester,
+  ) async {
+    handler = (r) async => _json([_season()]);
+    await _withHttp(() async {
+      await _pump(tester, role: 'Farmer');
+      await tester.tap(find.byKey(const Key('yield_open')));
+      await tester.pumpAndSettle();
+    });
+    expect(find.byKey(const Key('yield_save')), findsOneWidget);
+    expect(find.byKey(const Key('yield_close')), findsNothing);
+    await _dispose(tester);
+  });
 
   testWidgets('sản lượng trống bị chặn, không gọi API', (tester) async {
     handler = (r) async {

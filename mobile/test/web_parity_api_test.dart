@@ -118,6 +118,16 @@ void main() {
     expect((body(calls.single)['nodes'] as List).single['latitude'], 10.5);
   });
 
+  test('báo cáo vụ gửi seasonId khi chọn một vụ cụ thể', () async {
+    handler = (_) => http.Response(jsonEncode({'seasonId': 's1'}), 200);
+    await ReportApi.getZoneSeasonSummaryReport('z1', seasonId: 's1');
+    expect(calls.single.url.path, '/api/v1/zones/z1/report/season-summary');
+    expect(calls.single.url.queryParameters['seasonId'], 's1');
+    calls.clear();
+    await ReportApi.getZoneSeasonSummaryReport('z1');
+    expect(calls.single.url.hasQuery, isFalse);
+  });
+
   test('recordSeasonYield gửi ngày dạng yyyy-MM-dd', () async {
     handler = (_) => http.Response(jsonEncode({'seasonId': 's1'}), 200);
     await CropApi.recordSeasonYield(
@@ -125,13 +135,12 @@ void main() {
       's1',
       actualYieldKg: 250.5,
       actualEndDate: DateTime(2026, 3, 7),
-      markCompleted: true,
     );
     final b = body(calls.single);
     expect(calls.single.url.path, '/api/v1/zones/z1/planting-seasons/s1/yield');
     expect(b['actualEndDate'], '2026-03-07');
     expect(b['actualYieldKg'], 250.5);
-    expect(b['markCompleted'], isTrue);
+    expect(b.containsKey('markCompleted'), isFalse);
   });
 
   test('task assignees: POST thêm, DELETE gỡ, đọc task trả về', () async {

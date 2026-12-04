@@ -9,6 +9,10 @@ import '../../core/utils/user_error.dart';
 
 const _green = Color(0xFF119653);
 const _rememberedEmailKey = 'login_remembered_email';
+const _deploymentUrl = String.fromEnvironment(
+  'DEPLOYMENT_API_BASE_URL',
+  defaultValue: 'http://160.191.50.86',
+);
 const _showDemoAccounts = bool.fromEnvironment(
   'SHOW_DEMO_ACCOUNTS',
   defaultValue: !kReleaseMode,
@@ -44,6 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _errorMessage;
   String? _successMessage;
   bool _showServerConfig = false;
+  bool get _isDeployment => ApiService.baseUrl == _deploymentUrl;
 
   @override
   void initState() {
@@ -53,7 +58,9 @@ class _LoginScreenState extends State<LoginScreen> {
       text: widget.initialEmail ?? (kDebugMode ? 'owner@smartfarm.demo' : ''),
     );
     _passwordCtrl = TextEditingController(
-      text: fromRegister ? '' : (kDebugMode ? 'Demo@12345' : ''),
+      text: fromRegister || _isDeployment
+          ? ''
+          : (kDebugMode ? 'Demo@12345' : ''),
     );
     _serverCtrl = TextEditingController(text: ApiService.baseUrl);
     _successMessage = widget.initialMessage;
@@ -117,6 +124,19 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       return false;
     }
+  }
+
+  Future<void> _selectServer({required bool deployment}) async {
+    if (deployment == _isDeployment) return;
+    final url = deployment ? _deploymentUrl : ApiService.defaultBaseUrl;
+    final previous = ApiService.baseUrl;
+    setState(() => _isLoading = true);
+    _serverCtrl.text = url;
+    final saved = await _saveServerUrl(showConfirmation: true);
+    if (!mounted) return;
+    if (saved && previous != ApiService.baseUrl) _passwordCtrl.clear();
+    if (!saved) _serverCtrl.text = previous;
+    setState(() => _isLoading = false);
   }
 
   Future<void> _login() async {
@@ -250,20 +270,18 @@ class _LoginScreenState extends State<LoginScreen> {
                           ],
                         ),
                         clipBehavior: Clip.antiAlias,
-                        child: IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(flex: 5, child: _brandCardDesktop()),
-                              Expanded(
-                                flex: 6,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(28),
-                                  child: _formContent(isWide: true),
-                                ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 5, child: _brandCardDesktop()),
+                            Expanded(
+                              flex: 6,
+                              child: Padding(
+                                padding: const EdgeInsets.all(28),
+                                child: _formContent(isWide: true),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -637,7 +655,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 icon: Icons.mail_outline,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.email, AutofillHints.username],
+                autofillHints: const [
+                  AutofillHints.email,
+                  AutofillHints.username,
+                ],
               ),
               const SizedBox(height: 14),
               _label('Mật khẩu'),
@@ -771,6 +792,36 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
         ),
+        if (!kReleaseMode) ...[
+          const SizedBox(height: 12),
+          _label('Máy chủ đăng nhập'),
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('Local'),
+                selected: !_isDeployment,
+                onSelected: _isLoading
+                    ? null
+                    : (_) => _selectServer(deployment: false),
+              ),
+              ChoiceChip(
+                label: const Text('Deployment'),
+                selected: _isDeployment,
+                onSelected: _isLoading
+                    ? null
+                    : (_) => _selectServer(deployment: true),
+              ),
+            ],
+          ),
+          Text(ApiService.baseUrl, style: const TextStyle(fontSize: 12)),
+          if (_isDeployment &&
+              Uri.tryParse(ApiService.baseUrl)?.scheme == 'http')
+            const Text(
+              'Kết nối HTTP không mã hóa. Chỉ dùng tài khoản demo.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF92400E)),
+            ),
+        ],
         if (!kReleaseMode && _showServerConfig) ...[
           const SizedBox(height: 12),
           _label('URL Backend Server'),
@@ -891,7 +942,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         // 3 tài khoản mẫu (mật khẩu chung của dữ liệu seed): hiện ở bản debug/profile; bản release
         // chỉ hiện khi build với --dart-define=SHOW_DEMO_ACCOUNTS=true (dùng cho buổi demo).
-        if (_showDemoAccounts) ...[
+        if (_showDemoAccounts && !_isDeployment) ...[
           const SizedBox(height: 20),
           const Divider(height: 1, color: Color(0xFFF1F5F9)),
           const SizedBox(height: 14),
@@ -913,7 +964,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          // Bố cục rộng nằm trong IntrinsicHeight, nơi LayoutBuilder không dựng được: chia cột cố định.
+          // Chia hai cột cho các nút vai trò ở bố cục rộng.
           if (isWide)
             Column(
               children: [

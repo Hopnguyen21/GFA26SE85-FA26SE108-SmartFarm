@@ -460,6 +460,26 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
   int get unreadNotificationCount =>
       _notifications.where((n) => !n.isRead).length;
 
+  /// Số badge chuông thông báo (khớp Web Topbar): đếm thông báo chưa đọc cộng thêm các cảnh báo
+  /// đang mở (OPEN) chưa có bản ghi thông báo chưa đọc tương ứng (tránh đếm trùng).
+  int get unreadBellCount {
+    final unreadAlertRefs = _notifications
+        .where(
+          (n) =>
+              !n.isRead && n.referenceId != null && n.referenceId!.isNotEmpty,
+        )
+        .map((n) => n.referenceId!.toLowerCase())
+        .toSet();
+    final fallbackOpenAlerts = _alerts
+        .where(
+          (a) =>
+              !a.isAcknowledged &&
+              !unreadAlertRefs.contains(a.alertId.toLowerCase()),
+        )
+        .length;
+    return unreadNotificationCount + fallbackOpenAlerts;
+  }
+
   final List<TaskModel> _tasks = [];
   List<TaskModel> get tasks => _tasks;
 
