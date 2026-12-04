@@ -342,9 +342,10 @@ class ReportsHarvestTab extends StatelessWidget {
     final areaM2 = zone?.areaM2 ?? 0.0;
 
     final actualYieldKg = (s['actualYieldKg'] as num?)?.toDouble();
-    final actualEndDate = s['actualEndDate'] != null
-        ? _fmtDate(s['actualEndDate'])
-        : _fmtDate(s['expectedEndDate']);
+    // Không hiển thị ngày dự kiến như ngày kết thúc thật.
+    final endDateLabel = s['actualEndDate'] != null
+        ? 'Ngày kết thúc: ${_fmtDate(s['actualEndDate'])}'
+        : 'Dự kiến kết thúc: ${_fmtDate(s['expectedEndDate'])}';
     final isDone = '${s['status']}' == 'Completed';
 
     final yieldPerArea = (actualYieldKg != null && areaM2 > 0)
@@ -543,7 +544,7 @@ class ReportsHarvestTab extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Ngày kết thúc: $actualEndDate',
+                  endDateLabel,
                   style: const TextStyle(
                     fontSize: 11.5,
                     color: Color(0xFF64748B),

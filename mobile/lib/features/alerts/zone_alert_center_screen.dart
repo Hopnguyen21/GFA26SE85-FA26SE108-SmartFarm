@@ -202,6 +202,8 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
     final minVal = (r['minThreshold'] as num?)?.toDouble();
     final maxVal = (r['maxThreshold'] as num?)?.toDouble();
     final coolVal = (r['cooldownMinutes'] as num?)?.toInt() ?? 15;
+    final triggerVal = (r['triggerAfterViolations'] as num?)?.toInt() ?? 2;
+    final maxAttemptsVal = (r['maxActionAttempts'] as num?)?.toInt() ?? 3;
     if (minVal == null || maxVal == null) {
       showAppSnack(
         context,
@@ -221,6 +223,8 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
         severity: '${r['severity']}',
         cooldownMinutes: coolVal,
         isActive: value,
+        triggerAfterViolations: triggerVal,
+        maxActionAttempts: maxAttemptsVal,
       );
       if (value) await _setLinkedRelays(r, active: true);
     }, value ? 'Đã bật quy tắc.' : 'Đã tắt quy tắc.');
@@ -370,7 +374,9 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
   @override
   Widget build(BuildContext context) {
     final zone = _zoneFrom(context.watch<FarmProvider>());
-    final open = _alerts.where((a) => _normStatus(a['status']) == 'Open').length;
+    final open = _alerts
+        .where((a) => _normStatus(a['status']) == 'Open')
+        .length;
     final history = _filteredAlerts();
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -752,9 +758,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                 Icon(
                   parameterIcon(m.code),
                   size: 15,
-                  color: bad
-                      ? const Color(0xFFDC2626)
-                      : parameterColor(m.code),
+                  color: bad ? const Color(0xFFDC2626) : parameterColor(m.code),
                 ),
               ],
             ),
@@ -776,9 +780,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w700,
-                color: bad
-                    ? const Color(0xFFBE123C)
-                    : const Color(0xFF047857),
+                color: bad ? const Color(0xFFBE123C) : const Color(0xFF047857),
               ),
             ),
           ],
@@ -1329,9 +1331,14 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                     style: const TextStyle(fontSize: 11, color: _muted),
                   ),
                   Text(
-                    'Dải an toàn: [${n(min)} – ${n(max)}] $unit · chờ ${r['cooldownMinutes']} phút',
+                    'Dải an toàn: [${n(min)} – ${n(max)}] $unit · chờ ${r['cooldownMinutes']}p · ≥${r['triggerAfterViolations'] ?? 2} lần · tối đa ${r['maxActionAttempts'] ?? 3}',
                     style: const TextStyle(fontSize: 11, color: _muted),
                   ),
+                  if (system)
+                    const Text(
+                      'Quy tắc do hệ thống quản lý. Xem ngưỡng trong hồ sơ canh tác của Zone.',
+                      style: TextStyle(fontSize: 11, color: _muted),
+                    ),
                   if (current != null)
                     Text(
                       'Thực tế: ${n(current)} $unit',
@@ -1699,6 +1706,12 @@ class _RuleEditorState extends State<_RuleEditor> {
     _cool = TextEditingController(
       text: r != null ? f(r['cooldownMinutes']) : '30',
     );
+    if (r?['triggerAfterViolations'] is num) {
+      _violationSamples.text = f(r!['triggerAfterViolations']);
+    }
+    if (r?['maxActionAttempts'] is num) {
+      _maxActions.text = f(r!['maxActionAttempts']);
+    }
     _durationCtrl = TextEditingController(text: '60');
     _actionCtrl = TextEditingController(text: r?['action']?.toString() ?? '');
     _loadZoneActuators();
@@ -1767,8 +1780,14 @@ class _RuleEditorState extends State<_RuleEditor> {
           _actionMode = act;
         }
         final dur = (linked['durationSeconds'] as num?)?.toInt();
-        _violationSamples.text = '${linked['requiredViolationSamples'] ?? 2}';
-        _maxActions.text = '${linked['maxActionsPerViolation'] ?? 3}';
+        if (widget.rule?['triggerAfterViolations'] is! num &&
+            linked['requiredViolationSamples'] is num) {
+          _violationSamples.text = '${linked['requiredViolationSamples']}';
+        }
+        if (widget.rule?['maxActionAttempts'] is! num &&
+            linked['maxActionsPerViolation'] is num) {
+          _maxActions.text = '${linked['maxActionsPerViolation']}';
+        }
         if (dur != null && dur > 0) {
           _durationCtrl.text = '$dur';
         }
@@ -1807,14 +1826,16 @@ class _RuleEditorState extends State<_RuleEditor> {
     final cool = int.tryParse(_cool.text.trim());
     final violationSamples = int.tryParse(_violationSamples.text.trim());
     final maxActions = int.tryParse(_maxActions.text.trim());
-    if (_selectedActuatorId?.isNotEmpty == true &&
-        (violationSamples == null ||
-            violationSamples < 1 ||
-            violationSamples > 100 ||
-            maxActions == null ||
-            maxActions < 1 ||
-            maxActions > 100)) {
-      setState(() => _error = 'Số mẫu và số lần hành động phải từ 1 đến 100.');
+    if (violationSamples == null ||
+        violationSamples < 1 ||
+        violationSamples > 100) {
+      setState(
+        () => _error = 'Số lần vượt ngưỡng kích hoạt phải từ 1 đến 100.',
+      );
+      return;
+    }
+    if (maxActions == null || maxActions < 1 || maxActions > 20) {
+      setState(() => _error = 'Số lần thử hành động tối đa phải từ 1 đến 20.');
       return;
     }
     if (_param == null) {
@@ -1858,6 +1879,8 @@ class _RuleEditorState extends State<_RuleEditor> {
           severity: _severity,
           cooldownMinutes: cool!,
           isActive: _active,
+          triggerAfterViolations: violationSamples,
+          maxActionAttempts: maxActions,
         );
       } else {
         final created = await AlertApi.createRule(
@@ -1867,6 +1890,8 @@ class _RuleEditorState extends State<_RuleEditor> {
           maxThreshold: max!,
           severity: _severity,
           cooldownMinutes: cool!,
+          triggerAfterViolations: violationSamples,
+          maxActionAttempts: maxActions,
         );
         alertRuleId = created['ruleId']?.toString() ?? '';
       }
@@ -1890,6 +1915,7 @@ class _RuleEditorState extends State<_RuleEditor> {
             'action': _actionMode,
             'durationSeconds': durSec,
             'priority': _severity == 'Critical' ? 1 : 2,
+            // Cho phép đánh giá lại sau khi một chu kỳ hành động kết thúc (khớp Web).
             'cooldownMinutes': cool,
             'enableRainDelay': true,
             'rainThresholdPercent': 70,
@@ -1972,381 +1998,649 @@ class _RuleEditorState extends State<_RuleEditor> {
     }
   }
 
+  InputDecoration _fieldDeco({
+    required String label,
+    String? hint,
+    String? helper,
+    String? suffix,
+  }) => InputDecoration(
+    labelText: label,
+    labelStyle: const TextStyle(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w500,
+      color: Color(0xFF475569),
+    ),
+    floatingLabelStyle: const TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: Color(0xFF0B5E56),
+    ),
+    hintText: hint,
+    hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+    helperText: helper,
+    helperMaxLines: 2,
+    helperStyle: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+    suffixText: suffix,
+    suffixStyle: const TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: Color(0xFF64748B),
+    ),
+    filled: true,
+    fillColor: Colors.white,
+    isDense: true,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Color(0xFF0B5E56), width: 1.5),
+    ),
+  );
+
+  Widget _formSection({
+    required IconData icon,
+    required String title,
+    required List<Widget> children,
+  }) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF8FAFC),
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: const Color(0xFFE2E8F0)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 15, color: const Color(0xFF0B5E56)),
+            const SizedBox(width: 6),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF334155),
+                letterSpacing: 0.4,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        ...children,
+      ],
+    ),
+  );
+
+  static const _inputTextStyle = TextStyle(
+    fontSize: 13.5,
+    fontWeight: FontWeight.w600,
+    color: Color(0xFF0F172A),
+  );
+
+  Color _severityDotColor(String key) => switch (key.toLowerCase()) {
+    'critical' => const Color(0xFFDC2626),
+    'info' => const Color(0xFF0284C7),
+    _ => const Color(0xFFD97706),
+  };
+
+  String _shortSeverityLabel(String key) => switch (key.toLowerCase()) {
+    'critical' => 'Nghiêm trọng',
+    'info' => 'Thông tin',
+    _ => 'Cảnh báo',
+  };
+
   @override
   Widget build(BuildContext context) {
     final avail = _available;
+    final maxH = MediaQuery.of(context).size.height * 0.88;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        18,
-        16,
-        18,
-        MediaQuery.of(context).viewInsets.bottom + 18,
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
-      child: SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxH),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              _editing
-                  ? 'Chỉnh sửa Quy tắc Cảnh báo Zone'
-                  : 'Thêm Quy tắc Cảnh báo Vi khí hậu Mới',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            // Drag handle
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(top: 10, bottom: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFCBD5E1),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
             ),
-            const SizedBox(height: 12),
-            if (!_editing && avail.isEmpty)
-              const Text(
-                'Zone chưa có ngưỡng của giai đoạn hiện tại (cần vụ đang canh tác) nên chưa thể tạo quy tắc.',
-                key: Key('editor_no_params'),
-                style: TextStyle(fontSize: 12, color: Color(0xFFB45309)),
-              )
-            else ...[
-              TextField(
-                key: const Key('rule_name'),
-                controller: _nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Tên Quy tắc Cảnh báo *',
-                  hintText: 'Ví dụ: Đất quá khô – Bật máy bơm nhỏ giọt',
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
+            // Sheet Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 8, 10),
+              child: Row(
                 children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      key: const Key('rule_param'),
-                      isExpanded: true,
-                      initialValue: _param,
-                      decoration: const InputDecoration(
-                        labelText: 'Tham số Cảm biến *',
-                        border: OutlineInputBorder(),
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 10,
-                        ),
-                      ),
-                      items: [
-                        for (final code in {?_param, ...avail.keys})
-                          DropdownMenuItem(
-                            value: code,
-                            child: Text(
-                              parameterLabel(code),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: _editing
-                          ? null
-                          : (v) => setState(() {
-                              _param = v;
-                              final h = v == null ? null : avail[v];
-                              if (h != null) {
-                                _min.text = h.min == h.min.roundToDouble()
-                                    ? '${h.min.toInt()}'
-                                    : '${h.min}';
-                                _max.text = h.max == h.max.roundToDouble()
-                                    ? '${h.max.toInt()}'
-                                    : '${h.max}';
-                              }
-                              if (_nameCtrl.text.isEmpty ||
-                                  _nameCtrl.text.endsWith(
-                                    ' - Cảnh báo ngưỡng',
-                                  )) {
-                                _nameCtrl.text = v != null
-                                    ? '${parameterLabel(v)} - Cảnh báo ngưỡng'
-                                    : '';
-                              }
-                            }),
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.tune_rounded,
+                      size: 18,
+                      color: Color(0xFF0B5E56),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: DropdownButtonFormField<String>(
-                      key: const Key('rule_severity'),
-                      isExpanded: true,
-                      initialValue: _severity,
-                      decoration: const InputDecoration(
-                        labelText: 'Mức độ Nghiêm trọng *',
-                        border: OutlineInputBorder(),
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 10,
-                        ),
-                      ),
-                      items: [
-                        for (final e in alertSeverityFormLabels.entries)
-                          DropdownMenuItem(
-                            value: e.key,
-                            child: Text(
-                              e.value,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _editing
+                              ? 'Chỉnh sửa Quy tắc Cảnh báo'
+                              : 'Thêm Quy tắc Cảnh báo Mới',
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
                           ),
-                      ],
-                      onChanged: (v) =>
-                          setState(() => _severity = v ?? _severity),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const Key('rule_min'),
-                      controller: _min,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: 'Ngưỡng MIN (Dưới ngưỡng kích hoạt)',
-                        suffixText: _param == null
-                            ? null
-                            : parameterUnit(_param!),
-                        border: const OutlineInputBorder(),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
                         ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      key: const Key('rule_max'),
-                      controller: _max,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: 'Ngưỡng MAX (Vượt ngưỡng kích hoạt)',
-                        suffixText: _param == null
-                            ? null
-                            : parameterUnit(_param!),
-                        border: const OutlineInputBorder(),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              KeyedSubtree(
-                key: const Key('rule_actuator'),
-                child: DropdownButtonFormField<String?>(
-                  key: _actuatorFieldKey,
-                  isExpanded: true,
-                  initialValue: _selectedActuatorId,
-                  decoration: InputDecoration(
-                    labelText: 'Thiết bị chấp hành khi vi phạm',
-                    border: const OutlineInputBorder(),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 10,
-                    ),
-                    helperText: _zoneActuators.isEmpty
-                        ? (_loadingActuators
-                              ? 'Đang tải thiết bị...'
-                              : 'Zone chưa có relay (vẫn lưu cảnh báo bình thường)')
-                        : 'Tự động kích hoạt khi vi phạm ngưỡng MIN/MAX',
-                  ),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text(
-                        '-- Chọn thiết bị điều khiển của Zone --',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    for (final a in _zoneActuators)
-                      DropdownMenuItem<String?>(
-                        value: a.actuatorId,
-                        child: Text(
-                          'Thiết bị ${a.name.isNotEmpty ? a.name : switch (a.actuatorType.toUpperCase()) {
-                                  'PUMP' => 'Máy bơm',
-                                  'VALVE' => 'Van tưới',
-                                  'FAN' => 'Quạt',
-                                  'GROW_LIGHT' || 'LIGHT' => 'Đèn trồng cây',
-                                  _ => 'Chấp hành',
-                                }} - Kênh ${a.relayChannel ?? 1}',
+                        Text(
+                          widget.zone.name,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (v) => setState(() => _selectedActuatorId = v),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: KeyedSubtree(
-                      key: const Key('rule_action_mode'),
-                      child: DropdownButtonFormField<String>(
-                        key: _actionModeFieldKey,
-                        isExpanded: true,
-                        initialValue: _actionMode,
-                        decoration: const InputDecoration(
-                          labelText: 'Lệnh',
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 10,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xFF64748B),
                           ),
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'TurnOn',
-                            child: Text('Bật relay'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'TurnOff',
-                            child: Text('Tắt relay'),
-                          ),
-                        ],
-                        onChanged: (v) =>
-                            setState(() => _actionMode = v ?? 'TurnOn'),
-                      ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      key: const Key('rule_duration'),
-                      controller: _durationCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Thời gian chạy (giây)',
-                        border: OutlineInputBorder(),
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                key: const Key('rule_action_desc'),
-                controller: _actionCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Mô tả hành động',
-                  hintText: 'Ví dụ: Bật quạt đối lưu & Phun sương',
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                ),
-              ),
-              if (_selectedActuatorId?.isNotEmpty == true) ...[
-                const SizedBox(height: 12),
-                TextField(
-                  key: const Key('rule_violation_samples'),
-                  controller: _violationSamples,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Số mẫu vượt ngưỡng liên tiếp',
-                    helperText: 'Số mẫu cần ghi nhận trước khi chạy relay.',
-                    helperMaxLines: 2,
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  key: const Key('rule_max_actions'),
-                  controller: _maxActions,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Số lần hành động tối đa',
-                    helperText: 'Giới hạn số lệnh trong một đợt vi phạm.',
-                    helperMaxLines: 2,
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 10),
-              TextField(
-                key: const Key('rule_cooldown'),
-                controller: _cool,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Thời gian chờ theo quy tắc (phút, 1–1440)',
-                  helperText: 'Áp dụng cho cảnh báo và lần chạy relay kế tiếp.',
-                  helperMaxLines: 2,
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                ),
-              ),
-              if (_editing)
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Đang bật', style: TextStyle(fontSize: 13)),
-                  value: _active,
-                  onChanged: (v) => setState(() => _active = v),
-                ),
-            ],
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  _error!,
-                  key: const Key('rule_error'),
-                  style: const TextStyle(
-                    color: Color(0xFFDC2626),
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
+                  IconButton(
+                    tooltip: 'Đóng',
                     onPressed: _saving
                         ? null
                         : () => Navigator.pop(context, false),
-                    child: const Text('Hủy'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton(
-                    key: const Key('rule_save'),
-                    onPressed:
-                        _saving ||
-                            _loadingActuators ||
-                            _linkageError != null ||
-                            (!_editing && avail.isEmpty)
-                        ? null
-                        : _save,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        _saving ? 'Đang lưu...' : 'Lưu Quy tắc Cảnh báo',
-                        maxLines: 1,
-                      ),
+                    icon: const Icon(
+                      Icons.close,
+                      size: 20,
+                      color: Color(0xFF64748B),
                     ),
                   ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: Color(0xFFE2E8F0)),
+            // Scrollable Form Body
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (!_editing && avail.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFFDE68A)),
+                        ),
+                        child: const Text(
+                          'Zone chưa có ngưỡng của giai đoạn hiện tại (cần vụ đang canh tác) nên chưa thể tạo quy tắc.',
+                          key: Key('editor_no_params'),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFF92400E),
+                          ),
+                        ),
+                      )
+                    else ...[
+                      // ── Section 1: Ngưỡng cảnh báo ──
+                      _formSection(
+                        icon: Icons.sensors_rounded,
+                        title: 'NGƯỠNG CẢNH BÁO',
+                        children: [
+                          TextField(
+                            key: const Key('rule_name'),
+                            controller: _nameCtrl,
+                            style: _inputTextStyle,
+                            decoration: _fieldDeco(
+                              label: 'Tên quy tắc *',
+                              hint: 'VD: Đất quá khô – Bật bơm nhỏ giọt',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  key: const Key('rule_param'),
+                                  isExpanded: true,
+                                  initialValue: _param,
+                                  style: _inputTextStyle,
+                                  decoration: _fieldDeco(label: 'Tham số *'),
+                                  items: [
+                                    for (final code in {?_param, ...avail.keys})
+                                      DropdownMenuItem(
+                                        value: code,
+                                        child: Text(
+                                          parameterLabel(code),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                  ],
+                                  onChanged: _editing
+                                      ? null
+                                      : (v) => setState(() {
+                                          _param = v;
+                                          final h = v == null ? null : avail[v];
+                                          if (h != null) {
+                                            _min.text =
+                                                h.min == h.min.roundToDouble()
+                                                ? '${h.min.toInt()}'
+                                                : '${h.min}';
+                                            _max.text =
+                                                h.max == h.max.roundToDouble()
+                                                ? '${h.max.toInt()}'
+                                                : '${h.max}';
+                                          }
+                                          if (_nameCtrl.text.isEmpty ||
+                                              _nameCtrl.text.endsWith(
+                                                ' - Cảnh báo ngưỡng',
+                                              )) {
+                                            _nameCtrl.text = v != null
+                                                ? '${parameterLabel(v)} - Cảnh báo ngưỡng'
+                                                : '';
+                                          }
+                                        }),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  key: const Key('rule_severity'),
+                                  isExpanded: true,
+                                  initialValue: _severity,
+                                  style: _inputTextStyle,
+                                  decoration: _fieldDeco(label: 'Mức độ *'),
+                                  selectedItemBuilder: (ctx) => [
+                                    for (final e
+                                        in alertSeverityFormLabels.entries)
+                                      Row(
+                                        children: [
+                                          Container(
+                                            width: 7,
+                                            height: 7,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: _severityDotColor(e.key),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              _shortSeverityLabel(e.key),
+                                              overflow: TextOverflow.ellipsis,
+                                              style: _inputTextStyle,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                  ],
+                                  items: [
+                                    for (final e
+                                        in alertSeverityFormLabels.entries)
+                                      DropdownMenuItem(
+                                        value: e.key,
+                                        child: Text(
+                                          e.value,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                  ],
+                                  onChanged: (v) => setState(
+                                    () => _severity = v ?? _severity,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  key: const Key('rule_min'),
+                                  controller: _min,
+                                  style: _inputTextStyle,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                        signed: true,
+                                      ),
+                                  decoration: _fieldDeco(
+                                    label: 'Ngưỡng MIN',
+                                    suffix: _param == null
+                                        ? null
+                                        : parameterUnit(_param!),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  key: const Key('rule_max'),
+                                  controller: _max,
+                                  style: _inputTextStyle,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                        signed: true,
+                                      ),
+                                  decoration: _fieldDeco(
+                                    label: 'Ngưỡng MAX',
+                                    suffix: _param == null
+                                        ? null
+                                        : parameterUnit(_param!),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      // ── Section 2: Hành động tự động ──
+                      _formSection(
+                        icon: Icons.bolt_rounded,
+                        title: 'HÀNH ĐỘNG TỰ ĐỘNG (TÙY CHỌN)',
+                        children: [
+                          KeyedSubtree(
+                            key: const Key('rule_actuator'),
+                            child: DropdownButtonFormField<String?>(
+                              key: _actuatorFieldKey,
+                              isExpanded: true,
+                              initialValue: _selectedActuatorId,
+                              style: _inputTextStyle,
+                              decoration: _fieldDeco(
+                                label: 'Thiết bị chấp hành',
+                                helper: _zoneActuators.isEmpty
+                                    ? (_loadingActuators
+                                          ? 'Đang tải thiết bị...'
+                                          : 'Zone chưa có relay (vẫn lưu cảnh báo bình thường)')
+                                    : 'Tự động kích hoạt khi vượt ngưỡng MIN/MAX',
+                              ),
+                              items: [
+                                const DropdownMenuItem<String?>(
+                                  value: null,
+                                  child: Text(
+                                    'Không gán thiết bị (chỉ cảnh báo)',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ),
+                                for (final a in _zoneActuators)
+                                  DropdownMenuItem<String?>(
+                                    value: a.actuatorId,
+                                    child: Text(
+                                      '${a.name.isNotEmpty ? a.name : switch (a.actuatorType.toUpperCase()) {
+                                              'PUMP' => 'Máy bơm',
+                                              'VALVE' => 'Van tưới',
+                                              'FAN' => 'Quạt',
+                                              'GROW_LIGHT' || 'LIGHT' => 'Đèn trồng cây',
+                                              _ => 'Chấp hành',
+                                            }} · Kênh ${a.relayChannel ?? 1}',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (v) =>
+                                  setState(() => _selectedActuatorId = v),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: KeyedSubtree(
+                                  key: const Key('rule_action_mode'),
+                                  child: DropdownButtonFormField<String>(
+                                    key: _actionModeFieldKey,
+                                    isExpanded: true,
+                                    initialValue: _actionMode,
+                                    style: _inputTextStyle,
+                                    decoration: _fieldDeco(label: 'Lệnh'),
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'TurnOn',
+                                        child: Text('Bật relay'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'TurnOff',
+                                        child: Text('Tắt relay'),
+                                      ),
+                                    ],
+                                    onChanged: (v) => setState(
+                                      () => _actionMode = v ?? 'TurnOn',
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  key: const Key('rule_duration'),
+                                  controller: _durationCtrl,
+                                  style: _inputTextStyle,
+                                  keyboardType: TextInputType.number,
+                                  decoration: _fieldDeco(
+                                    label: 'Thời lượng',
+                                    suffix: 'giây',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            key: const Key('rule_action_desc'),
+                            controller: _actionCtrl,
+                            style: _inputTextStyle,
+                            decoration: _fieldDeco(
+                              label: 'Mô tả hành động',
+                              hint: 'VD: Bật quạt đối lưu & phun sương',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      // ── Section 3: Chống nhiễu & Chu kỳ ──
+                      _formSection(
+                        icon: Icons.timer_outlined,
+                        title: 'CHỐNG NHIỄU & CHU KỲ',
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  key: const Key('rule_violation_samples'),
+                                  controller: _violationSamples,
+                                  style: _inputTextStyle,
+                                  keyboardType: TextInputType.number,
+                                  decoration: _fieldDeco(
+                                    label: 'Vượt ngưỡng (1–100)',
+                                    helper: 'Số mẫu liên tiếp để kích hoạt.',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  key: const Key('rule_max_actions'),
+                                  controller: _maxActions,
+                                  style: _inputTextStyle,
+                                  keyboardType: TextInputType.number,
+                                  decoration: _fieldDeco(
+                                    label: 'Thử tối đa (1–20)',
+                                    helper: 'Số lệnh tối đa mỗi đợt.',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            key: const Key('rule_cooldown'),
+                            controller: _cool,
+                            style: _inputTextStyle,
+                            keyboardType: TextInputType.number,
+                            decoration: _fieldDeco(
+                              label: 'Thời gian chờ (1–1440)',
+                              suffix: 'phút',
+                              helper:
+                                  'Áp dụng cho cảnh báo và lần chạy relay kế tiếp.',
+                            ),
+                          ),
+                          if (_editing) ...[
+                            const SizedBox(height: 4),
+                            Material(
+                              type: MaterialType.transparency,
+                              child: SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                activeThumbColor: const Color(0xFF0B5E56),
+                                title: const Text(
+                                  'Đang bật quy tắc',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                                value: _active,
+                                onChanged: (v) => setState(() => _active = v),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                    if (_error != null)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(top: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFFECACA)),
+                        ),
+                        child: Text(
+                          _error!,
+                          key: const Key('rule_error'),
+                          style: const TextStyle(
+                            color: Color(0xFFB91C1C),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              ],
+              ),
+            ),
+            // Sticky Bottom CTA Bar
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: SizedBox(
+                        height: 46,
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF475569),
+                            side: const BorderSide(color: Color(0xFFCBD5E1)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: _saving
+                              ? null
+                              : () => Navigator.pop(context, false),
+                          child: const Text(
+                            'Hủy',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 3,
+                      child: SizedBox(
+                        height: 46,
+                        child: FilledButton(
+                          key: const Key('rule_save'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF0B5E56),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed:
+                              _saving ||
+                                  _loadingActuators ||
+                                  _linkageError != null ||
+                                  (!_editing && avail.isEmpty)
+                              ? null
+                              : _save,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              _saving ? 'Đang lưu...' : 'Lưu Quy tắc Cảnh báo',
+                              maxLines: 1,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
         ),

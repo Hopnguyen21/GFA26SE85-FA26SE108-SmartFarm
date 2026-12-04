@@ -201,8 +201,12 @@ class _ReportsSeasonsTabState extends State<ReportsSeasonsTab> {
   Widget _buildSeasonCard(BuildContext context, Map<String, dynamic> s) {
     final name = '${s['name'] ?? 'Vụ mùa'}';
     final cropName = displayCropName('${s['cropName'] ?? 'Cây trồng'}');
-    final profileName = displayProfileName('${s['growthProfileName'] ?? 'Quy trình canh tác'}');
-    final stageName = displayStageName('${s['currentGrowthStageName'] ?? 'Giai đoạn'}');
+    final profileName = displayProfileName(
+      '${s['growthProfileName'] ?? 'Quy trình canh tác'}',
+    );
+    final stageName = displayStageName(
+      '${s['currentGrowthStageName'] ?? 'Giai đoạn'}',
+    );
     final status = '${s['status'] ?? '—'}';
     final zoneId = '${s['zoneId'] ?? ''}';
     final startDate = _fmtDate(s['startDate']);
@@ -383,7 +387,7 @@ class _ReportsSeasonsTabState extends State<ReportsSeasonsTab> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Tiến độ canh tác: Ngày ${progress.day} / ${progress.totalDays} ngày (${progress.percent}%)',
+                      'Tiến độ thời gian: Ngày ${progress.day}/${progress.totalDays} · ${progress.percent}% đã qua',
                       style: const TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -497,6 +501,7 @@ class _ReportsSeasonsTabState extends State<ReportsSeasonsTab> {
                       zoneId: zoneId,
                       zoneName: zoneName,
                       cropLabel: cropName,
+                      seasonId: harvestSeasonId(s),
                     ),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 10),

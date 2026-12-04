@@ -54,38 +54,42 @@ List<InlineSpan> parseAiMarkdownSpans(String text, TextStyle baseStyle) {
   var lastIndex = 0;
   for (final match in regex.allMatches(text)) {
     if (match.start > lastIndex) {
-      spans.add(TextSpan(
-        text: text.substring(lastIndex, match.start),
-        style: baseStyle,
-      ));
+      spans.add(
+        TextSpan(
+          text: text.substring(lastIndex, match.start),
+          style: baseStyle,
+        ),
+      );
     }
     if (match.group(2) != null) {
-      spans.add(TextSpan(
-        text: match.group(2),
-        style: baseStyle.copyWith(fontWeight: FontWeight.bold),
-      ));
-    } else if (match.group(4) != null) {
-      spans.add(TextSpan(
-        text: match.group(4),
-        style: baseStyle.copyWith(
-          fontFamily: 'monospace',
-          backgroundColor: const Color(0x1A000000),
+      spans.add(
+        TextSpan(
+          text: match.group(2),
+          style: baseStyle.copyWith(fontWeight: FontWeight.bold),
         ),
-      ));
+      );
+    } else if (match.group(4) != null) {
+      spans.add(
+        TextSpan(
+          text: match.group(4),
+          style: baseStyle.copyWith(
+            fontFamily: 'monospace',
+            backgroundColor: const Color(0x1A000000),
+          ),
+        ),
+      );
     }
     lastIndex = match.end;
   }
   if (lastIndex < text.length) {
-    spans.add(TextSpan(
-      text: text.substring(lastIndex),
-      style: baseStyle,
-    ));
+    spans.add(TextSpan(text: text.substring(lastIndex), style: baseStyle));
   }
   return spans;
 }
 
 /// Nhãn trạng thái lệnh điều khiển sau khi Owner duyệt khuyến nghị (khớp `COMMAND_LABEL` trên web).
 const Map<String, String> aiCommandLabels = {
+  'Unverified': 'Chưa xác minh được lệnh. Xem lịch sử điều khiển.',
   'Pending': 'Lệnh đang chờ gửi',
   'Sent': 'Đã gửi lệnh, chờ thiết bị xác nhận',
   'Acknowledged': 'Thiết bị đã xác nhận lệnh',

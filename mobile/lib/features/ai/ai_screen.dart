@@ -38,22 +38,30 @@ class _AiAssistantScreenState extends State<AiAssistantScreen>
   final List<Timer> _pollTimers = [];
 
   // Gợi ý nhanh: nhãn ngắn hiển thị, câu hỏi đầy đủ gửi cho AI (như web).
-  static const List<(String, String)> _quickPrompts = [
+  static const List<(IconData, String, String)> _quickPrompts = [
     (
-      '💧 Nhu cầu tưới',
+      Icons.water_drop_outlined,
+      'Nhu cầu tưới',
       'Nhiệt độ và độ ẩm đất hiện tại thế nào, có cần kích hoạt tưới nhỏ giọt không?',
     ),
     (
-      '🐛 Sâu bệnh hại',
+      Icons.bug_report_outlined,
+      'Sâu bệnh hại',
       'Cây trồng ở giai đoạn hiện tại có nguy cơ mắc bệnh gì và cách phòng trừ IPM theo VietGAP?',
     ),
     (
-      '🌤️ Thời tiết',
+      Icons.cloud_outlined,
+      'Thời tiết',
       'Thời tiết dự báo tiếp theo có thích hợp cho sự phát triển của cây không?',
     ),
-    ('⏰ Lịch tưới', 'Có lịch tưới tự động nào sắp chạy trong hôm nay không?'),
     (
-      '🌧️ Hoãn tưới khi mưa',
+      Icons.schedule,
+      'Lịch tưới',
+      'Có lịch tưới tự động nào sắp chạy trong hôm nay không?',
+    ),
+    (
+      Icons.umbrella_outlined,
+      'Hoãn tưới khi mưa',
       'Với xác suất mưa ngoài trời hiện tại, lịch tưới và luật tự động của Zone có bị tạm hoãn không?',
     ),
   ];

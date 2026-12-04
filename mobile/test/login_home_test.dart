@@ -77,6 +77,21 @@ void main() {
     }, () => MockClient(handler));
   }
 
+  testWidgets('chuyển Deployment rồi trở lại Local đổi đúng máy chủ', (
+    tester,
+  ) async {
+    ApiService.setBaseUrl(ApiService.defaultBaseUrl);
+    addTearDown(() => ApiService.setBaseUrl(ApiService.defaultBaseUrl));
+    await pumpLogin(tester);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Deployment'));
+    await tester.pumpAndSettle();
+    expect(ApiService.baseUrl, 'http://160.191.50.86');
+    expect(loginPosts, isEmpty);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Local'));
+    await tester.pumpAndSettle();
+    expect(ApiService.baseUrl, ApiService.defaultBaseUrl);
+  });
+
   testWidgets('đăng nhập: bố cục và chữ như web', (tester) async {
     await pumpLogin(tester);
     expect(find.text('SmartFarm SaaS'), findsOneWidget);
@@ -240,9 +255,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await http.runWithClient(() async {
-        await tester.pumpWidget(
-          const MaterialApp(home: AppEntryPoint()),
-        );
+        await tester.pumpWidget(const MaterialApp(home: AppEntryPoint()));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
         await tester.pump(const Duration(milliseconds: 100));

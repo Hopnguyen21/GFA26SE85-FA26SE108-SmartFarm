@@ -21,6 +21,8 @@ abstract final class AlertApi {
     required double maxThreshold,
     required String severity,
     required int cooldownMinutes,
+    int triggerAfterViolations = 2,
+    int maxActionAttempts = 3,
   }) async => Map<String, dynamic>.from(
     ApiService._decodeUtf8OrThrow(
           await ApiService._postWithAuth(
@@ -31,6 +33,8 @@ abstract final class AlertApi {
               'maxThreshold': maxThreshold,
               'severity': severity,
               'cooldownMinutes': cooldownMinutes,
+              'triggerAfterViolations': triggerAfterViolations,
+              'maxActionAttempts': maxActionAttempts,
               'isActive': true,
             },
           ),
@@ -47,6 +51,8 @@ abstract final class AlertApi {
     required String severity,
     required int cooldownMinutes,
     required bool isActive,
+    int triggerAfterViolations = 2,
+    int maxActionAttempts = 3,
   }) async => Map<String, dynamic>.from(
     ApiService._decodeUtf8OrThrow(
           await ApiService._putWithAuth(
@@ -57,6 +63,8 @@ abstract final class AlertApi {
               'maxThreshold': maxThreshold,
               'severity': severity,
               'cooldownMinutes': cooldownMinutes,
+              'triggerAfterViolations': triggerAfterViolations,
+              'maxActionAttempts': maxActionAttempts,
               'isActive': isActive,
             },
           ),

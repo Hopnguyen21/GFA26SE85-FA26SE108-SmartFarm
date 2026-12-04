@@ -51,8 +51,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final farmProvider = Provider.of<FarmProvider>(context);
     final zone = farmProvider.currentZone;
-    final unreadAlerts = farmProvider.openAlertCount;
-    final unreadTotal = unreadAlerts + farmProvider.unreadNotificationCount;
+    final unreadTotal = farmProvider.unreadBellCount;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),

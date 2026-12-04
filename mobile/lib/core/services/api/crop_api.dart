@@ -27,7 +27,6 @@ abstract final class CropApi {
     required double actualYieldKg,
     DateTime? actualEndDate,
     String? notes,
-    bool markCompleted = false,
   }) async {
     final data = ApiService._decodeOrThrow(
       await ApiService._putWithAuth(
@@ -37,7 +36,27 @@ abstract final class CropApi {
           if (actualEndDate != null)
             'actualEndDate': ApiService._isoDate(actualEndDate),
           if (notes != null && notes.isNotEmpty) 'notes': notes,
-          'markCompleted': markCompleted,
+        },
+      ),
+    );
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
+  }
+
+  /// PUT /zones/{z}/planting-seasons/{s}/close (Owner): đóng vụ. Không gửi sản lượng thì giữ số đã lưu.
+  static Future<Map<String, dynamic>> closeSeason(
+    String zoneId,
+    String seasonId, {
+    required DateTime actualEndDate,
+    double? actualYieldKg,
+    String? notes,
+  }) async {
+    final data = ApiService._decodeOrThrow(
+      await ApiService._putWithAuth(
+        '${ApiService.baseUrl}/api/v1/zones/$zoneId/planting-seasons/$seasonId/close',
+        {
+          'actualEndDate': ApiService._isoDate(actualEndDate),
+          'actualYieldKg': ?actualYieldKg,
+          if (notes != null && notes.isNotEmpty) 'notes': notes,
         },
       ),
     );

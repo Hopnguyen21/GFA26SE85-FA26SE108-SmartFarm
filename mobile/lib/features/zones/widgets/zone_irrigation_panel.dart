@@ -63,9 +63,7 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
     if (!mounted) return;
     try {
       unawaited(
-        context.read<FarmProvider>().fetchSchedules(
-          zoneId: widget.zone.zoneId,
-        ),
+        context.read<FarmProvider>().fetchSchedules(zoneId: widget.zone.zoneId),
       );
     } catch (_) {
       // Bỏ qua nếu widget test không bọc FarmProvider.
@@ -365,11 +363,15 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
                               final picked = await showWheelTimePicker(
                                 ctx,
                                 initialTime: TimeOfDay(
-                                  hour: (int.tryParse(p.first) ?? 6).clamp(0, 23),
-                                  minute: (p.length > 1
-                                          ? (int.tryParse(p[1]) ?? 30)
-                                          : 30)
-                                      .clamp(0, 59),
+                                  hour: (int.tryParse(p.first) ?? 6).clamp(
+                                    0,
+                                    23,
+                                  ),
+                                  minute:
+                                      (p.length > 1
+                                              ? (int.tryParse(p[1]) ?? 30)
+                                              : 30)
+                                          .clamp(0, 59),
                                 ),
                                 title: 'Chọn giờ bắt đầu',
                               );
@@ -453,7 +455,8 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
                       }
                       if (parseHhmm(timeText) == null) {
                         setLocal(
-                          () => error = 'Giờ tưới phải theo định dạng HH:mm (vd. 06:30).',
+                          () => error =
+                              'Giờ tưới phải theo định dạng HH:mm (vd. 06:30).',
                         );
                         return;
                       }
@@ -466,8 +469,8 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
                       if (rainDelay &&
                           (rain == null || rain < 0 || rain > 100)) {
                         setLocal(
-                          () => error =
-                              'Ngưỡng xác suất mưa phải từ 0 đến 100%.',
+                          () =>
+                              error = 'Ngưỡng xác suất mưa phải từ 0 đến 100%.',
                         );
                         return;
                       }
@@ -862,31 +865,12 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. Lịch khuyến nghị của hồ sơ đang gắn trên Zone
-        const Text(
-          'Lịch khuyến nghị của hồ sơ (gắn trên Zone)',
-          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-        ),
-        if (_loadedProfileId == null)
-          const _Note(
-            'Zone chưa gắn hồ sơ canh tác nên chưa có lịch khuyến nghị. Gắn hồ sơ ở mục "Cây trồng & hồ sơ canh tác" phía trên.',
-          )
-        else if (_profileError != null)
-          _error('Không tải được lịch của hồ sơ: $_profileError')
-        else if (ps != null)
-          ProfileIrrigationView(
-            schedule: ps,
-            busy: _busy,
-            onEdit: ps.isEditable ? _editStage : null,
-          ),
-        const SizedBox(height: 12),
-
-        // 2. Lịch đang áp dụng cho Zone
+        // Lịch đang áp dụng cho Zone
         Row(
           children: [
             const Expanded(
               child: Text(
-                'Lịch đang áp dụng cho thiết bị của Zone (ControlSchedule)',
+                'Lịch đang áp dụng cho Zone',
                 style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
               ),
             ),
@@ -939,7 +923,7 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                s.name,
+                                zoneIrrigationScheduleLabel(s.name),
                                 style: const TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
@@ -1004,7 +988,7 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
             ),
         const SizedBox(height: 12),
 
-        // 2b. Lịch tùy chỉnh theo ngày của vụ (lưu trên máy chủ, dùng chung với web)
+        // Lịch tùy chỉnh theo ngày của vụ (lưu trên máy chủ, dùng chung với web)
         const Text(
           'Lịch tưới tùy chỉnh theo ngày của vụ',
           style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
@@ -1118,6 +1102,26 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
               label: const Text('Đồng bộ từ Thư viện Cây'),
             ),
           ),
+        const SizedBox(height: 12),
+        // Lịch khuyến nghị của hồ sơ đang gắn trên Zone
+        const Text(
+          'Lịch khuyến nghị của hồ sơ (gắn trên Zone)',
+          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+        ),
+        if (_loadedProfileId == null)
+          const _Note(
+            'Zone chưa gắn hồ sơ canh tác nên chưa có lịch khuyến nghị. Gắn hồ sơ ở mục "Cây trồng & hồ sơ canh tác" phía trên.',
+          )
+        else if (_profileError != null)
+          _error('Không tải được lịch của hồ sơ: $_profileError')
+        else if (ps != null)
+          ProfileIrrigationView(
+            schedule: ps,
+            busy: _busy,
+            onEdit: ps.isEditable ? _editStage : null,
+          ),
+        const SizedBox(height: 12),
+
         if (_message != null) _Note(_message!),
         if (_problem != null) ...[
           _error(_problem!.message),

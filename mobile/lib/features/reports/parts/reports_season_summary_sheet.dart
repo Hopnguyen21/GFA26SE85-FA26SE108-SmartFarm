@@ -13,6 +13,7 @@ Future<void> showZoneSeasonSummarySheet(
   required String zoneId,
   required String zoneName,
   String? cropLabel,
+  String? seasonId, // null → vụ đang chạy (hoặc mới nhất) của Zone
 }) {
   return showModalBottomSheet(
     context: context,
@@ -22,6 +23,7 @@ Future<void> showZoneSeasonSummarySheet(
       zoneId: zoneId,
       zoneName: zoneName,
       cropLabel: cropLabel,
+      seasonId: seasonId,
     ),
   );
 }
@@ -30,11 +32,13 @@ class _ZoneSeasonSummarySheet extends StatefulWidget {
   final String zoneId;
   final String zoneName;
   final String? cropLabel;
+  final String? seasonId;
 
   const _ZoneSeasonSummarySheet({
     required this.zoneId,
     required this.zoneName,
     this.cropLabel,
+    this.seasonId,
   });
 
   @override
@@ -60,7 +64,10 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
       _error = null;
     });
     try {
-      final res = await ReportApi.getZoneSeasonSummaryReport(widget.zoneId);
+      final res = await ReportApi.getZoneSeasonSummaryReport(
+        widget.zoneId,
+        seasonId: widget.seasonId,
+      );
       if (!mounted) return;
       setState(() => _data = res);
     } catch (e) {
@@ -86,6 +93,7 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
     try {
       final bytes = await ReportApi.downloadZoneSeasonReportExcel(
         widget.zoneId,
+        seasonId: widget.seasonId,
       );
       final seasonName = _data?['seasonName'] ?? 'mua-vu';
       final safeName =
@@ -276,7 +284,9 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
   Widget _buildReportContent(ScrollController scrollController) {
     final d = _data!;
     final seasonName = '${d['seasonName'] ?? '—'}';
-    final cropName = displayCropName('${d['cropName'] ?? widget.cropLabel ?? 'Cây trồng'}');
+    final cropName = displayCropName(
+      '${d['cropName'] ?? widget.cropLabel ?? 'Cây trồng'}',
+    );
     final varietyName = d['varietyName'] as String?;
     final growthStageName = displayStageName('${d['growthStageName'] ?? '—'}');
     final status = '${d['status'] ?? '—'}';

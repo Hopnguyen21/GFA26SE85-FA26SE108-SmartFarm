@@ -439,7 +439,7 @@ void main() {
         await seconds(t, 20);
         expect(find.text('Trong ngưỡng'), findsNothing);
         expect(find.text('Số đo cũ'), findsOneWidget);
-        expect(find.textContaining('Telemetry đã cũ'), findsOneWidget);
+        expect(find.textContaining('Số đo đã cũ'), findsWidgets);
         telemetryCode = 200;
         await seconds(t, 6);
         expect(find.text('Trong ngưỡng'), findsOneWidget);

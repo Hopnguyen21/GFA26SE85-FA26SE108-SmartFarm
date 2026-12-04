@@ -407,7 +407,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Hiện đầy đủ các trường Relay, Lệnh, Thời gian chạy và Mô tả hành động ngay trong chế độ Chỉnh sửa
-      expect(find.text('Chỉnh sửa Quy tắc Cảnh báo Zone'), findsOneWidget);
+      expect(find.text('Chỉnh sửa Quy tắc Cảnh báo'), findsOneWidget);
       expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
       expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
       expect(find.byKey(const Key('rule_duration')), findsOneWidget);

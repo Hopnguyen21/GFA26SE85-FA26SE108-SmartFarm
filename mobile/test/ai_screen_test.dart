@@ -287,7 +287,7 @@ void main() {
   ) async {
     await run(t, (p) async {
       expect(t.takeException(), isNull);
-      expect(find.text('🌤️ Thời tiết'), findsNothing);
+      expect(find.text('Thời tiết'), findsNothing);
     }, size: const Size(400, 621));
   });
 
@@ -420,6 +420,21 @@ void main() {
       });
     },
   );
+
+  testWidgets('hết lượt kiểm tra mà lệnh vẫn chờ: báo chưa xác minh', (
+    t,
+  ) async {
+    logStatus = 'Sent';
+    await run(t, (p) async {
+      await t.tap(find.text('Duyệt bật bơm (5p)'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('Đã gửi lệnh, chờ thiết bị xác nhận'), findsOneWidget);
+      await t.pump(const Duration(seconds: 51));
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.textContaining('Chưa xác minh được lệnh'), findsOneWidget);
+    });
+  });
 
   testWidgets(
     'duyệt bị chặn an toàn (409): báo lý do thật, không báo đã chạy',
@@ -683,8 +698,8 @@ void main() {
     t,
   ) async {
     await run(t, (p) async {
-      await t.ensureVisible(find.text('🌤️ Thời tiết'));
-      await t.tap(find.text('🌤️ Thời tiết'));
+      await t.ensureVisible(find.text('Thời tiết'));
+      await t.tap(find.text('Thời tiết'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 50));
       final q = posts.firstWhere((x) => x['path'] == '/api/v1/zones/z1/ai/ask');
@@ -695,8 +710,8 @@ void main() {
       expect(find.textContaining('giữ lịch tưới hiện tại'), findsOneWidget);
 
       askCode = 503;
-      await t.ensureVisible(find.text('⏰ Lịch tưới'));
-      await t.tap(find.text('⏰ Lịch tưới'));
+      await t.ensureVisible(find.text('Lịch tưới'));
+      await t.tap(find.text('Lịch tưới'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 50));
       expect(find.text('AI tạm thời quá tải.'), findsOneWidget);
