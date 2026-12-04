@@ -45,6 +45,7 @@ extension _ContractsDepreciationScreenStateDepreciationsTab
       }
       return true;
     }).toList();
+    final zone = _zoneForAction(_selectedZoneId);
 
     return RefreshIndicator(
       onRefresh: _loadData,
@@ -53,6 +54,15 @@ extension _ContractsDepreciationScreenStateDepreciationsTab
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
         children: [
+          if (isOwner && zone != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: () => _openIotEstimate(zone),
+                icon: const Icon(Icons.grid_view_outlined),
+                label: const Text('Dự toán mạng tổ ong'),
+              ),
+            ),
           // Depreciation Summary
           Container(
             padding: const EdgeInsets.all(16),
@@ -373,7 +383,7 @@ extension _ContractsDepreciationScreenStateDepreciationsTab
             )
           else
             ...filtered.map(
-              (depreciation) => _buildDepreciationCard(depreciation),
+              (depreciation) => _buildDepreciationCard(depreciation, isOwner),
             ),
           const SizedBox(height: 70),
         ],
@@ -381,7 +391,7 @@ extension _ContractsDepreciationScreenStateDepreciationsTab
     );
   }
 
-  Widget _buildDepreciationCard(DeviceDepreciationModel d) {
+  Widget _buildDepreciationCard(DeviceDepreciationModel d, bool isOwner) {
     final progress = d.progressPercentage;
 
     return Container(
@@ -549,6 +559,14 @@ extension _ContractsDepreciationScreenStateDepreciationsTab
             ],
           ),
 
+          if (isOwner) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => _openSupportForm(d.zoneId, device: d),
+              icon: const Icon(Icons.build_outlined, size: 16),
+              label: const Text('Yêu cầu bảo trì / thay thiết bị'),
+            ),
+          ],
           if (d.isNearContractRenewal) ...[
             const SizedBox(height: 8),
             Container(

@@ -115,6 +115,27 @@ void main() {
     expect(find.byType(LoginScreen), findsOneWidget);
   });
 
+  test('đổi máy chủ thì không khôi phục token của máy chủ cũ', () async {
+    const deployment = 'https://160.191.50.86';
+    SharedPreferences.setMockInitialValues({
+      'debug_backend_url': deployment,
+      'base_url': ApiService.defaultBaseUrl,
+      'user_role': 'FarmOwner',
+    });
+    FlutterSecureStorage.setMockInitialValues({
+      'access_token': 'old-token',
+      'refresh_token': 'old-refresh',
+    });
+    addTearDown(() => ApiService.setBaseUrl(ApiService.defaultBaseUrl));
+    expect(await ApiService.loadSavedTokens(), isFalse);
+    expect(ApiService.isAuthenticated, isFalse);
+    expect(ApiService.baseUrl, deployment);
+    expect(
+      await const FlutterSecureStorage().read(key: 'access_token'),
+      isNull,
+    );
+  });
+
   test(
     'khôi phục phiên không làm mất địa chỉ máy chủ đã lưu (debug)',
     () async {

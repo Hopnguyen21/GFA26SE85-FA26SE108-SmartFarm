@@ -89,4 +89,59 @@ extension _ContractsDepreciationScreenStateActions
     );
     _loadData();
   }
+
+  ZoneModel? _zoneForAction(String? zoneId) => _farmZones(
+    context.read<FarmProvider>(),
+  ).where((zone) => zone.zoneId == zoneId).firstOrNull;
+
+  Future<void> _openSupportForm(
+    String zoneId, {
+    DeviceDepreciationModel? device,
+  }) async {
+    final zone = _zoneForAction(zoneId);
+    if (zone == null) return;
+    final deviceLabel = device == null
+        ? null
+        : [
+            device.deviceName,
+            if (device.hardwareAddress.isNotEmpty) device.hardwareAddress,
+          ].join(' · ');
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SupportRequestsScreen(
+          zone: zone,
+          openCreateForm: true,
+          maintenanceDevice: deviceLabel,
+          maintenanceDeviceId: device?.deviceId,
+        ),
+      ),
+    );
+    if (mounted) _loadData();
+  }
+
+  void _openIotEstimate(ZoneModel zone) {
+    final polygon = zone.polygon;
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text('Triển khai IoT · ${zone.name}')),
+          body: ZoneIotPlanTab(
+            zoneId: zone.zoneId,
+            farmId: zone.farmId,
+            zoneName: zone.name,
+            areaM2: zone.areaM2,
+            cropName: zone.currentCrop,
+            perimeterM: polygon == null
+                ? null
+                : convexHullPerimeterM([
+                    for (final point in polygon)
+                      (lat: point.latitude, lng: point.longitude),
+                  ]),
+          ),
+        ),
+      ),
+    );
+  }
 }

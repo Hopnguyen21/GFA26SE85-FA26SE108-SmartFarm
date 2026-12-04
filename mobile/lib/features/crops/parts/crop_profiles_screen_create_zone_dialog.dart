@@ -248,7 +248,7 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
                       title: 'Vị trí & ranh giới (GIS)',
                       icon: Icons.satellite_alt,
                       subtitle:
-                          'Chạm bản đồ để vẽ ranh giới Zone trong thửa đất đã chọn.',
+                          'Chạm để chọn hoặc thêm đỉnh. Kéo các đỉnh để chỉnh ranh giới trong thửa đất.',
                       children: [
                         Builder(
                           builder: (_) {
@@ -267,10 +267,7 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
                                       z.polygon!.isNotEmpty,
                                 )
                                 .map(
-                                  (z) => {
-                                    'name': z.name.split(' - ').first,
-                                    'polygon': z.polygon,
-                                  },
+                                  (z) => {'name': z.name, 'polygon': z.polygon},
                                 )
                                 .toList();
 

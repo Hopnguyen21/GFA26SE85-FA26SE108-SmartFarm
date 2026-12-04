@@ -59,12 +59,18 @@ abstract final class ReportApi {
     return resp.bodyBytes;
   }
 
+  static String _seasonQuery(String? seasonId) =>
+      seasonId == null || seasonId.isEmpty
+      ? ''
+      : '?seasonId=${Uri.encodeQueryComponent(seasonId)}';
+
   /// Báo cáo tóm tắt mùa vụ của Zone (GET /api/v1/zones/{zoneId}/report/season-summary).
   static Future<Map<String, dynamic>> getZoneSeasonSummaryReport(
-    String zoneId,
-  ) async {
+    String zoneId, {
+    String? seasonId,
+  }) async {
     final resp = await ApiService._getWithAuth(
-      '${ApiService.baseUrl}/api/v1/zones/$zoneId/report/season-summary',
+      '${ApiService.baseUrl}/api/v1/zones/$zoneId/report/season-summary${_seasonQuery(seasonId)}',
     );
     if (resp == null || resp.statusCode != 200) {
       throw Exception(ApiService._apiErrorMessage(resp));
@@ -73,9 +79,12 @@ abstract final class ReportApi {
   }
 
   /// Tải tệp Excel báo cáo mùa vụ của Zone (GET /api/v1/zones/{zoneId}/report/season-summary/excel).
-  static Future<Uint8List> downloadZoneSeasonReportExcel(String zoneId) async {
+  static Future<Uint8List> downloadZoneSeasonReportExcel(
+    String zoneId, {
+    String? seasonId,
+  }) async {
     final resp = await ApiService._getWithAuth(
-      '${ApiService.baseUrl}/api/v1/zones/$zoneId/report/season-summary/excel',
+      '${ApiService.baseUrl}/api/v1/zones/$zoneId/report/season-summary/excel${_seasonQuery(seasonId)}',
       timeout: const Duration(seconds: 60),
     );
     if (resp == null || resp.statusCode != 200) {

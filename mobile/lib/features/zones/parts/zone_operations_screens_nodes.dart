@@ -51,7 +51,7 @@ class ZoneNodesScreen extends StatelessWidget {
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         title: Text(
-          'Node trong Zone · $zoneName',
+          'Thiết bị khu vực',
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.bold,
@@ -78,7 +78,7 @@ class ZoneNodesScreen extends StatelessWidget {
               }.toList();
               if (ids.isEmpty)
                 return _empty(
-                  'Zone chưa có node nào được gán.',
+                  'Khu vực chưa có thiết bị được gán.',
                   Icons.sensors_off,
                 );
               final devById = {
@@ -87,11 +87,16 @@ class ZoneNodesScreen extends StatelessWidget {
               return ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  Text(
+                    zoneName,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 12),
                   if (!telemetryOk)
                     const Padding(
                       padding: EdgeInsets.only(bottom: 12),
                       child: Text(
-                        'Chưa có số đo mới nhất của node (tài khoản này không được xem số đo); vẫn xem và sửa được toạ độ.',
+                        'Không tải được số đo thiết bị. Danh sách và vị trí vẫn có thể xem.',
                         style: TextStyle(
                           fontSize: 12,
                           color: _muted,
@@ -146,13 +151,35 @@ class ZoneNodesScreen extends StatelessWidget {
     final metrics = (d?['metrics'] as List? ?? const []).cast<Map>();
     final lat = (loc?['latitude'] as num?)?.toDouble();
     final lng = (loc?['longitude'] as num?)?.toDouble();
-    final online = status == 'Online';
+    final sensor = type == 'SensorNode';
+    final actuator = type == 'ActuatorNode';
+    final title = loc?['deviceName']?.toString().trim();
+    final name = title == null || title.isEmpty ? '$addr' : title;
+    final (statusText, statusColor, statusBackground) = switch (status
+        .toLowerCase()) {
+      'online' => (
+        'Đang kết nối',
+        const Color(0xFF065F46),
+        const Color(0xFFECFDF5),
+      ),
+      'offline' => (
+        'Mất kết nối',
+        const Color(0xFF991B1B),
+        const Color(0xFFFEF2F2),
+      ),
+      'maintenancerequired' => (
+        'Cần bảo trì',
+        const Color(0xFF92400E),
+        const Color(0xFFFFFBEB),
+      ),
+      _ => ('Chưa rõ kết nối', _muted, const Color(0xFFF1F5F9)),
+    };
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
@@ -160,44 +187,87 @@ class ZoneNodesScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.sensors, color: online ? _green : _muted, size: 20),
+              Icon(actuator ? Icons.tune : Icons.sensors, color: _green),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '${loc?['deviceName'] ?? addr}',
+                  name,
                   style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
                     color: _ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
                   ),
-                ),
-              ),
-              Text(
-                status.isEmpty ? '' : status,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: online ? _green : _muted,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text(
-            '$type · $addr'
-            '${battery != null ? ' · 🔋 $battery%' : ''}'
-            '${rssi != null ? ' · 📶 $rssi dBm' : ''}',
-            style: const TextStyle(fontSize: 11, color: _muted),
+            [
+              sensor
+                  ? 'Node cảm biến'
+                  : actuator
+                  ? 'Node điều khiển'
+                  : 'Thiết bị',
+              if (name != '$addr' && addr != '—') '$addr',
+            ].join(' · '),
+            style: const TextStyle(fontSize: 12, color: _muted),
           ),
-          const SizedBox(height: 4),
-          Text(
-            lat != null && lng != null
-                ? '📍 ${lat.toStringAsFixed(6)}, ${lng.toStringAsFixed(6)}'
-                : '📍 Chưa có toạ độ',
-            style: const TextStyle(fontSize: 11, color: _muted),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: statusBackground,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    statusText,
+                    style: TextStyle(
+                      color: statusColor,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              if (battery != null)
+                Text(
+                  'Pin $battery%',
+                  style: const TextStyle(fontSize: 12, color: _muted),
+                ),
+              if (rssi != null)
+                Text(
+                  'Tín hiệu $rssi dBm',
+                  style: const TextStyle(fontSize: 12, color: _muted),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Icon(Icons.location_on_outlined, size: 16, color: _muted),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  lat != null && lng != null
+                      ? '${lat.toStringAsFixed(6)}, ${lng.toStringAsFixed(6)}'
+                      : 'Chưa có tọa độ',
+                  style: const TextStyle(fontSize: 12, color: _muted),
+                ),
+              ),
+            ],
           ),
           if (metrics.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            const Divider(height: 20),
             Wrap(
               spacing: 6,
               runSpacing: 6,
@@ -206,27 +276,28 @@ class ZoneNodesScreen extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
-                      vertical: 4,
+                      vertical: 5,
                     ),
                     decoration: BoxDecoration(
                       color: m['isFresh'] == true
                           ? const Color(0xFFECFDF5)
-                          : const Color(0xFFF1F5F9),
+                          : const Color(0xFFFFFBEB),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      '${_paramVi['${m['parameterCode']}'] ?? m['parameterCode']}: ${m['value']} ${m['unit'] ?? ''}',
-                      style: const TextStyle(fontSize: 11, color: _ink),
+                      '${_paramVi['${m['parameterCode']}'] ?? m['parameterCode']}: ${m['value']} ${m['unit'] ?? ''}'
+                      '${m['isFresh'] == false ? ' · Số đo cũ' : ''}',
+                      style: const TextStyle(fontSize: 12, color: _ink),
                     ),
                   ),
               ],
             ),
-          ] else if (d != null)
+          ] else if (sensor && d != null)
             const Padding(
-              padding: EdgeInsets.only(top: 6),
+              padding: EdgeInsets.only(top: 8),
               child: Text(
                 'Chưa có số đo.',
-                style: TextStyle(fontSize: 11, color: _muted),
+                style: TextStyle(fontSize: 12, color: _muted),
               ),
             ),
         ],

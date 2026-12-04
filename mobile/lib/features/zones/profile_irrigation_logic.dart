@@ -186,3 +186,17 @@ String describeProfileSession(ProfileSession s) {
   ];
   return '${parts.join(' · ')}${s.enabled ? '' : ' (tắt)'}';
 }
+
+/// Bỏ hậu tố ID nội bộ khỏi tên hồ sơ dùng để hiển thị.
+String irrigationProfileLabel(String name) =>
+    name.replaceFirst(RegExp(r'\s+·\s+[0-9a-fA-F]{32}$'), '');
+
+/// Tên lịch đồng bộ lưu kèm hồ sơ; trên thẻ chỉ cần nguồn và ca tưới.
+String zoneIrrigationScheduleLabel(String name) {
+  final source = RegExp(r'^\[AutoSync\]\s*');
+  if (!source.hasMatch(name)) return name;
+  final label = name.replaceFirst(source, '');
+  final profileId = RegExp(r'\s+·\s+[0-9a-fA-F]{32}\s+·\s+');
+  final endOfProfile = profileId.firstMatch(label)?.end;
+  return 'Đồng bộ · ${endOfProfile == null ? label : label.substring(endOfProfile)}';
+}

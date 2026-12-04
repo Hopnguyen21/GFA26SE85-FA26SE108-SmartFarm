@@ -561,31 +561,37 @@ class _MiniGISMapPickerState extends State<MiniGISMapPicker> {
         ? 520.0
         : (widget.height < 300 ? 300.0 : widget.height);
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOutCubic,
-      height: currentHeight,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOutCubic,
+          height: currentHeight,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFCBD5E1), width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.06),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Stack(
-          children: [
-            ..._mapLayerSection(context, currentHeight),
-            ..._topOverlaysSection(context, currentHeight),
-            ..._bottomOverlaysSection(context, currentHeight),
-          ],
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Stack(
+              children: [
+                ..._mapLayerSection(context, currentHeight),
+                ..._topOverlaysSection(context, currentHeight),
+                ..._bottomOverlaysSection(),
+              ],
+            ),
+          ),
         ),
-      ),
+        ..._mapFooter(),
+      ],
     );
   }
 }

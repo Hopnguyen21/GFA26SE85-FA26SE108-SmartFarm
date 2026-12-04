@@ -248,6 +248,16 @@ class ApiService {
       final savedUrl =
           (kReleaseMode ? null : prefs.getString(_debugBaseUrlKey)) ??
           prefs.getString('base_url');
+      final sessionUrl = prefs.getString('base_url');
+      if (_accessToken?.isNotEmpty == true &&
+          sessionUrl != null &&
+          savedUrl != null &&
+          validateAndNormalizeBaseUrl(sessionUrl) !=
+              validateAndNormalizeBaseUrl(savedUrl)) {
+        await clearTokens();
+        setBaseUrl(savedUrl);
+        return false;
+      }
       if (savedUrl != null && savedUrl.isNotEmpty) {
         try {
           setBaseUrl(savedUrl);

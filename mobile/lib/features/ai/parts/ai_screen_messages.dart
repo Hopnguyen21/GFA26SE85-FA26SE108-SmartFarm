@@ -213,7 +213,7 @@ extension _AiAssistantScreenStateMessages on _AiAssistantScreenState {
           const Color(0xFFBE123C),
           const Color(0xFFFECDD3),
         ),
-        'Pending' => chip(
+        'Pending' || 'Unverified' => chip(
           Icons.schedule,
           label,
           const Color(0xFFFFFBEB),
@@ -651,7 +651,9 @@ extension _AiAssistantScreenStateMessages on _AiAssistantScreenState {
                   child: Text(
                     switch (rec.type.toUpperCase()) {
                       'IRRIGATION' || 'WATERING' => 'TƯỚI NƯỚC',
-                      'VENTILATION' || 'COOLING' || 'FAN' => 'THÔNG GIÓ / LÀM MÁT',
+                      'VENTILATION' ||
+                      'COOLING' ||
+                      'FAN' => 'THÔNG GIÓ / LÀM MÁT',
                       'LIGHTING' || 'GROW_LIGHT' => 'CHIẾU SÁNG',
                       'CLIMATE' || 'ENVIRONMENT' => 'VI KHÍ HẬU',
                       'MISTING' || 'HUMIDITY' => 'PHUN SƯƠNG',

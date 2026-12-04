@@ -279,7 +279,7 @@ class _GatewaysTabState extends State<_GatewaysTab> {
                 const Color(0xFFF1F5F9),
               ),
               _kpiCard(
-                'Trực tuyến thực tế',
+                'Trực tuyến qua MQTT',
                 '$onlineCount',
                 const Color(0xFF047857),
                 const Color(0xFFECFDF5),
@@ -357,7 +357,9 @@ class _GatewaysTabState extends State<_GatewaysTab> {
                       '' => 'Chưa kết nối',
                       _ => rawStatus,
                     };
-              final lastSeenDt = DateTime.tryParse('${g['lastSeenAtUtc'] ?? ''}');
+              final lastSeenDt = DateTime.tryParse(
+                '${g['lastSeenAtUtc'] ?? ''}',
+              );
               final lastSeenText = lastSeenDt != null
                   ? DateFormat('dd/MM/yyyy HH:mm').format(lastSeenDt.toLocal())
                   : 'Vừa nhận';

@@ -664,7 +664,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                 const Color(0xFFD1FAE5),
                 _kGreen,
                 'Bật tưới nhanh',
-                'Chuẩn an toàn BR-SAFE-01',
+                'Tưới thủ công tối đa 15 phút',
                 () => _openIrrigation(provider, zones),
                 border: const Color(0xFFA7F3D0),
               ),

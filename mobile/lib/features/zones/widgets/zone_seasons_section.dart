@@ -81,18 +81,19 @@ int compareSeasonsForDisplay(Map<String, dynamic> a, Map<String, dynamic> b) {
   final start = DateTime.tryParse('${s['startDate']}');
   final end = DateTime.tryParse('${s['expectedEndDate']}');
   if (start == null || end == null) return null;
-  final total = end.difference(start).inDays;
+  // Tính theo ngày lịch, khớp số ngày của lịch tưới backend (gồm hai đầu).
+  DateTime calendarDate(DateTime date) =>
+      DateTime.utc(date.year, date.month, date.day);
+  final total = calendarDate(end).difference(calendarDate(start)).inDays + 1;
   if (total <= 0) return null;
-  final n = now ?? DateTime.now();
-  final elapsed = DateTime(
-    n.year,
-    n.month,
-    n.day,
-  ).difference(DateTime(start.year, start.month, start.day)).inDays;
-  final day = (elapsed + 1).clamp(0, total);
+  final elapsed = calendarDate(
+    now ?? DateTime.now(),
+  ).difference(calendarDate(start)).inDays;
   return (
-    percent: (elapsed * 100 / total).round().clamp(0, 100),
-    day: day,
+    percent: elapsed >= total
+        ? 100
+        : (elapsed * 100 / total).round().clamp(0, 99),
+    day: (elapsed + 1).clamp(0, total),
     totalDays: total,
   );
 }
@@ -446,7 +447,10 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
               zoneName: widget.zone.name,
             ),
           ),
-          _row('Giai đoạn hiện tại', displayStageName(s['currentGrowthStageName']?.toString())),
+          _row(
+            'Giai đoạn hiện tại',
+            displayStageName(s['currentGrowthStageName']?.toString()),
+          ),
           _row('Bắt đầu', formatDate(s['startDate'])),
           _row('Dự kiến kết thúc', formatDate(s['expectedEndDate'])),
           if (validId(s['actualEndDate']) != null)
@@ -456,7 +460,7 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
           else if (timeProgress != null) ...[
             _row(
               'Tiến độ thời gian',
-              '${timeProgress.percent}% · ngày ${timeProgress.day}/${timeProgress.totalDays}',
+              'Ngày ${timeProgress.day}/${timeProgress.totalDays} · ${timeProgress.percent}% đã qua',
             ),
             Padding(
               padding: const EdgeInsets.only(top: 6, bottom: 4),
@@ -464,6 +468,7 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                 borderRadius: BorderRadius.circular(4),
                 child: LinearProgressIndicator(
                   value: (timeProgress.percent / 100).clamp(0.0, 1.0),
+                  semanticsLabel: 'Thời gian dự kiến của vụ đã qua',
                   minHeight: 6,
                   backgroundColor: const Color(0xFFD1FAE5),
                   valueColor: const AlwaysStoppedAnimation<Color>(

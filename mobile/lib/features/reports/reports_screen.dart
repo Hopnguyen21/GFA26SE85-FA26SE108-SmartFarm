@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/farm_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/user_error.dart';
 import 'parts/reports_farm_overview_tab.dart';
 import 'parts/reports_zones_tab.dart';
 import 'parts/reports_seasons_tab.dart';
 import 'parts/reports_harvest_tab.dart';
 import 'parts/reports_export_sheet.dart';
+export 'reports_overview_logic.dart' show sumBucketsByZone;
 
 /// Màn hình Báo Cáo & Thống Kê Trang Trại dành cho Chủ Trang Trại (Owner).
 /// Cung cấp cái nhìn toàn diện & chính xác về:
@@ -95,7 +97,7 @@ class _ReportsScreenState extends State<ReportsScreen>
         ReportApi.getFarmReport(farmId, 'water-usage', from: _from, to: _to),
         ReportApi.getFarmReport(farmId, 'electricity', from: _from, to: _to),
         ReportApi.getFarmReport(farmId, 'tasks', from: _from, to: _to),
-        ReportApi.getFarmReport(farmId, 'inventory'),
+        ReportApi.getFarmReport(farmId, 'inventory', from: _from, to: _to),
         CropApi.getPlantingSeasons(farmId: farmId),
       ]);
 
@@ -189,7 +191,7 @@ class _ReportsScreenState extends State<ReportsScreen>
           ),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(52),
+          preferredSize: const Size.fromHeight(48),
           child: Container(
             decoration: const BoxDecoration(
               color: Color(0xFF082F35),
@@ -202,18 +204,19 @@ class _ReportsScreenState extends State<ReportsScreen>
               controller: _tabController,
               isScrollable: true,
               tabAlignment: TabAlignment.start,
+              dividerColor: Colors.transparent,
               indicatorSize: TabBarIndicatorSize.tab,
               indicator: BoxDecoration(
-                color: const Color(0xFF10B981).withValues(alpha: 0.22),
+                color: const Color(0xFF10B981).withValues(alpha: 0.24),
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: const Color(0xFF34D399), width: 1.5),
+                border: Border.all(color: const Color(0xFF6EE7B7), width: 1.2),
               ),
               indicatorPadding: const EdgeInsets.symmetric(
                 horizontal: 4,
                 vertical: 6,
               ),
-              labelColor: const Color(0xFF6EE7B7),
-              unselectedLabelColor: const Color(0xFF94A3B8),
+              labelColor: Colors.white,
+              unselectedLabelColor: AppColors.textOnDarkMuted,
               labelStyle: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
@@ -223,27 +226,11 @@ class _ReportsScreenState extends State<ReportsScreen>
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
               ),
-              tabs: const [
-                Tab(
-                  icon: Icon(Icons.insights_rounded, size: 18),
-                  text: 'Tổng quan',
-                  iconMargin: EdgeInsets.only(bottom: 2),
-                ),
-                Tab(
-                  icon: Icon(Icons.grid_view_rounded, size: 18),
-                  text: 'Phân khu',
-                  iconMargin: EdgeInsets.only(bottom: 2),
-                ),
-                Tab(
-                  icon: Icon(Icons.eco_rounded, size: 18),
-                  text: 'Mùa vụ',
-                  iconMargin: EdgeInsets.only(bottom: 2),
-                ),
-                Tab(
-                  icon: Icon(Icons.scale_rounded, size: 18),
-                  text: 'Thu hoạch',
-                  iconMargin: EdgeInsets.only(bottom: 2),
-                ),
+              tabs: [
+                _reportTab(Icons.insights_rounded, 'Tổng quan'),
+                _reportTab(Icons.grid_view_rounded, 'Phân khu'),
+                _reportTab(Icons.eco_rounded, 'Mùa vụ'),
+                _reportTab(Icons.scale_rounded, 'Thu hoạch'),
               ],
             ),
           ),
@@ -413,17 +400,14 @@ class _ReportsScreenState extends State<ReportsScreen>
             ),
     );
   }
-}
-
-/// Helper gộp tổng giá trị theo zoneName từ mảng buckets trong report.
-Map<String, double> sumBucketsByZone(Map<String, dynamic>? report) {
-  final out = <String, double>{};
-  final buckets = (report?['buckets'] as List?) ?? const [];
-  for (final b in buckets) {
-    if (b is! Map) continue;
-    final name = '${b['zoneName'] ?? ''}'.trim();
-    if (name.isEmpty) continue;
-    out[name] = (out[name] ?? 0) + ((b['value'] as num?)?.toDouble() ?? 0);
-  }
-  return out;
+  static Widget _reportTab(IconData icon, String label) => Tab(
+    height: 44,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [Icon(icon, size: 16), const SizedBox(width: 6), Text(label)],
+      ),
+    ),
+  );
 }

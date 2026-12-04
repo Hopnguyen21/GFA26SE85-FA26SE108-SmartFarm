@@ -110,19 +110,38 @@ void main() {
       expect(seasonTimeProgress(s, now: DateTime(2026, 11, 1)), (
         percent: 0,
         day: 1,
-        totalDays: 90,
+        totalDays: 91,
       ));
       expect(seasonTimeProgress(s, now: DateTime(2026, 12, 16, 23)), (
-        percent: 50,
+        percent: 49,
         day: 46,
-        totalDays: 90,
+        totalDays: 91,
       ));
       expect(seasonTimeProgress(s, now: DateTime(2027, 6, 1)), (
         percent: 100,
-        day: 90,
-        totalDays: 90,
+        day: 91,
+        totalDays: 91,
       ));
       expect(seasonTimeProgress(s, now: DateTime(2026, 10, 1))?.percent, 0);
+    });
+
+    test('mẫu C3: ngày 8/91, ngày kết thúc vẫn thuộc vụ', () {
+      final c3 = {
+        ...s,
+        'startDate': '2026-11-27',
+        'expectedEndDate': '2027-02-25',
+      };
+      expect(seasonTimeProgress(c3, now: DateTime(2026, 12, 4)), (
+        percent: 8,
+        day: 8,
+        totalDays: 91,
+      ));
+      expect(seasonTimeProgress(c3, now: DateTime(2027, 2, 25)), (
+        percent: 99,
+        day: 91,
+        totalDays: 91,
+      ));
+      expect(seasonTimeProgress(c3, now: DateTime(2027, 2, 26))?.percent, 100);
     });
 
     test('không tính cho vụ không đang chạy hoặc thiếu/sai ngày', () {
@@ -130,7 +149,7 @@ void main() {
       expect(seasonTimeProgress(_season('Completed')), isNull);
       expect(seasonTimeProgress({...s, 'expectedEndDate': null}), isNull);
       expect(
-        seasonTimeProgress({...s, 'expectedEndDate': '2026-11-01'}),
+        seasonTimeProgress({...s, 'expectedEndDate': '2026-10-31'}),
         isNull,
       );
     });

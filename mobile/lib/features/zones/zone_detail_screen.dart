@@ -527,36 +527,6 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
           ),
         ],
       ),
-
-      floatingActionButton: isOwner
-          ? FloatingActionButton.extended(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => AiAssistantScreen(initialZoneId: zone.zoneId),
-                ),
-              ),
-              backgroundColor: const Color(0xFF0B5E56),
-              foregroundColor: Colors.white,
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.35),
-                  width: 1.2,
-                ),
-              ),
-              icon: const Icon(
-                Icons.psychology,
-                size: 20,
-                color: Color(0xFF34D399),
-              ),
-              label: const Text(
-                'Hỏi AI Zone',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
-              ),
-            )
-          : null,
     );
   }
 }

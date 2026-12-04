@@ -309,7 +309,7 @@ extension _AiAssistantScreenStateActions on _AiAssistantScreenState {
   ) {
     final id = rec.commandId;
     if (id == null || id.isEmpty) return;
-    Future<void> poll() async {
+    Future<void> poll({required bool isLastAttempt}) async {
       try {
         final logs = await AutomationApi.getActuatorHistory(zoneId);
         final cmd = logs
@@ -320,11 +320,25 @@ extension _AiAssistantScreenStateActions on _AiAssistantScreenState {
           rec.commandStatus = real;
           provider.refreshChatState();
         }
-      } catch (_) {}
+      } catch (_) {
+        // Những lần kiểm tra còn lại vẫn có thể nhận được phản hồi.
+      }
+      if (isLastAttempt &&
+          mounted &&
+          (rec.commandStatus == 'Pending' || rec.commandStatus == 'Sent')) {
+        rec.commandStatus = 'Unverified';
+        provider.refreshChatState();
+      }
     }
 
-    for (final ms in const [2500, 5500, 15000, 37000, 50000]) {
-      _pollTimers.add(Timer(Duration(milliseconds: ms), poll));
+    const delays = [2500, 5500, 15000, 37000, 50000];
+    for (final ms in delays) {
+      _pollTimers.add(
+        Timer(
+          Duration(milliseconds: ms),
+          () => poll(isLastAttempt: ms == delays.last),
+        ),
+      );
     }
   }
 

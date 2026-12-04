@@ -172,7 +172,7 @@ extension _HomeScreenSelectors on HomeScreen {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '$farmZones khu đất • ${(farm.totalAreaM2 / 10000).toStringAsFixed(1)} ha',
+                                  '$farmZones khu vực • ${(farm.totalAreaM2 / 10000).toStringAsFixed(1)} ha',
                                   style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
@@ -370,7 +370,7 @@ extension _HomeScreenSelectors on HomeScreen {
                               ),
                             ),
                             subtitle: Text(
-                              'Hiển thị toàn bộ ${provider.allZones.where((z) => z.farmId == provider.selectedFarmId).length} khu đất trong trang trại',
+                              'Hiển thị toàn bộ ${provider.allZones.where((z) => z.farmId == provider.selectedFarmId).length} khu vực trong trang trại',
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: Color(0xFF64748B),
@@ -446,7 +446,7 @@ extension _HomeScreenSelectors on HomeScreen {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '$fieldZones khu đất • ${(field.areaM2 / 10000).toStringAsFixed(1)} ha',
+                                    '$fieldZones khu vực • ${(field.areaM2 / 10000).toStringAsFixed(1)} ha',
                                     style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
@@ -546,7 +546,7 @@ extension _HomeScreenSelectors on HomeScreen {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Chọn Khu Đất Canh Tác (Zone)',
+                            'Chọn khu vực canh tác',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -592,7 +592,7 @@ extension _HomeScreenSelectors on HomeScreen {
                           size: 18,
                         ),
                         label: const Text(
-                          'Thêm Zone',
+                          'Thêm khu vực',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,

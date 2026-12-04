@@ -58,7 +58,7 @@ extension _HomeScreenTopBanners on HomeScreen {
                               TextSpan(
                                 children: [
                                   const TextSpan(
-                                    text: 'KHU ĐẤT (ZONE): ',
+                                    text: 'KHU VỰC: ',
                                     style: TextStyle(
                                       color: Color(0xFFA7F3D0),
                                       fontSize: 11,
@@ -67,9 +67,7 @@ extension _HomeScreenTopBanners on HomeScreen {
                                     ),
                                   ),
                                   TextSpan(
-                                    text: farmProvider.currentZone.name
-                                        .split(' - ')
-                                        .first,
+                                    text: farmProvider.currentZone.name,
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontSize: 12,
@@ -132,7 +130,7 @@ extension _HomeScreenTopBanners on HomeScreen {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 physics: const BouncingScrollPhysics(),
-                // Nút "+ Zone Mới" chỉ có với chủ trang trại: backend chỉ cho FarmOwner tạo Zone (kỹ thuật viên, nông dân không có quyền).
+                // Nút "+ Khu vực mới" chỉ có với chủ trang trại: backend chỉ cho FarmOwner tạo Zone (kỹ thuật viên, nông dân không có quyền).
                 itemCount:
                     farmProvider.zones.length +
                     (farmProvider.canManageFarmStructure ? 1 : 0),
@@ -172,7 +170,7 @@ extension _HomeScreenTopBanners on HomeScreen {
                               ),
                               SizedBox(width: 4),
                               Text(
-                                '+ Zone Mới',
+                                '+ Khu vực mới',
                                 style: TextStyle(
                                   color: Color(0xFF6EE7B7),
                                   fontSize: 12,
@@ -230,7 +228,7 @@ extension _HomeScreenTopBanners on HomeScreen {
                                   const SizedBox(width: 4),
                                 ],
                                 Text(
-                                  z.name.split(' - ')[0],
+                                  z.name,
                                   style: TextStyle(
                                     color: isSelected
                                         ? const Color(0xFF0B5E56)
@@ -365,7 +363,7 @@ extension _HomeScreenTopBanners on HomeScreen {
                                       MediaQuery.sizeOf(context).width * 0.4,
                                 ),
                                 child: Text(
-                                  zone.name.split(' - ').first,
+                                  zone.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -457,7 +455,7 @@ extension _HomeScreenTopBanners on HomeScreen {
                     children: [
                       Flexible(
                         child: Text(
-                          'Mở chi tiết Zone',
+                          'Mở chi tiết khu vực',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

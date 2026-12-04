@@ -313,11 +313,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     final screens = isFarmer
         ? _farmerScreens
         : (isTech ? _technicianScreens : _ownerScreens);
-    final unreadNotifications = farmProvider.notifications
-        .where((n) => !n.isRead)
-        .length;
-    final pendingAlerts = farmProvider.openAlertCount;
-    final farmerInboxCount = pendingAlerts + unreadNotifications;
+    final unreadNotifications = farmProvider.unreadNotificationCount;
+    final farmerInboxCount = farmProvider.unreadBellCount;
 
     return PopScope(
       canPop: _currentIndex == 0,

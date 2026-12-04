@@ -379,11 +379,13 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                if (place != null)
+                if (place != null || act.nodeCode.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
-                      place,
+                      place != null && act.nodeCode.isNotEmpty
+                          ? '$place · Node ${act.nodeCode}'
+                          : (place ?? 'Thuộc Node: ${act.nodeCode}'),
                       style: const TextStyle(
                         fontSize: 11,
                         color: Color(0xFF64748B),

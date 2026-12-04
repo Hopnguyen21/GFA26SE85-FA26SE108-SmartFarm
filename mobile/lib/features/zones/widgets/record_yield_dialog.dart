@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../../core/providers/farm_provider.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/utils/user_error.dart';
 
@@ -13,6 +15,18 @@ const harvestQualityGrades = <String>[
 
 /// Backend không trả lại phân loại/ghi chú của vụ, nên app nhớ lần ghi gần nhất trong phiên để hiện trên thẻ.
 final Map<String, ({String quality, String notes})> harvestNoteCache = {};
+
+({String quality, String notes})? harvestNotes(Map<String, dynamic> season) {
+  final saved = season['closeNotes']?.toString().trim();
+  if (saved == null) return harvestNoteCache[harvestSeasonId(season)];
+  for (final grade in harvestQualityGrades) {
+    if (saved == grade) return (quality: grade, notes: '');
+    if (saved.startsWith('$grade - ')) {
+      return (quality: grade, notes: saved.substring(grade.length + 3));
+    }
+  }
+  return (quality: '', notes: saved);
+}
 
 String? harvestSeasonId(Map<String, dynamic> s) {
   final v = '${s['seasonId'] ?? s['plantingSeasonId'] ?? ''}'.trim();
@@ -45,7 +59,7 @@ String harvestDayLabel(Object? iso) {
 }
 
 /// Hộp thoại "Ghi nhận sản lượng & thu hoạch" (khớp modal của web): kg thực tế (+ tấn, kg/m²), ngày ghi nhận,
-/// phân loại chất lượng, ghi chú, đánh dấu hoàn tất vụ. Trả về true nếu đã lưu.
+/// phân loại chất lượng, ghi chú. Lưu sản lượng và đóng vụ (chỉ Owner) là hai nút riêng. Trả về true nếu đã lưu.
 Future<bool?> showHarvestYieldDialog(
   BuildContext context, {
   required String zoneId,
@@ -55,15 +69,27 @@ Future<bool?> showHarvestYieldDialog(
   required Map<String, dynamic> season,
 }) {
   final seasonId = harvestSeasonId(season);
-  final cached = seasonId == null ? null : harvestNoteCache[seasonId];
+  final cached = harvestNotes(season);
   final running = '${season['status']}' == 'InProgress';
   final existing = season['actualYieldKg'];
   final kgC = TextEditingController(text: existing == null ? '' : '$existing');
   final notesC = TextEditingController(text: cached?.notes ?? '');
-  var quality = cached?.quality ?? harvestQualityGrades.first;
+  String? quality = (cached?.quality ?? '').isEmpty ? null : cached!.quality;
+  final today = DateUtils.dateOnly(DateTime.now());
+  final start = DateTime.tryParse('${season['startDate'] ?? ''}');
+  final firstDate = start == null || start.isAfter(today)
+      ? DateTime(2020)
+      : start;
+  final previousDate = DateTime.tryParse('${season['actualEndDate'] ?? ''}');
   var date =
-      DateTime.tryParse('${season['actualEndDate'] ?? ''}') ?? DateTime.now();
-  var markCompleted = running;
+      previousDate != null &&
+          !previousDate.isBefore(firstDate) &&
+          !previousDate.isAfter(today)
+      ? previousDate
+      : today;
+  final isOwner = context.read<FarmProvider>().currentRole == 'OWNER';
+  // Vụ đã đóng chỉ chủ trang trại được sửa.
+  final locked = !running && !isOwner;
   var saving = false;
   String? error;
 
@@ -72,6 +98,73 @@ Future<bool?> showHarvestYieldDialog(
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) {
         final kg = double.tryParse(kgC.text.trim().replaceAll(',', '.')) ?? 0;
+        Future<void> submit({required bool close}) async {
+          final raw = kgC.text.trim().replaceAll(',', '.');
+          final v = double.tryParse(raw);
+          // Đóng vụ cho phép bỏ trống sản lượng (backend giữ số đã lưu).
+          if (!(close && raw.isEmpty) && (v == null || !v.isFinite || v < 0)) {
+            setLocal(() => error = 'Nhập sản lượng là số lớn hơn hoặc bằng 0.');
+            return;
+          }
+          if (close) {
+            final confirmed = await showDialog<bool>(
+              context: ctx,
+              builder: (c) => AlertDialog(
+                title: const Text('Đóng vụ?'),
+                content: Text(
+                  'Ngày thu hoạch ${_vnDay(date)}. Vụ đã đóng không mở lại được, lịch tưới của vụ sẽ tạm dừng.',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(c, false),
+                    child: const Text('Hủy'),
+                  ),
+                  FilledButton(
+                    key: const Key('yield_close_confirm'),
+                    onPressed: () => Navigator.pop(c, true),
+                    child: const Text('Đóng vụ'),
+                  ),
+                ],
+              ),
+            );
+            if (confirmed != true || !ctx.mounted) return;
+          }
+          final note = notesC.text.trim();
+          final notes = [
+            if (quality != null) quality!,
+            if (note.isNotEmpty) note,
+          ].join(' - ');
+          setLocal(() => saving = true);
+          try {
+            if (close) {
+              await CropApi.closeSeason(
+                zoneId,
+                seasonId!,
+                actualEndDate: date,
+                actualYieldKg: v,
+                notes: notes,
+              );
+            } else {
+              await CropApi.recordSeasonYield(
+                zoneId,
+                seasonId!,
+                actualYieldKg: v!,
+                // Vụ đang chạy không có ngày kết thúc; chỉ sửa ngày khi vụ đã đóng.
+                actualEndDate: running ? null : date,
+                notes: notes,
+              );
+            }
+            harvestNoteCache[seasonId] = (quality: quality ?? '', notes: note);
+            if (ctx.mounted) Navigator.pop(ctx, true);
+          } catch (e) {
+            if (!ctx.mounted) return;
+            setLocal(() {
+              saving = false;
+              error = userFacingError(e);
+            });
+          }
+        }
+
         return AlertDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
@@ -143,13 +236,13 @@ Future<bool?> showHarvestYieldDialog(
               OutlinedButton.icon(
                 key: const Key('yield_date'),
                 icon: const Icon(Icons.event, size: 18),
-                label: Text('Ngày ghi nhận / thu hoạch: ${_vnDay(date)}'),
+                label: Text('Ngày thu hoạch: ${_vnDay(date)}'),
                 onPressed: () async {
                   final picked = await showDatePicker(
                     context: ctx,
                     initialDate: date,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime.now().add(const Duration(days: 365)),
+                    firstDate: firstDate,
+                    lastDate: today,
                   );
                   if (picked != null) setLocal(() => date = picked);
                 },
@@ -192,20 +285,10 @@ Future<bool?> showHarvestYieldDialog(
                   ),
                 ),
               ),
-              if (running)
-                CheckboxListTile(
-                  key: const Key('yield_complete'),
-                  contentPadding: EdgeInsets.zero,
-                  value: markCompleted,
-                  onChanged: (v) => setLocal(() => markCompleted = v ?? false),
-                  title: const Text(
-                    'Đánh dấu hoàn tất vụ mùa',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: const Text(
-                    'Kết thúc chu kỳ sinh trưởng và lưu trữ hồ sơ vụ này',
-                    style: TextStyle(fontSize: 11),
-                  ),
+              if (locked)
+                const Text(
+                  'Vụ đã đóng: chỉ chủ trang trại được sửa sản lượng.',
+                  style: TextStyle(fontSize: 12),
                 ),
               if (error != null)
                 Padding(
@@ -225,6 +308,14 @@ Future<bool?> showHarvestYieldDialog(
               onPressed: saving ? null : () => Navigator.pop(ctx, false),
               child: const Text('Hủy'),
             ),
+            if (running && isOwner)
+              OutlinedButton(
+                key: const Key('yield_close'),
+                onPressed: saving || seasonId == null
+                    ? null
+                    : () => submit(close: true),
+                child: const Text('Đóng vụ'),
+              ),
             FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFF047857),
@@ -235,47 +326,9 @@ Future<bool?> showHarvestYieldDialog(
               key: const Key('yield_save'),
               icon: const Icon(Icons.save_outlined, size: 16),
               label: Text(saving ? 'Đang lưu...' : 'Lưu sản lượng'),
-              onPressed: saving || seasonId == null
+              onPressed: saving || seasonId == null || locked
                   ? null
-                  : () async {
-                      final v = double.tryParse(
-                        kgC.text.trim().replaceAll(',', '.'),
-                      );
-                      if (v == null || v < 0) {
-                        setLocal(
-                          () => error =
-                              'Nhập sản lượng là số lớn hơn hoặc bằng 0.',
-                        );
-                        return;
-                      }
-                      final note = notesC.text.trim();
-                      final notes = note.isEmpty ? quality : '$quality - $note';
-                      setLocal(() => saving = true);
-                      try {
-                        await CropApi.recordSeasonYield(
-                          zoneId,
-                          seasonId,
-                          actualYieldKg: v,
-                          // Chỉ ghi ngày kết thúc khi chốt vụ (hoặc vụ đã đóng); vụ đang chạy không bị gán ngày kết thúc.
-                          actualEndDate: (running && !markCompleted)
-                              ? null
-                              : date,
-                          notes: notes,
-                          markCompleted: running && markCompleted,
-                        );
-                        harvestNoteCache[seasonId] = (
-                          quality: quality,
-                          notes: note,
-                        );
-                        if (ctx.mounted) Navigator.pop(ctx, true);
-                      } catch (e) {
-                        if (!ctx.mounted) return;
-                        setLocal(() {
-                          saving = false;
-                          error = userFacingError(e);
-                        });
-                      }
-                    },
+                  : () => submit(close: false),
             ),
           ],
         );

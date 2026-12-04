@@ -179,6 +179,18 @@ Future<void> _dispose(WidgetTester tester) async {
 }
 
 void main() {
+  test('tên hiển thị giữ ca tưới và bỏ ID nội bộ', () {
+    const id = '66c19819c0e2443597170ca4a1167237';
+    expect(irrigationProfileLabel('Hồ sơ dưa leo · $id'), 'Hồ sơ dưa leo');
+    expect(
+      zoneIrrigationScheduleLabel(
+        '[AutoSync] Hồ sơ dưa leo · $id · Ngày 5 (tùy chỉnh) · Tưới giữ ẩm chiều 15:41',
+      ),
+      'Đồng bộ · Ngày 5 (tùy chỉnh) · Tưới giữ ẩm chiều 15:41',
+    );
+    expect(zoneIrrigationScheduleLabel('Ca tưới thủ công'), 'Ca tưới thủ công');
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {

@@ -53,7 +53,16 @@ class _SupportDraft {
 /// Mở từ Trang chủ/Hồ sơ (không có [zone]): màn tổng hợp toàn Farm. Khác với yêu cầu triển khai IoT, hợp đồng và khấu hao.
 class SupportRequestsScreen extends StatefulWidget {
   final ZoneModel? zone;
-  const SupportRequestsScreen({super.key, this.zone});
+  final bool openCreateForm;
+  final String? maintenanceDevice;
+  final String? maintenanceDeviceId;
+  const SupportRequestsScreen({
+    super.key,
+    this.zone,
+    this.openCreateForm = false,
+    this.maintenanceDevice,
+    this.maintenanceDeviceId,
+  });
 
   @override
   State<SupportRequestsScreen> createState() => _SupportRequestsScreenState();
@@ -82,7 +91,17 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
   void initState() {
     super.initState();
     _load();
+    if (widget.openCreateForm) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _canCreate) _create();
+      });
+    }
   }
+
+  bool get _canCreate =>
+      ApiService.appRole == AppRole.farmOwner ||
+      (!ApiService.isAuthenticated &&
+          context.read<FarmProvider>().currentRole == 'OWNER');
 
   Future<void> _load() async {
     setState(() {
@@ -121,6 +140,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
   }
 
   Future<void> _create() async {
+    if (!_canCreate) return;
     final locked = widget.zone;
     final zones = locked != null
         ? [locked]
@@ -148,8 +168,9 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
     )) {
       deploymentId = saved!.deploymentId;
     }
-    var type = saved?.type ?? 'INSTALLATION';
-    var code = saved?.code ?? _incidentCodes.first;
+    final device = widget.maintenanceDevice;
+    var type = saved?.type ?? (device == null ? 'INSTALLATION' : 'MAINTENANCE');
+    var code = saved?.code ?? (device == null ? _incidentCodes.first : 'OTHER');
     String zoneNameOf(String id) =>
         zones.where((z) => z.zoneId == id).firstOrNull?.name ??
         zones.first.name;
@@ -158,10 +179,18 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
     String defaultDescription(String name) =>
         'Đề nghị khảo sát và thống nhất thiết bị cần lắp đặt/bổ sung cho $name.';
     final title = TextEditingController(
-      text: saved?.title ?? defaultTitle(zoneNameOf(zoneId)),
+      text:
+          saved?.title ??
+          (device == null
+              ? defaultTitle(zoneNameOf(zoneId))
+              : 'Kiểm tra hoặc thay thiết bị $device'),
     );
     final description = TextEditingController(
-      text: saved?.description ?? defaultDescription(zoneNameOf(zoneId)),
+      text:
+          saved?.description ??
+          (device == null
+              ? defaultDescription(zoneNameOf(zoneId))
+              : 'Đề nghị kiểm tra tình trạng và tư vấn bảo trì hoặc thay thiết bị $device.'),
     );
     // Dùng chung với bản nháp: ảnh tải xong sau khi hộp thoại đã đóng vẫn không mất.
     final photos = saved?.photos ?? <String>[];
@@ -243,253 +272,262 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
 
           // Đang tải ảnh thì không đóng bằng cách chạm ra ngoài/nút Back, tránh mở lại và gửi khi ảnh chưa tới.
           return PopScope(
-          canPop: !isUploadingImage,
-          child: AlertDialog(
-          title: const Text('Tạo yêu cầu hỗ trợ'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (locked != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        '${locked.farmName} · ${locked.name} (cố định theo Zone đang xem)',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  DropdownButtonFormField<String>(
-                    initialValue: zoneId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Khu vực'),
-                    items: [
-                      for (final z in zones)
-                        DropdownMenuItem(
-                          value: z.zoneId,
+            canPop: !isUploadingImage,
+            child: AlertDialog(
+              title: const Text('Tạo yêu cầu hỗ trợ'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (locked != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
                           child: Text(
-                            '${z.farmName} · ${z.name}',
+                            '${locked.farmName} · ${locked.name} (cố định theo Zone đang xem)',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      DropdownButtonFormField<String>(
+                        initialValue: zoneId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Khu vực'),
+                        items: [
+                          for (final z in zones)
+                            DropdownMenuItem(
+                              value: z.zoneId,
+                              child: Text(
+                                '${z.farmName} · ${z.name}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (v) => setLocal(() {
+                          final oldName = zoneNameOf(zoneId);
+                          zoneId = v ?? zoneId;
+                          // Nội dung gợi ý chưa bị sửa thì đổi theo Zone mới chọn.
+                          if (title.text == defaultTitle(oldName)) {
+                            title.text = defaultTitle(zoneNameOf(zoneId));
+                          }
+                          if (description.text == defaultDescription(oldName)) {
+                            description.text = defaultDescription(
+                              zoneNameOf(zoneId),
+                            );
+                          }
+                          deploymentId = null;
+                        }),
+                      ),
+                    DropdownButtonFormField<String?>(
+                      key: ValueKey('dep-$zoneId'),
+                      initialValue: deploymentId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Liên kết yêu cầu triển khai (tuỳ chọn)',
+                      ),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('Không liên kết'),
+                        ),
+                        for (final (i, d)
+                            in deployments
+                                .where((d) => d.zoneId == zoneId)
+                                .indexed)
+                          DropdownMenuItem<String?>(
+                            value: d.requestId,
+                            child: Text(
+                              'Yêu cầu lắp đặt IoT ${i + 1} · ${deploymentStatusLabels[d.status] ?? d.status}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) => setLocal(() => deploymentId = v),
+                    ),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('type-$zoneId'),
+                      initialValue: type,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Loại yêu cầu *',
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'INSTALLATION',
+
+                          child: Text(
+                            'Lắp đặt / bổ sung thiết bị',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                    ],
-                    onChanged: (v) => setLocal(() {
-                      final oldName = zoneNameOf(zoneId);
-                      zoneId = v ?? zoneId;
-                      // Nội dung gợi ý chưa bị sửa thì đổi theo Zone mới chọn.
-                      if (title.text == defaultTitle(oldName)) {
-                        title.text = defaultTitle(zoneNameOf(zoneId));
-                      }
-                      if (description.text == defaultDescription(oldName)) {
-                        description.text = defaultDescription(
-                          zoneNameOf(zoneId),
-                        );
-                      }
-                      deploymentId = null;
-                    }),
-                  ),
-                DropdownButtonFormField<String?>(
-                  key: ValueKey('dep-$zoneId'),
-                  initialValue: deploymentId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Liên kết yêu cầu triển khai (tuỳ chọn)',
-                  ),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Không liên kết'),
+                        const DropdownMenuItem(
+                          value: 'MAINTENANCE',
+                          child: Text('Bảo trì & thay thế phần cứng'),
+                        ),
+                      ],
+                      onChanged: (v) => setLocal(() => type = v ?? type),
                     ),
-                    for (final (i, d)
-                        in deployments.where((d) => d.zoneId == zoneId).indexed)
-                      DropdownMenuItem<String?>(
-                        value: d.requestId,
-                        child: Text(
-                          'Yêu cầu lắp đặt IoT ${i + 1} · ${deploymentStatusLabels[d.status] ?? d.status}',
-                          overflow: TextOverflow.ellipsis,
+                    if (type == 'MAINTENANCE')
+                      DropdownButtonFormField<String>(
+                        initialValue: code,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Loại sự cố',
+                        ),
+                        items: [
+                          for (final k in _incidentCodes)
+                            DropdownMenuItem(
+                              value: k,
+                              child: Text(_failureCodes[k]!),
+                            ),
+                        ],
+                        onChanged: (v) => setLocal(() => code = v ?? code),
+                      ),
+                    TextField(
+                      controller: title,
+                      onChanged: (_) => setLocal(() {}),
+                      maxLength: 150,
+                      decoration: const InputDecoration(
+                        labelText: 'Tiêu đề yêu cầu *',
+                      ),
+                    ),
+                    TextField(
+                      controller: description,
+                      onChanged: (_) => setLocal(() {}),
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Mô tả chi tiết *',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF0F766E),
+                            side: const BorderSide(color: Color(0xFF0F766E)),
+                          ),
+                          onPressed: isUploadingImage
+                              ? null
+                              : () => pickOrCapturePhoto(true),
+                          icon: isUploadingImage
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.photo_camera_outlined,
+                                  size: 16,
+                                ),
+                          label: const Text(
+                            'Chụp ảnh',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF0F766E),
+                            side: const BorderSide(color: Color(0xFF0F766E)),
+                          ),
+                          onPressed: isUploadingImage
+                              ? null
+                              : () => pickOrCapturePhoto(false),
+                          icon: const Icon(
+                            Icons.add_photo_alternate_outlined,
+                            size: 16,
+                          ),
+                          label: const Text(
+                            'Chọn ảnh',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (photos.isNotEmpty || pending.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: PhotoStrip(
+                            urls: photos,
+                            pending: [for (final photo in pending) photo.bytes],
+                            onRemove: isUploadingImage
+                                ? null
+                                : (i) => setLocal(() => photos.removeAt(i)),
+                            onRemovePending: isUploadingImage
+                                ? null
+                                : (i) => setLocal(() => pending.removeAt(i)),
+                          ),
                         ),
                       ),
-                  ],
-                  onChanged: (v) => setLocal(() => deploymentId = v),
-                ),
-                DropdownButtonFormField<String>(
-                  key: ValueKey('type-$zoneId'),
-                  initialValue: type,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Loại yêu cầu *',
-                  ),
-                  items: [
-                    DropdownMenuItem(
-                      value: 'INSTALLATION',
-
-                      child: Text(
-                        'Lắp đặt / bổ sung thiết bị',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const DropdownMenuItem(
-                      value: 'MAINTENANCE',
-                      child: Text('Bảo trì & thay thế phần cứng'),
-                    ),
-                  ],
-                  onChanged: (v) => setLocal(() => type = v ?? type),
-                ),
-                if (type == 'MAINTENANCE')
-                  DropdownButtonFormField<String>(
-                    initialValue: code,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Loại sự cố'),
-                    items: [
-                      for (final k in _incidentCodes)
-                        DropdownMenuItem(
-                          value: k,
-                          child: Text(_failureCodes[k]!),
-                        ),
-                    ],
-                    onChanged: (v) => setLocal(() => code = v ?? code),
-                  ),
-                TextField(
-                  controller: title,
-                  onChanged: (_) => setLocal(() {}),
-                  maxLength: 150,
-                  decoration: const InputDecoration(
-                    labelText: 'Tiêu đề yêu cầu *',
-                  ),
-                ),
-                TextField(
-                  controller: description,
-                  onChanged: (_) => setLocal(() {}),
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Mô tả chi tiết *',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF0F766E),
-                        side: const BorderSide(color: Color(0xFF0F766E)),
-                      ),
-                      onPressed: isUploadingImage
-                          ? null
-                          : () => pickOrCapturePhoto(true),
-                      icon: isUploadingImage
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(
-                              Icons.photo_camera_outlined,
+                    if (pending.isNotEmpty)
+                      Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            '${pending.length} ảnh chưa tải lên: thử lại hoặc xoá trước khi gửi',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF92400E),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: isUploadingImage ? null : retryPending,
+                            icon: const Icon(
+                              Icons.cloud_upload_outlined,
                               size: 16,
                             ),
-                      label: const Text(
-                        'Chụp ảnh',
-                        style: TextStyle(fontSize: 12),
+                            label: const Text('Thử tải lại'),
+                          ),
+                        ],
                       ),
-                    ),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF0F766E),
-                        side: const BorderSide(color: Color(0xFF0F766E)),
-                      ),
-                      onPressed: isUploadingImage
-                          ? null
-                          : () => pickOrCapturePhoto(false),
-                      icon: const Icon(
-                        Icons.add_photo_alternate_outlined,
-                        size: 16,
-                      ),
-                      label: const Text(
-                        'Chọn ảnh',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-                if (photos.isNotEmpty || pending.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: PhotoStrip(
-                        urls: photos,
-                        pending: [for (final photo in pending) photo.bytes],
-                        onRemove: isUploadingImage
-                            ? null
-                            : (i) => setLocal(() => photos.removeAt(i)),
-                        onRemovePending: isUploadingImage
-                            ? null
-                            : (i) => setLocal(() => pending.removeAt(i)),
-                      ),
-                    ),
-                  ),
-                if (pending.isNotEmpty)
-                  Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
+                    if (photoError != null)
                       Text(
-                        '${pending.length} ảnh chưa tải lên: thử lại hoặc xoá trước khi gửi',
+                        photoError!,
                         style: const TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF92400E),
+                          color: Color(0xFFDC2626),
                         ),
                       ),
-                      TextButton.icon(
-                        onPressed: isUploadingImage ? null : retryPending,
-                        icon: const Icon(Icons.cloud_upload_outlined, size: 16),
-                        label: const Text('Thử tải lại'),
+                    if (tooLong)
+                      Text(
+                        'Nội dung quá dài: $length/$limit ký tự (tính cả link ảnh). Hãy rút gọn mô tả hoặc bỏ bớt ảnh.',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFFDC2626),
+                        ),
                       ),
-                    ],
-                  ),
-                if (photoError != null)
-                  Text(
-                    photoError!,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFFDC2626),
-                    ),
-                  ),
-                if (tooLong)
-                  Text(
-                    'Nội dung quá dài: $length/$limit ký tự (tính cả link ảnh). Hãy rút gọn mô tả hoặc bỏ bớt ảnh.',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFFDC2626),
-                    ),
-                  ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Huỷ'),
+                ),
+                FilledButton(
+                  onPressed: isUploadingImage || pending.isNotEmpty || tooLong
+                      ? null
+                      : () => Navigator.pop(context, true),
+                  child: Text(isUploadingImage ? 'Đang tải ảnh...' : 'Gửi'),
+                ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Huỷ'),
-            ),
-            FilledButton(
-              onPressed: isUploadingImage || pending.isNotEmpty || tooLong
-                  ? null
-                  : () => Navigator.pop(context, true),
-              child: Text(isUploadingImage ? 'Đang tải ảnh...' : 'Gửi'),
-            ),
-          ],
-        ),
-        );
-      },
-    ),
-  );
+          );
+        },
+      ),
+    );
     final bodyText = description.text.trim();
     final titleText = title.text.trim();
     if (ok == false) {
@@ -589,7 +627,10 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
       final farmId = zones.firstWhere((z) => z.zoneId == zoneId).farmId;
       // Bảo trì: Zone có nhiều thiết bị thì phải chọn thiết bị cần bảo trì (backend không đoán thiết bị nữa).
       String? deviceId;
-      if (type == 'MAINTENANCE') {
+      if (type == 'MAINTENANCE' && zoneId == widget.zone?.zoneId) {
+        deviceId = widget.maintenanceDeviceId;
+      }
+      if (type == 'MAINTENANCE' && deviceId == null) {
         List<Map<String, dynamic>> zoneDevices = const [];
         try {
           zoneDevices = await SupportApi.listZoneDevices(zoneId);
@@ -640,10 +681,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canCreate =
-        ApiService.appRole == AppRole.farmOwner ||
-        (!ApiService.isAuthenticated &&
-            context.read<FarmProvider>().currentRole == 'OWNER');
+    final canCreate = _canCreate;
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
@@ -2228,8 +2266,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
               amount: q.remaining70,
               timeLabel: 'Mã GD / Thời gian nghiệm thu:',
               receipt: _receipt70,
-              lockedButton:
-                  'ĐÃ HOÀN TẤT NGHIỆM THU (NÚT ĐÃ KHÓA HOÀN TOÀN)',
+              lockedButton: 'ĐÃ HOÀN TẤT NGHIỆM THU (NÚT ĐÃ KHÓA HOÀN TOÀN)',
               footer:
                   'Đã khai báo thanh toán đủ giá trị hợp đồng (${_money(q.totalAmount)}), chưa đối chiếu với ngân hàng. Thiết bị đã chuyển sang trạng thái Vận hành chính thức!',
             ),
