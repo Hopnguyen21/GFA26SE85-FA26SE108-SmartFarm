@@ -505,13 +505,24 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                       color: const Color(0xFFEFF6FF),
                       borderRadius: BorderRadius.circular(4),
                     ),
-                    child: const Text(
-                      '🌧️ Hoãn tưới',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF1D4ED8),
-                      ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.umbrella_outlined,
+                          size: 11,
+                          color: Color(0xFF1D4ED8),
+                        ),
+                        SizedBox(width: 3),
+                        Text(
+                          'Hoãn tưới',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF1D4ED8),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
               ],

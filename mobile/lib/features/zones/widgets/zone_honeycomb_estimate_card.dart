@@ -192,7 +192,7 @@ class _ZoneHoneycombEstimateCardState extends State<ZoneHoneycombEstimateCard> {
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 9, color: _muted),
+            style: const TextStyle(fontSize: 10.5, color: _muted),
           ),
           const Divider(height: 12),
           FittedBox(
@@ -292,7 +292,7 @@ class _ZoneHoneycombEstimateCardState extends State<ZoneHoneycombEstimateCard> {
                 Text(
                   unit,
                   textAlign: TextAlign.right,
-                  style: const TextStyle(fontSize: 9, color: Color(0xFF94A3B8)),
+                  style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
                 ),
             ],
           ),

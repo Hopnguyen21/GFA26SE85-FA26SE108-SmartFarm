@@ -41,6 +41,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   late final TextEditingController _emailCtrl;
   late final TextEditingController _passwordCtrl;
+  bool _passwordClearedForServer = false;
   late final TextEditingController _serverCtrl;
   bool _obscurePassword = true;
   bool _remember = true;
@@ -104,7 +105,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<bool> _saveServerUrl({bool showConfirmation = false}) async {
     try {
+      final previous = ApiService.baseUrl;
       await ApiService.saveDebugBaseUrl(_serverCtrl.text);
+      if (!mounted) return false;
+      if (previous != ApiService.baseUrl) {
+        _passwordCtrl.clear();
+        _passwordClearedForServer = true;
+      }
       if (mounted && showConfirmation) {
         FocusScope.of(context).unfocus();
         setState(() {
@@ -134,7 +141,6 @@ class _LoginScreenState extends State<LoginScreen> {
     _serverCtrl.text = url;
     final saved = await _saveServerUrl(showConfirmation: true);
     if (!mounted) return;
-    if (saved && previous != ApiService.baseUrl) _passwordCtrl.clear();
     if (!saved) _serverCtrl.text = previous;
     setState(() => _isLoading = false);
   }
@@ -145,10 +151,15 @@ class _LoginScreenState extends State<LoginScreen> {
     if (email.isEmpty || password.isEmpty) {
       setState(() {
         _successMessage = null;
-        _errorMessage = 'Vui lòng nhập email và mật khẩu.';
+        _errorMessage = email.isEmpty
+            ? 'Vui lòng nhập email và mật khẩu.'
+            : _passwordClearedForServer
+            ? 'Vui lòng nhập lại mật khẩu sau khi đổi máy chủ.'
+            : 'Vui lòng nhập mật khẩu.';
       });
       return;
     }
+    _passwordClearedForServer = false;
     // Chỉ debug mới cho đổi máy chủ; release luôn dùng URL cấu hình lúc build.
     setState(() {
       _isLoading = true;
@@ -158,6 +169,12 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       if (!kReleaseMode && !await _saveServerUrl()) return;
       if (!mounted) return;
+      if (_passwordClearedForServer) {
+        setState(() {
+          _errorMessage = 'Vui lòng nhập lại mật khẩu sau khi đổi máy chủ.';
+        });
+        return;
+      }
       final result = await ApiService.login(email, password);
       if (!mounted) return;
       if (result != null && !result.containsKey('error')) {
@@ -665,7 +682,7 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 6),
               _field(
                 controller: _passwordCtrl,
-                hint: 'Mật khẩu của bạn...',
+                hint: 'Nhập mật khẩu',
                 icon: Icons.vpn_key_outlined,
                 obscureText: _obscurePassword,
                 textInputAction: TextInputAction.done,

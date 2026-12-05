@@ -37,6 +37,37 @@ void main() {
     currentLux: 30000,
   );
 
+  testWidgets('lịch chưa xác định ngày không hiển thị ngày 1/90 mặc định', (
+    tester,
+  ) async {
+    ApiService.setClientForTesting(
+      MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/irrigation-calendar')) {
+          return http.Response(
+            '{"totalDays":0,"todayDayNumber":null,"growthProfileName":"Test profile","days":[]}',
+            200,
+          );
+        }
+        if (path.endsWith('/planting-seasons')) {
+          return http.Response(
+            '[{"status":"InProgress","seasonId":"season-1"}]',
+            200,
+          );
+        }
+        return http.Response('[]', 200);
+      }),
+    );
+    addTearDown(() => ApiService.setClientForTesting(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ZoneTodayIrrigationCard(zone: testZone)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Test profile'), findsOneWidget);
+    expect(find.textContaining('Ngày 1/90'), findsNothing);
+  });
   testWidgets(
     'ZoneTodayIrrigationCard renders header, empty state & action keys',
     (tester) async {

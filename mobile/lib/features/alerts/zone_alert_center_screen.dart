@@ -1173,7 +1173,9 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Cấu hình Quy tắc Cảnh báo An toàn Zone (${_rules.length} luật phù hợp)',
+                    _rulesNote == null
+                        ? 'Cấu hình Quy tắc Cảnh báo An toàn Zone (${_rules.length} luật phù hợp)'
+                        : 'Quy tắc cảnh báo của Zone',
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,

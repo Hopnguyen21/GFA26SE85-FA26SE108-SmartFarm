@@ -362,7 +362,7 @@ void main() {
         );
         expect(
           find.textContaining(
-            'Đã có: 1 gateway, 3 node cảm biến, 1 node van/bơm trong Zone',
+            'Đã gắn trong Zone: 1 gateway, 3 node cảm biến, 1 node van/bơm.',
           ),
           findsOneWidget,
         );
@@ -376,7 +376,7 @@ void main() {
   );
 
   testWidgets(
-    'Zone chưa gắn thiết bị nhưng trang trại đã có gateway: tải gateway của trang trại, không tính mua thêm gateway',
+    'Gateway ở khu vực khác vẫn cần khảo sát vùng phủ trước khi trừ khỏi dự toán Zone',
     (tester) async {
       final catalog = [
         {
@@ -421,7 +421,7 @@ void main() {
         await tester.pump();
         expect(paths, contains('/api/v1/farms/f1/gateways'));
         expect(
-          find.textContaining('1 gateway (1 thuộc trang trại)'),
+          find.textContaining('trang trại có 1 gateway ở khu vực khác'),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);

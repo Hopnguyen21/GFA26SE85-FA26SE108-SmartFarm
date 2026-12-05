@@ -12,6 +12,7 @@ class FarmModel {
   final double totalAreaM2;
   final double latitude;
   final double longitude;
+  final String? timeZone;
 
   /// Số Zone / Thửa đất của farm do backend đếm (GET /farms). Null khi backend không trả — khi đó UI không được suy ra
   /// từ danh sách Zone đã tải, vì danh sách đó chỉ chứa farm đang chọn.
@@ -30,6 +31,7 @@ class FarmModel {
     required this.totalAreaM2,
     this.latitude = 0,
     this.longitude = 0,
+    this.timeZone,
     this.zonesCount,
     this.fieldsCount,
   });
@@ -53,6 +55,7 @@ class FarmModel {
       totalAreaM2: (json['totalAreaM2'] as num?)?.toDouble() ?? 0.0,
       latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
       longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
+      timeZone: json['timeZone']?.toString(),
       zonesCount: (json['zonesCount'] as num?)?.toInt(),
       fieldsCount: (json['fieldsCount'] as num?)?.toInt(),
     );
@@ -164,7 +167,9 @@ class FarmerModel {
         final raw = json['createdAtUtc'];
         if (raw == null) return '01/2026';
         final s = DateTime.tryParse('$raw')?.toLocal().toString() ?? '$raw';
-        return s.length >= 10 ? s.substring(0, 10) : (s.isEmpty ? '01/2026' : s);
+        return s.length >= 10
+            ? s.substring(0, 10)
+            : (s.isEmpty ? '01/2026' : s);
       }(),
       assignedZoneNames: const [],
       zoneAccess: [
@@ -251,6 +256,7 @@ class ZoneModel {
   final double currentTemp;
   final double currentHumidity;
   final double currentLux;
+
   /// Còn ít nhất một số đo hiệu lực. Muốn biết MỘT số đo có dùng được không thì hỏi [isFresh].
   final bool telemetryIsFresh;
 

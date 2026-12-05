@@ -330,15 +330,28 @@ class _CropProfilesScreenState extends State<CropProfilesScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Text('🌱', style: TextStyle(fontSize: 48)),
+                        Container(
+                          width: 68,
+                          height: 68,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFECFDF5),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.eco_outlined,
+                            size: 34,
+                            color: Color(0xFF047857),
+                          ),
+                        ),
                         const SizedBox(height: 12),
                         Text(
                           provider.defaultCropProfiles.isEmpty
                               ? 'Chưa tải được thư viện cây trồng từ máy chủ'
                               : 'Không tìm thấy cây trồng nào',
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 14,
-                            color: Colors.grey[500],
+                            color: Color(0xFF475569),
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],

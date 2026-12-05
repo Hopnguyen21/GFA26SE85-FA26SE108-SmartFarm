@@ -9,6 +9,7 @@ import '../../irrigation/schedules_automation_screen.dart';
 import '../../irrigation/season_irrigation_calendar_screen.dart';
 import '../../irrigation/season_irrigation_logic.dart';
 import '../../../core/utils/user_error.dart';
+import '../../../core/utils/farm_clock.dart';
 import '../../zones/zone_irrigation_logic.dart' show irrigationActuators;
 
 /// Dữ liệu biểu diễn một ca tưới trong ngày hôm nay của Zone.
@@ -69,6 +70,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
   Timer? _statusTimer;
   bool _polling = false;
   int _statusGeneration = 0;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -112,8 +114,19 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
     }
   }
 
+  DateTime? _farmNow() {
+    final zoneFarmId = widget.zone.farmId.toLowerCase();
+    final farm = context
+        .read<FarmProvider?>()
+        ?.farms
+        .where((farm) => farm.farmId.toLowerCase() == zoneFarmId)
+        .firstOrNull;
+    return farmLocalTime(DateTime.now(), farm?.timeZone);
+  }
+
   String _formatTodayDate() {
-    final now = DateTime.now();
+    final now = _farmNow();
+    if (now == null) return 'Chưa xác định múi giờ';
     const dayNames = [
       'Thứ 2',
       'Thứ 3',
@@ -201,11 +214,14 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
     final h = int.tryParse(parts[0].trim());
     final m = int.tryParse(parts[1].trim());
     if (h == null || m == null) return null;
-    final now = DateTime.now();
-    final start = DateTime(now.year, now.month, now.day, h, m);
-    // Cộng 1 phút vì rơ-le đếm thời lượng từ lúc gateway nhận lệnh, trễ hơn giờ hẹn một chút.
-    final end = start.add(Duration(minutes: session.durationMinutes + 1));
-    return !now.isBefore(start) && now.isBefore(end) ? live : null;
+    final now = _farmNow();
+    if (now == null || h < 0 || h > 23 || m < 0 || m > 59) return null;
+    final minutesSinceStart = now.hour * 60 + now.minute - (h * 60 + m);
+    // Dùng giờ tại trang trại và chừa một phút để Gateway nhận lệnh.
+    return minutesSinceStart >= 0 &&
+            minutesSinceStart < session.durationMinutes + 1
+        ? live
+        : null;
   }
 
   Future<void> _refreshStatus() async {
@@ -255,7 +271,18 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
   Future<void> _load() async {
     final zoneId = widget.zone.zoneId;
     if (!mounted) return;
-    final now = DateTime.now();
+    final generation = ++_loadGeneration;
+    bool current() => mounted && generation == _loadGeneration;
+    final now = _farmNow();
+    if (now == null) {
+      setState(() {
+        _sessions = const [];
+        _seasonStage = null;
+        _loading = false;
+        _error = 'Không xác định được múi giờ của trang trại.';
+      });
+      return;
+    }
 
     // 0. Nạp nhanh từ bộ nhớ đệm FarmProvider nếu có sẵn để hiển thị tức thì
     try {
@@ -310,7 +337,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
       final apiSchedules = results[0] as List<ScheduleModel>?;
       if (apiSchedules == null) {
         // Giữ các ca đang hiện; không dựng danh sách từ lịch vụ mùa vì dễ hiểu nhầm là chưa có lịch tự động.
-        if (mounted && zoneId == widget.zone.zoneId) {
+        if (current()) {
           setState(() {
             _loading = false;
             _error = _scheduleLoadError;
@@ -374,12 +401,12 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
         final todayDay =
             cal.today ??
             (cal.todayDayNumber != null ? cal.day(cal.todayDayNumber!) : null);
-        final dayNum = cal.todayDayNumber ?? 1;
-        final totalDays = cal.totalDays > 0 ? cal.totalDays : 90;
         final stageDesc = todayDay?.stageName != null
             ? displayStageName(todayDay!.stageName)
             : displayProfileName(cal.profileName);
-        seasonStage = 'Ngày $dayNum/$totalDays · $stageDesc';
+        seasonStage = todayDay != null && cal.totalDays > 0
+            ? 'Ngày ${todayDay.dayNumber}/${cal.totalDays} · $stageDesc'
+            : stageDesc;
 
         if (parsedSessions.isEmpty &&
             todayDay != null &&
@@ -406,7 +433,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
       // Sắp xếp ca tưới theo thứ tự giờ tăng dần
       parsedSessions.sort((a, b) => a.startTime.compareTo(b.startTime));
 
-      if (mounted && zoneId == widget.zone.zoneId) {
+      if (current()) {
         setState(() {
           _seasonStage = seasonStage;
           // Không có ca nào mà lịch vụ mùa lại không tải được thì chưa thể kết luận hôm nay không tưới.
@@ -422,7 +449,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
         await _refreshStatus();
       }
     } catch (_) {
-      if (mounted && zoneId == widget.zone.zoneId) {
+      if (current()) {
         setState(() {
           _loading = false;
           _error = _scheduleLoadError;

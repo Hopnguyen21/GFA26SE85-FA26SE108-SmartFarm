@@ -424,7 +424,7 @@ extension _ContractsDepreciationScreenStateContractsTab
                               ),
                               label: Text(
                                 contract.isInEffect()
-                                    ? 'Yêu cầu gia hạn'
+                                    ? 'Thông tin gia hạn'
                                     : 'Tạo yêu cầu mới',
                                 style: TextStyle(
                                   fontSize: 11,

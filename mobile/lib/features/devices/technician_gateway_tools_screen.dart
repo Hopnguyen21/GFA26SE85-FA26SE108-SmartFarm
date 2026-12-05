@@ -92,9 +92,9 @@ class _TechnicianGatewayToolsScreenState
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           bottom: const TabBar(
-            indicatorColor: Color(0xFF10B981),
+            indicatorColor: Color(0xFF6EE7B7),
             labelColor: Colors.white,
-            unselectedLabelColor: Color(0xFF94A3B8),
+            unselectedLabelColor: Color(0xFFD5E5E7),
             indicatorWeight: 3,
             tabs: [
               Tab(text: 'Gateway / Node'),

@@ -274,6 +274,14 @@ void main() {
     await _dispose(tester);
   });
 
+  testWidgets('Farmer xem vụ đã đóng mà không sửa sản lượng', (tester) async {
+    handler = (_) async => _json([_season(status: 'Completed', yieldKg: 1250)]);
+    await _withHttp(() => _pump(tester, role: 'Farmer'));
+    expect(find.text('Đã thu hoạch'), findsOneWidget);
+    expect(find.byKey(const Key('yield_open')), findsNothing);
+    await _dispose(tester);
+  });
+
   testWidgets('sản lượng trống bị chặn, không gọi API', (tester) async {
     handler = (r) async {
       calls.add(r);

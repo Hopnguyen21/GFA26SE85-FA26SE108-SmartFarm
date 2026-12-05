@@ -1,40 +1,5 @@
 part of '../schedules_automation_screen.dart';
 
-const _cronDayItems = <(int, String)>[
-  (1, 'T2'),
-  (2, 'T3'),
-  (3, 'T4'),
-  (4, 'T5'),
-  (5, 'T6'),
-  (6, 'T7'),
-  (0, 'CN'),
-];
-
-Set<int> _parseDaysFromCron(String cron) {
-  final parts = cron.trim().split(RegExp(r'\s+'));
-  if (parts.length < 5) return {0, 1, 2, 3, 4, 5, 6};
-  final dow = parts[4].trim();
-  if (dow == '*' || dow == '?') return {0, 1, 2, 3, 4, 5, 6};
-  final out = <int>{};
-  for (final token in dow.split(',')) {
-    final t = token.trim();
-    if (t.contains('-')) {
-      final range = t.split('-');
-      final a = int.tryParse(range.first);
-      final b = range.length > 1 ? int.tryParse(range[1]) : null;
-      if (a != null && b != null) {
-        for (var i = a; i <= b; i++) {
-          out.add(i % 7);
-        }
-      }
-    } else {
-      final v = int.tryParse(t);
-      if (v != null) out.add(v % 7);
-    }
-  }
-  return out.isEmpty ? {0, 1, 2, 3, 4, 5, 6} : out;
-}
-
 extension _SchedulesAutomationScreenStateCreateSchedule
     on _SchedulesAutomationScreenState {
   void _showCreateScheduleDialog(BuildContext context) {
@@ -42,9 +7,7 @@ extension _SchedulesAutomationScreenStateCreateSchedule
     final zones = provider.zones;
     final preferredZoneId = _selectedZoneId ?? provider.currentZone.zoneId;
     final matchedZone = zones
-        .where(
-          (z) => z.zoneId.toLowerCase() == preferredZoneId.toLowerCase(),
-        )
+        .where((z) => z.zoneId.toLowerCase() == preferredZoneId.toLowerCase())
         .firstOrNull;
     String? zoneId = matchedZone?.zoneId ?? zones.firstOrNull?.zoneId;
     // Lịch tưới chỉ gắn với bơm/van của chính Zone được chọn.
@@ -71,7 +34,6 @@ extension _SchedulesAutomationScreenStateCreateSchedule
           .toStringAsFixed(0),
     );
     bool enableRainDelay = true;
-    final selectedDays = <int>{0, 1, 2, 3, 4, 5, 6};
     String? formError;
     bool saving = false;
 
@@ -211,34 +173,7 @@ extension _SchedulesAutomationScreenStateCreateSchedule
                   ],
                 ),
                 const SizedBox(height: 10),
-                const Text(
-                  'Ngày lặp lại trong tuần:',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 4,
-                  runSpacing: 4,
-                  children: [
-                    for (final (dow, label) in _cronDayItems)
-                      FilterChip(
-                        label: Text(label, style: const TextStyle(fontSize: 11)),
-                        selected: selectedDays.contains(dow),
-                        visualDensity: VisualDensity.compact,
-                        onSelected: saving
-                            ? null
-                            : (on) {
-                                setDialogState(() {
-                                  if (on) {
-                                    selectedDays.add(dow);
-                                  } else if (selectedDays.length > 1) {
-                                    selectedDays.remove(dow);
-                                  }
-                                });
-                              },
-                      ),
-                  ],
-                ),
+                const Text('Lặp hằng ngày theo giờ trang trại.'),
                 const SizedBox(height: 6),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -354,7 +289,6 @@ extension _SchedulesAutomationScreenStateCreateSchedule
                           name: name,
                           startTime: timeCtrl.text.trim(),
                           durationMinutes: dur,
-                          daysOfWeek: selectedDays.toList(),
                           enableRainDelay: enableRainDelay,
                           rainThresholdPercent: rain,
                         );
@@ -376,7 +310,7 @@ extension _SchedulesAutomationScreenStateCreateSchedule
                       if (ctx.mounted) Navigator.pop(ctx);
                       messenger.showSnackBar(
                         const SnackBar(
-                          content: Text('✅ Đã tạo lịch tưới trên máy chủ.'),
+                          content: Text('Đã tạo lịch tưới trên máy chủ.'),
                           backgroundColor: Color(0xFF0B5E56),
                         ),
                       );
@@ -410,7 +344,6 @@ extension _SchedulesAutomationScreenStateCreateSchedule
       text: sch.rainThresholdPercent.toStringAsFixed(0),
     );
     bool enableRainDelay = sch.enableRainDelay;
-    final selectedDays = _parseDaysFromCron(sch.cronExpression);
     String? formError;
     bool saving = false;
 
@@ -513,34 +446,7 @@ extension _SchedulesAutomationScreenStateCreateSchedule
                   ],
                 ),
                 const SizedBox(height: 10),
-                const Text(
-                  'Ngày lặp lại trong tuần:',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 4,
-                  runSpacing: 4,
-                  children: [
-                    for (final (dow, label) in _cronDayItems)
-                      FilterChip(
-                        label: Text(label, style: const TextStyle(fontSize: 11)),
-                        selected: selectedDays.contains(dow),
-                        visualDensity: VisualDensity.compact,
-                        onSelected: saving
-                            ? null
-                            : (on) {
-                                setDialogState(() {
-                                  if (on) {
-                                    selectedDays.add(dow);
-                                  } else if (selectedDays.length > 1) {
-                                    selectedDays.remove(dow);
-                                  }
-                                });
-                              },
-                      ),
-                  ],
-                ),
+                const Text('Lặp hằng ngày theo giờ trang trại.'),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   dense: true,
@@ -611,7 +517,8 @@ extension _SchedulesAutomationScreenStateCreateSchedule
                           mi < 0 ||
                           mi > 59) {
                         setDialogState(
-                          () => formError = 'Giờ phải có dạng HH:mm (vd 06:30).',
+                          () =>
+                              formError = 'Giờ phải có dạng HH:mm (vd 06:30).',
                         );
                         return;
                       }
@@ -634,9 +541,6 @@ extension _SchedulesAutomationScreenStateCreateSchedule
                         );
                         return;
                       }
-                      final days = selectedDays.toList()..sort();
-                      final dowExpr =
-                          days.length >= 7 ? '*' : days.join(',');
                       setDialogState(() {
                         saving = true;
                         formError = null;
@@ -645,11 +549,10 @@ extension _SchedulesAutomationScreenStateCreateSchedule
                         zoneId: sch.zoneId,
                         scheduleId: sch.scheduleId,
                         name: name,
-                        cronExpression: '$mi $h * * $dowExpr',
+                        cronExpression: '$mi $h * * *',
                         durationSeconds: dur * 60,
                         enableRainDelay: enableRainDelay,
-                        rainThresholdPercent:
-                            rain ?? sch.rainThresholdPercent,
+                        rainThresholdPercent: rain ?? sch.rainThresholdPercent,
                         isActive: sch.isActive,
                       );
                       if (err != null) {
@@ -671,7 +574,7 @@ extension _SchedulesAutomationScreenStateCreateSchedule
                       if (ctx.mounted) Navigator.pop(ctx);
                       messenger.showSnackBar(
                         SnackBar(
-                          content: Text('✅ Đã cập nhật lịch "$name".'),
+                          content: Text('Đã cập nhật lịch "$name".'),
                           backgroundColor: const Color(0xFF047857),
                         ),
                       );

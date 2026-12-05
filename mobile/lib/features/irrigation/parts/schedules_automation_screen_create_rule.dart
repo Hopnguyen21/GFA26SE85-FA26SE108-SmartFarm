@@ -1080,7 +1080,7 @@ extension _SchedulesAutomationScreenStateCreateRule
                       if (ctx.mounted) Navigator.pop(ctx);
                       messenger.showSnackBar(
                         SnackBar(
-                          content: Text('✅ Đã cập nhật luật "$name".'),
+                          content: Text('Đã cập nhật luật "$name".'),
                           backgroundColor: const Color(0xFF047857),
                         ),
                       );

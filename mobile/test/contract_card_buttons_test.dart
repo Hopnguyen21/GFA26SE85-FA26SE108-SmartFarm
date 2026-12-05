@@ -62,7 +62,7 @@ void main() {
   });
 
   testWidgets(
-    'Owner: hợp đồng còn hạn có nút "Yêu cầu gia hạn"; hợp đồng đã hết hạn chỉ có "Tạo yêu cầu mới"',
+    'Owner: hợp đồng còn hạn có nút "Thông tin gia hạn"; hợp đồng đã hết hạn chỉ có "Tạo yêu cầu mới"',
     (tester) async {
       contracts = [
         _contract(
@@ -99,7 +99,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('HD-CON-HAN'), findsWidgets);
         expect(find.textContaining('HD-HET-HAN'), findsWidgets);
-        expect(find.text('Yêu cầu gia hạn'), findsOneWidget);
+        expect(find.text('Thông tin gia hạn'), findsOneWidget);
         expect(find.text('Tạo yêu cầu mới'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
         provider.dispose();

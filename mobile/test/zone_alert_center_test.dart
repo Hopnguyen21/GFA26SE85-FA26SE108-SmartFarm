@@ -424,6 +424,7 @@ void main() {
       rulesStatus = 409;
       p = await pump(t);
       expect(find.byKey(const Key('rules_note')), findsOneWidget);
+      expect(find.textContaining('0 luật phù hợp'), findsNothing);
       expect(find.textContaining('no active Planting Season'), findsOneWidget);
       // vẫn xem được nhật ký
       expect(find.byKey(const Key('alert_log_title')), findsOneWidget);

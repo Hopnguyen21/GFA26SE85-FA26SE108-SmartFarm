@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/models.dart';
+import '../../../core/utils/farm_clock.dart';
 import '../../../core/providers/farm_provider.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/widgets/state_views.dart';
@@ -76,6 +77,7 @@ int compareSeasonsForDisplay(Map<String, dynamic> a, Map<String, dynamic> b) {
 ({int percent, int day, int totalDays})? seasonTimeProgress(
   Map<String, dynamic> s, {
   DateTime? now,
+  String? farmTimeZone,
 }) {
   if ('${s['status']}' != 'InProgress') return null;
   final start = DateTime.tryParse('${s['startDate']}');
@@ -86,9 +88,9 @@ int compareSeasonsForDisplay(Map<String, dynamic> a, Map<String, dynamic> b) {
       DateTime.utc(date.year, date.month, date.day);
   final total = calendarDate(end).difference(calendarDate(start)).inDays + 1;
   if (total <= 0) return null;
-  final elapsed = calendarDate(
-    now ?? DateTime.now(),
-  ).difference(calendarDate(start)).inDays;
+  final today = farmLocalTime(now ?? DateTime.now(), farmTimeZone);
+  if (today == null) return null;
+  final elapsed = calendarDate(today).difference(calendarDate(start)).inDays;
   return (
     percent: elapsed >= total
         ? 100
@@ -195,7 +197,15 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
 
   @override
   Widget build(BuildContext context) {
-    final role = context.read<FarmProvider>().currentRole;
+    final provider = context.watch<FarmProvider>();
+    final role = provider.currentRole;
+    final farmTimeZone = provider.farms
+        .where(
+          (farm) =>
+              farm.farmId.toLowerCase() == widget.zone.farmId.toLowerCase(),
+        )
+        .firstOrNull
+        ?.timeZone;
     final isOwner = role == 'OWNER';
     final canYield = role == 'OWNER' || role == 'FARMER';
     return Container(
@@ -275,7 +285,8 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
               ),
             )
           else
-            for (final s in _seasons) _card(s, canYield: canYield),
+            for (final s in _seasons)
+              _card(s, canYield: canYield, farmTimeZone: farmTimeZone),
           if (isOwner)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -351,7 +362,11 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
     );
   }
 
-  Widget _card(Map<String, dynamic> s, {required bool canYield}) {
+  Widget _card(
+    Map<String, dynamic> s, {
+    required bool canYield,
+    required String? farmTimeZone,
+  }) {
     final statusCode = '${s['status']}';
     final status = _statusVi[statusCode] ?? (statusCode, _muted);
     final open = statusCode == 'InProgress' || statusCode == 'Planned';
@@ -362,10 +377,14 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
         statusCode == 'Completed' ||
         (statusCode == 'InProgress' &&
             isHarvestStageSeason(s, zone: widget.zone));
-    final canRecord = canYield && isHarvest && seasonId != null;
     final progress = s['progressPercent'] ?? s['progress'];
-    final timeProgress = seasonTimeProgress(s);
+    final timeProgress = seasonTimeProgress(s, farmTimeZone: farmTimeZone);
     final isOwner = context.read<FarmProvider>().currentRole == 'OWNER';
+    final canRecord =
+        canYield &&
+        isHarvest &&
+        seasonId != null &&
+        (statusCode != 'Completed' || isOwner);
     final canChangeStage =
         isOwner &&
         statusCode == 'InProgress' &&

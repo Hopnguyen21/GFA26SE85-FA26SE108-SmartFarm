@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartfarm_mobile/core/models/models.dart';
 import 'package:smartfarm_mobile/core/providers/farm_provider.dart';
 import 'package:smartfarm_mobile/core/services/api_service.dart';
+import 'package:smartfarm_mobile/features/support/support_requests_screen.dart';
 import 'package:smartfarm_mobile/features/zones/widgets/zone_contracts_section.dart';
 import 'package:smartfarm_mobile/features/zones/widgets/zone_seasons_section.dart';
 import 'package:smartfarm_mobile/features/zones/widgets/zone_support_section.dart';
@@ -42,7 +43,9 @@ Future<void> _pump(WidgetTester tester, Widget child) async {
     ChangeNotifierProvider.value(
       value: provider,
       child: MaterialApp(
-        home: Scaffold(body: SingleChildScrollView(child: child)),
+        home: child is SupportRequestsScreen
+            ? child
+            : Scaffold(body: SingleChildScrollView(child: child)),
       ),
     ),
   );
@@ -109,7 +112,7 @@ void main() {
                 'status': 'Cancelled',
                 'cropName': 'Cà chua',
                 'growthProfileId': null,
-                'startDate': '2026-01-01',
+                'startDate': '2020-01-01',
                 'expectedEndDate': '2026-03-01',
               },
               {
@@ -246,8 +249,8 @@ void main() {
                 'id': 'c1',
                 'zoneId': 'z1',
                 'contractNumber': 'HD-2026-001',
-                'startDate': '2026-01-01',
-                'endDate': '2026-12-31',
+                'startDate': '2020-01-01',
+                'endDate': '2099-12-31',
                 'status': 'Active',
                 'statusText': 'Đang hiệu lực',
                 'lesseeName': 'Công ty A',
@@ -271,6 +274,18 @@ void main() {
           isFalse,
           reason: 'không tải toàn bộ hợp đồng',
         );
+        expect(find.text('Thông tin gia hạn'), findsOneWidget);
+        await tester.tap(find.text('Yêu cầu mở rộng'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Yêu cầu mở rộng hợp đồng cho Nhà màng 1'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('mở rộng hợp đồng HD-2026-001'),
+          findsOneWidget,
+        );
+        expect(calls.where((req) => req.method == 'POST'), isEmpty);
         await _dispose(tester);
       },
     );
@@ -304,6 +319,28 @@ void main() {
   });
 
   group('hỗ trợ kỹ thuật của Zone', () {
+    testWidgets('lối tắt khấu hao mở form bảo trì đúng thiết bị', (
+      tester,
+    ) async {
+      ApiService.setTokens(accessToken: 'demo', role: 'FarmOwner');
+      handler = (_) async => utf8Json([]);
+      await _pump(
+        tester,
+        SupportRequestsScreen(
+          zone: _zone,
+          openCreateForm: true,
+          maintenanceDevice: 'Bơm số 1 · PUMP-01',
+          maintenanceDeviceId: 'device-1',
+        ),
+      );
+      expect(
+        find.textContaining('Kiểm tra hoặc thay thiết bị Bơm số 1'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('type-z1')), findsOneWidget);
+      expect(calls.where((req) => req.method == 'POST'), isEmpty);
+      await _dispose(tester);
+    });
     Future<void> openForm(WidgetTester tester) async {
       await tester.tap(find.text('Gửi yêu cầu hỗ trợ kỹ thuật'));
       await tester.pumpAndSettle();

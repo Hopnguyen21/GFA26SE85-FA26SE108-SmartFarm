@@ -8,6 +8,7 @@ import '../../core/utils/paging.dart';
 import '../../core/widgets/page_bar.dart';
 import '../inventory/stock_out_screen.dart';
 import 'technician_stock_logic.dart';
+import 'hardware_preparation_tab.dart';
 import '../../core/utils/user_error.dart';
 
 /// Trung tâm Quản lý Thiết bị & Phần cứng của Kỹ thuật viên (Đầy đủ tính năng như Web):
@@ -25,7 +26,7 @@ class _TechnicianDevicesScreenState extends State<TechnicianDevicesScreen> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
         appBar: AppBar(
@@ -43,10 +44,10 @@ class _TechnicianDevicesScreenState extends State<TechnicianDevicesScreen> {
           bottom: const TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            indicatorColor: Color(0xFF10B981),
+            indicatorColor: Color(0xFF6EE7B7),
             indicatorWeight: 3,
             labelColor: Colors.white,
-            unselectedLabelColor: Color(0xFF94A3B8),
+            unselectedLabelColor: Color(0xFFD5E5E7),
             labelStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
             unselectedLabelStyle: TextStyle(fontSize: 13),
             tabs: [
@@ -58,11 +59,19 @@ class _TechnicianDevicesScreenState extends State<TechnicianDevicesScreen> {
                 icon: Icon(Icons.inventory_2_outlined, size: 18),
                 text: 'Kho & Xuất kho',
               ),
+              Tab(
+                icon: Icon(Icons.build_outlined, size: 18),
+                text: 'Chuẩn bị phần cứng',
+              ),
             ],
           ),
         ),
         body: const TabBarView(
-          children: [_GatewaysTab(), _SparePartsAndStockOutTab()],
+          children: [
+            _GatewaysTab(),
+            _SparePartsAndStockOutTab(),
+            HardwarePreparationTab(),
+          ],
         ),
       ),
     );
@@ -264,11 +273,11 @@ class _GatewaysTabState extends State<_GatewaysTab> {
           const SizedBox(height: 14),
 
           // 4 Thẻ KPI chuẩn Web
-          GridView.count(
-            crossAxisCount: 2,
+          GridView.extent(
+            maxCrossAxisExtent: 240,
             crossAxisSpacing: 10,
             mainAxisSpacing: 10,
-            childAspectRatio: 2.2,
+            mainAxisExtent: 96,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             children: [
@@ -496,33 +505,31 @@ class _GatewaysTabState extends State<_GatewaysTab> {
                       const SizedBox(height: 10),
 
                       // Nút kiểm tra trạng thái
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: isBusy ? null : () => _inspect(id),
-                            icon: isBusy
-                                ? const SizedBox(
-                                    width: 12,
-                                    height: 12,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.settings_outlined, size: 14),
-                            label: const Text('Kiểm tra trạng thái'),
-                            style: OutlinedButton.styleFrom(
-                              textStyle: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: OutlinedButton.icon(
+                          onPressed: isBusy ? null : () => _inspect(id),
+                          icon: isBusy
+                              ? const SizedBox(
+                                  width: 12,
+                                  height: 12,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.settings_outlined, size: 14),
+                          label: const Text('Kiểm tra trạng thái'),
+                          style: OutlinedButton.styleFrom(
+                            textStyle: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
                             ),
                           ),
-                        ],
+                        ),
                       ),
 
                       if (d != null) ...[

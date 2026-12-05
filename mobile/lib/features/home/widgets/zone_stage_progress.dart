@@ -234,13 +234,13 @@ class _ZoneStageProgressState extends State<ZoneStageProgress> {
                 s.name,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 8.5,
+                  fontSize: 10,
                   fontWeight: s.current ? FontWeight.bold : FontWeight.w500,
                   color: s.current
                       ? const Color(0xFF047857)
                       : s.done
                       ? const Color(0xFF334155)
-                      : const Color(0xFF94A3B8),
+                      : const Color(0xFF64748B),
                 ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,

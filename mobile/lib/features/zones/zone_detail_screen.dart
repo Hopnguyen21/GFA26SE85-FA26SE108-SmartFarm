@@ -26,6 +26,7 @@ import 'actuator_labels.dart';
 import '../alerts/zone_alert_center_screen.dart';
 import 'widgets/zone_workers_section.dart';
 import 'widgets/zone_contracts_section.dart';
+import 'widgets/zone_depreciation_section.dart';
 import 'widgets/zone_support_section.dart';
 import 'widgets/zone_profile_page.dart';
 import 'widgets/zone_irrigation_page.dart';
@@ -468,11 +469,12 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
               tabAlignment: (!_isFarmer && _showAdminTab)
                   ? TabAlignment.start
                   : null,
-              indicatorColor: const Color(0xFF34D399),
+              indicatorColor: const Color(0xFF6EE7B7),
               indicatorWeight: 3,
+              dividerColor: Colors.white.withValues(alpha: 0.14),
               indicatorSize: TabBarIndicatorSize.tab,
-              labelColor: const Color(0xFF34D399),
-              unselectedLabelColor: const Color(0xFF94A3B8),
+              labelColor: Colors.white,
+              unselectedLabelColor: const Color(0xFFD5E5E7),
               labelStyle: const TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.bold,

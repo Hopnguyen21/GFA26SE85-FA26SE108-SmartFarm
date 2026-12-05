@@ -34,7 +34,9 @@ extension _InventoryScreenStateCard on _InventoryScreenState {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Top Row: Code, Category, Status Badge
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -61,7 +63,7 @@ extension _InventoryScreenStateCard on _InventoryScreenState {
                     ],
                   ),
                 ),
-                const Spacer(),
+
                 if (isLow)
                   Container(
                     padding: const EdgeInsets.symmetric(

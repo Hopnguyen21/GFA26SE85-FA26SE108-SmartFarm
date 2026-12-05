@@ -268,14 +268,13 @@ abstract final class AutomationApi {
     }
   }
 
-  /// Tạo lịch tưới thật: POST /zones/{zoneId}/schedules (cron 5 trường, hỗ trợ chọn thứ trong tuần và hoãn mưa).
+  /// Tạo lịch tưới thật: POST /zones/{zoneId}/schedules (cron hằng ngày và hoãn mưa).
   static Future<Map<String, dynamic>> createSchedule({
     required String zoneId,
     required String actuatorId,
     required String name,
     required String startTime, // HH:mm
     required int durationMinutes,
-    List<int>? daysOfWeek, // 0=CN, 1=T2..6=T7; null hoặc đủ 7 ngày => '*'
     bool enableRainDelay = true,
     double? rainThresholdPercent,
   }) async {
@@ -292,25 +291,21 @@ abstract final class AutomationApi {
       throw Exception('Giờ bắt đầu phải có dạng HH:mm (vd 06:30).');
     }
     if (durationMinutes < 1 || durationMinutes > 30) {
-      throw Exception('Thời lượng tưới phải từ 1 đến 30 phút (giới hạn an toàn phần cứng).');
+      throw Exception(
+        'Thời lượng tưới phải từ 1 đến 30 phút (giới hạn an toàn phần cứng).',
+      );
     }
-    final validDays = (daysOfWeek ?? const <int>[])
-        .where((d) => d >= 0 && d <= 6)
-        .toSet()
-        .toList()
-      ..sort();
-    final dowExpr =
-        (validDays.isEmpty || validDays.length >= 7) ? '*' : validDays.join(',');
-    final rainPct = (rainThresholdPercent ??
-            BusinessParametersStore.current.rainGuardThresholdPercent)
-        .clamp(0, 100);
+    final rainPct =
+        (rainThresholdPercent ??
+                BusinessParametersStore.current.rainGuardThresholdPercent)
+            .clamp(0, 100);
 
     final resp = await ApiService._postWithAuth(
       '${ApiService.baseUrl}/api/v1/zones/$zoneId/schedules',
       {
         'name': name,
         'actuatorId': actuatorId,
-        'cronExpression': '$mi $h * * $dowExpr',
+        'cronExpression': '$mi $h * * *',
         'durationSeconds': (durationMinutes * 60).clamp(1, 1800),
         'enableRainDelay': enableRainDelay,
         'rainThresholdPercent': rainPct,

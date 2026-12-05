@@ -564,7 +564,10 @@ void main() {
         find.text('Hành động: Bật Quạt thông gió mái · cổng 2'),
         findsOneWidget,
       );
-      expect(find.text('Duyệt bật quạt (5p)'), findsNWidgets(2));
+      expect(
+        find.text('Duyệt bật Quạt thông gió mái · cổng 2 (5p)'),
+        findsNWidgets(2),
+      );
       expect(t.takeException(), isNull);
     });
   });

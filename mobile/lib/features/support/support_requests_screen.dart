@@ -56,12 +56,14 @@ class SupportRequestsScreen extends StatefulWidget {
   final bool openCreateForm;
   final String? maintenanceDevice;
   final String? maintenanceDeviceId;
+  final String? expansionContractNumber;
   const SupportRequestsScreen({
     super.key,
     this.zone,
     this.openCreateForm = false,
     this.maintenanceDevice,
     this.maintenanceDeviceId,
+    this.expansionContractNumber,
   });
 
   @override
@@ -174,10 +176,13 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
     String zoneNameOf(String id) =>
         zones.where((z) => z.zoneId == id).firstOrNull?.name ??
         zones.first.name;
-    String defaultTitle(String name) =>
-        'Khảo sát & báo giá thiết bị IoT cho $name';
-    String defaultDescription(String name) =>
-        'Đề nghị khảo sát và thống nhất thiết bị cần lắp đặt/bổ sung cho $name.';
+    final contractNumber = widget.expansionContractNumber;
+    String defaultTitle(String name) => contractNumber != null
+        ? 'Yêu cầu mở rộng hợp đồng cho $name'
+        : 'Khảo sát & báo giá thiết bị IoT cho $name';
+    String defaultDescription(String name) => contractNumber != null
+        ? 'Đề nghị khảo sát và báo giá mở rộng hợp đồng $contractNumber cho Zone $name.'
+        : 'Đề nghị khảo sát và thống nhất thiết bị cần lắp đặt/bổ sung cho $name.';
     final title = TextEditingController(
       text:
           saved?.title ??

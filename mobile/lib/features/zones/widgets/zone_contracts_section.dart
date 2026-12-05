@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/models/models.dart';
 import '../../../core/services/api_service.dart';
 import '../../contracts/zone_contract_forms.dart';
+import '../../contracts/zone_contract_actions.dart';
 import '../../support/support_requests_screen.dart';
 import '../../../core/utils/user_error.dart';
 
@@ -13,10 +14,12 @@ const _muted = Color(0xFF64748B);
 class ZoneContractsSection extends StatefulWidget {
   final ZoneModel zone;
   final bool canManage;
+  final bool showSupportAction;
   const ZoneContractsSection({
     super.key,
     required this.zone,
     required this.canManage,
+    this.showSupportAction = true,
   });
 
   @override
@@ -65,11 +68,15 @@ class _ZoneContractsSectionState extends State<ZoneContractsSection> {
     }
   }
 
-  Future<void> _create() async {
+  Future<void> _create({ZoneContractModel? expansionContract}) async {
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => SupportRequestsScreen(zone: widget.zone),
+        builder: (_) => SupportRequestsScreen(
+          zone: widget.zone,
+          openCreateForm: expansionContract != null,
+          expansionContractNumber: expansionContract?.contractNumber,
+        ),
       ),
     );
     if (mounted) await _load();
@@ -143,91 +150,118 @@ class _ZoneContractsSectionState extends State<ZoneContractsSection> {
               ],
             )
           else if (_contracts.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
-                'Zone chưa có hợp đồng. Hãy gửi yêu cầu để kỹ thuật viên khảo sát, lập báo giá và hợp đồng cho Chủ trang trại xem, ký xác nhận.',
-                style: TextStyle(fontSize: 12, color: _muted),
+                widget.canManage
+                    ? 'Zone chưa có hợp đồng. Mở tab Triển khai IoT để xem điều kiện và gửi yêu cầu khảo sát, báo giá và lập hợp đồng.'
+                    : 'Zone chưa có hợp đồng.',
+                style: const TextStyle(fontSize: 12, color: _muted),
               ),
             )
           else
             for (final c in _contracts)
-              InkWell(
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ZoneContractDetailScreen(
-                        contract: c,
-                        canRenew: false,
-                      ),
-                    ),
-                  );
-                  if (mounted) await _load();
-                },
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  margin: const EdgeInsets.only(top: 8),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  InkWell(
+                    onTap: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ZoneContractDetailScreen(
+                            contract: c,
+                            canRenew: false,
+                          ),
+                        ),
+                      );
+                      if (mounted) await _load();
+                    },
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              c.contractNumber.isEmpty
-                                  ? 'Hợp đồng'
-                                  : c.contractNumber,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                                color: _ink,
+                    child: Container(
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  c.contractNumber.isEmpty
+                                      ? 'Hợp đồng'
+                                      : c.contractNumber,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                    color: _ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${c.startDate.isEmpty ? '—' : c.startDate} → ${c.endDate.isEmpty ? '—' : c.endDate}'
+                                  '${c.lesseeName.isEmpty ? '' : ' · ${c.lesseeName}'}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: _muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: const Color(0xFFE2E8F0),
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${c.startDate.isEmpty ? '—' : c.startDate} → ${c.endDate.isEmpty ? '—' : c.endDate}'
-                              '${c.lesseeName.isEmpty ? '' : ' · ${c.lesseeName}'}',
+                            child: Text(
+                              c.statusText.isEmpty ? c.status : c.statusText,
                               style: const TextStyle(
                                 fontSize: 11,
+                                fontWeight: FontWeight.bold,
                                 color: _muted,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: Text(
-                          c.statusText.isEmpty ? c.status : c.statusText,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.chevron_right,
+                            size: 18,
                             color: _muted,
                           ),
-                        ),
+                        ],
                       ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.chevron_right, size: 18, color: _muted),
-                    ],
+                    ),
                   ),
-                ),
+                  if (widget.canManage && c.isInEffect())
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        TextButton(
+                          onPressed: () => showContractRenewalInfo(context, c),
+                          child: const Text('Thông tin gia hạn'),
+                        ),
+                        TextButton(
+                          onPressed: () => _create(expansionContract: c),
+                          child: const Text('Yêu cầu mở rộng'),
+                        ),
+                      ],
+                    ),
+                ],
               ),
-          if (widget.canManage)
+          if (widget.canManage && widget.showSupportAction)
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: SizedBox(

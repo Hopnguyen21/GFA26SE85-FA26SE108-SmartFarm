@@ -144,6 +144,29 @@ void main() {
       expect(seasonTimeProgress(c3, now: DateTime(2027, 2, 26))?.percent, 100);
     });
 
+    test('cùng một thời điểm, ngày canh tác theo múi giờ của trang trại', () {
+      final instant = DateTime.utc(2026, 11, 1, 17);
+      expect(
+        seasonTimeProgress(
+          s,
+          now: instant,
+          farmTimeZone: 'Asia/Ho_Chi_Minh',
+        )?.day,
+        2,
+      );
+      expect(
+        seasonTimeProgress(
+          s,
+          now: instant,
+          farmTimeZone: 'America/New_York',
+        )?.day,
+        1,
+      );
+      expect(
+        seasonTimeProgress(s, now: instant, farmTimeZone: 'Invalid/Zone'),
+        isNull,
+      );
+    });
     test('không tính cho vụ không đang chạy hoặc thiếu/sai ngày', () {
       expect(seasonTimeProgress(_season('Planned')), isNull);
       expect(seasonTimeProgress(_season('Completed')), isNull);

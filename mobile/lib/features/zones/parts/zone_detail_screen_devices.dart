@@ -136,8 +136,7 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
                       () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) =>
-                              ZoneIrrigationPage(zone: widget.zone),
+                          builder: (_) => ZoneIrrigationPage(zone: widget.zone),
                         ),
                       ),
                     ),
@@ -505,6 +504,7 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
             key: ValueKey('contracts_${zone.zoneId}'),
             zone: zone,
             canManage: isOwner,
+            showSupportAction: false,
           ),
           const SizedBox(height: 12),
           ZoneSupportSection(
@@ -512,6 +512,13 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
             zone: zone,
             canCreate: isOwner,
           ),
+          if (isOwner) ...[
+            const SizedBox(height: 12),
+            ZoneDepreciationSection(
+              key: ValueKey('depreciation_${zone.zoneId}'),
+              zone: zone,
+            ),
+          ],
           const SizedBox(height: 80),
         ],
       ),

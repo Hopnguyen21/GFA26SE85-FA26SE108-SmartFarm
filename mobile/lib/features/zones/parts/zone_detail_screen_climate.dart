@@ -637,7 +637,7 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
                               if (boundaryErr != null) {
                                 messenger.showSnackBar(
                                   SnackBar(
-                                    content: Text('⚠️ $boundaryErr'),
+                                    content: Text(boundaryErr),
                                     backgroundColor: const Color(0xFFDC2626),
                                   ),
                                 );

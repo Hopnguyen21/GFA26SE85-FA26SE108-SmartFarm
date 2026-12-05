@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -235,6 +236,16 @@ void main() {
     test(
       'đọc telemetry: mã tham số chuẩn hóa, bỏ số đo không phải số, PascalCase vẫn đọc được',
       () {
+        expect(
+          ZoneTelemetrySnapshot.fromJson({
+            'metrics': [
+              {'value': 24, 'isFresh': true},
+              {'parameterCode': 'Temperature', 'value': 'Infinity'},
+              {'parameterCode': 'SoilMoisture', 'value': 'NaN'},
+            ],
+          }).isEmpty,
+          isTrue,
+        );
         final s = ZoneTelemetrySnapshot.fromJson({
           'HasFreshTelemetry': true,
           'Metrics': [
@@ -363,6 +374,43 @@ void main() {
       },
     );
 
+    testWidgets('lượt đo cũ không ghi đè sau khi chuyển Zone A → B → A', (
+      tester,
+    ) async {
+      final first = Completer<http.Response>();
+      var aRequests = 0;
+      handler = (request) async {
+        final path = request.url.path;
+        if (path.contains('/zone-a/') && path.endsWith('/telemetry/latest')) {
+          if (++aRequests == 1) return first.future;
+          return utf8Json(
+            _telemetry(metrics: [_metric('SoilMoisture', 71, unit: '%')]),
+          );
+        }
+        return utf8Json(_telemetry(metrics: []));
+      };
+      Widget screen(String zoneId) => MaterialApp(
+        home: Scaffold(
+          body: ZoneClimatePanel(zone: _zone(id: zoneId), refreshEvery: null),
+        ),
+      );
+
+      await tester.pumpWidget(screen('zone-a'));
+      await tester.pump();
+      await tester.pumpWidget(screen('zone-b'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(screen('zone-a'));
+      await tester.pumpAndSettle();
+      expect(find.text('71 %'), findsOneWidget);
+
+      first.complete(
+        utf8Json(_telemetry(metrics: [_metric('SoilMoisture', 50, unit: '%')])),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('71 %'), findsOneWidget);
+      expect(find.text('50 %'), findsNothing);
+      await _dispose(tester);
+    });
     testWidgets('hai thẻ cùng hàng cao bằng nhau khi một số đo đã cũ', (
       tester,
     ) async {
@@ -673,7 +721,7 @@ void main() {
     tester,
   ) async {
     _route();
-    tester.view.physicalSize = const Size(600, 2400);
+    tester.view.physicalSize = const Size(400, 861);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -706,6 +754,25 @@ void main() {
 
     // Nút Cảnh báo & quy tắc của Zone hiển thị với Owner
     expect(find.byKey(const Key('open_alert_center')), findsOneWidget);
+
+    final contractsTab = find.text('Hợp đồng & Hỗ trợ');
+    await tester.ensureVisible(contractsTab);
+    await tester.tap(contractsTab);
+    await tester.pumpAndSettle();
+
+    expect(find.text('HỢP ĐỒNG CỦA ZONE NÀY'), findsOneWidget);
+    expect(find.text('Tuổi thọ & khấu hao thiết bị'), findsOneWidget);
+    expect(find.text('Dự toán mạng tổ ong'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Gửi yêu cầu hỗ trợ kỹ thuật')).dy,
+      lessThan(tester.getTopLeft(find.text('Tuổi thọ & khấu hao thiết bị')).dy),
+    );
+    expect(find.text('Gửi yêu cầu hỗ trợ kỹ thuật'), findsOneWidget);
+    await tester.ensureVisible(find.text('Gửi yêu cầu hỗ trợ kỹ thuật'));
+    await tester.tap(find.text('Gửi yêu cầu hỗ trợ kỹ thuật'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));

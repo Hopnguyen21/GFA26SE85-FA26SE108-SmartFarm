@@ -184,7 +184,7 @@ class _TaskActionsState extends State<TaskActions> {
                         child: Text(
                           '${idx + 1}',
                           style: const TextStyle(
-                            fontSize: 9,
+                            fontSize: 10.5,
                             fontWeight: FontWeight.bold,
                             color: Colors.white,
                           ),

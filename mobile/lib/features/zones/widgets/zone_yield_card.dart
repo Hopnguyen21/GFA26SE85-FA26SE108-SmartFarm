@@ -233,9 +233,9 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
     }
 
     final role = context.read<FarmProvider>().currentRole;
-    final canRecord = role == 'OWNER' || role == 'FARMER';
     final s = _season!;
     final done = '${s['status']}' == 'Completed';
+    final canRecord = role == 'OWNER' || (role == 'FARMER' && !done);
     final yieldKg = s['actualYieldKg'] as num?;
     final kg = (yieldKg ?? 0).toDouble();
     final area = widget.zone.areaM2;
