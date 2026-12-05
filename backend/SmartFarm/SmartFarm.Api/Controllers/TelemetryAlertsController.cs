@@ -8,19 +8,19 @@ using SmartFarm.Domain.Enums;
 
 namespace SmartFarm.Api.Controllers;
 
-[ApiController, Authorize(Roles = "FarmOwner,Farmer")]
+[ApiController, Authorize(Roles = "FarmOwner,Farmer,PlatformTechnician,PlatformAdmin")]
 public sealed class TelemetryController(ITelemetryAlertService service) : ControllerBase
 {
     // API catalog #69
     [HttpGet("api/v1/zones/{zoneId:guid}/telemetry/latest")]
-    public async Task<ActionResult<LatestTelemetryView>> Latest(Guid zoneId, CancellationToken ct) => Ok(await service.LatestAsync(User.GetUserId(), User.GetTenantId(), zoneId, ct));
+    public async Task<ActionResult<LatestTelemetryView>> Latest(Guid zoneId, CancellationToken ct) => Ok(await service.LatestAsync(User.GetUserId(), User.GetOptionalTenantId() ?? Guid.Empty, zoneId, ct));
 
     [HttpGet("api/v1/zones/{zoneId:guid}/telemetry/latest-by-device")]
-    public async Task<ActionResult<ZoneDeviceTelemetryView>> LatestByDevice(Guid zoneId, CancellationToken ct) => Ok(await service.LatestByDeviceAsync(User.GetUserId(), User.GetTenantId(), zoneId, ct));
+    public async Task<ActionResult<ZoneDeviceTelemetryView>> LatestByDevice(Guid zoneId, CancellationToken ct) => Ok(await service.LatestByDeviceAsync(User.GetUserId(), User.GetOptionalTenantId() ?? Guid.Empty, zoneId, ct));
 
     // API catalog #70
     [HttpGet("api/v1/zones/{zoneId:guid}/telemetry/history")]
-    public async Task<ActionResult<TelemetryHistoryView>> History(Guid zoneId, [FromQuery] EnvironmentalParameterCode parameterCode, [FromQuery] DateTime fromUtc, [FromQuery] DateTime toUtc, [FromQuery] string interval = "15m", CancellationToken ct = default) => Ok(await service.HistoryAsync(User.GetUserId(), User.GetTenantId(), zoneId, parameterCode, fromUtc, toUtc, interval, ct));
+    public async Task<ActionResult<TelemetryHistoryView>> History(Guid zoneId, [FromQuery] EnvironmentalParameterCode parameterCode, [FromQuery] DateTime fromUtc, [FromQuery] DateTime toUtc, [FromQuery] string interval = "15m", [FromQuery] Guid? deviceId = null, CancellationToken ct = default) => Ok(await service.HistoryAsync(User.GetUserId(), User.GetTenantId(), zoneId, parameterCode, fromUtc, toUtc, interval, deviceId, ct));
 
     // API catalog #71
     [HttpGet("api/v1/zones/{zoneId:guid}/telemetry/stats"), Authorize(Roles = "FarmOwner")]
@@ -79,9 +79,11 @@ public sealed class AlertRuleRequest
     public decimal MaxThreshold { get; init; }
     public AlertSeverity Severity { get; init; } = AlertSeverity.Warning;
     [Range(1, 1440)] public int CooldownMinutes { get; init; } = 30;
+    [Range(1, 100)] public int TriggerAfterViolations { get; init; } = 2;
+    [Range(1, 20)] public int MaxActionAttempts { get; init; } = 3;
     public bool IsActive { get; init; } = true;
-    internal CreateAlertRuleCommand ToCreateCommand() => new(ParameterCode, MinThreshold, MaxThreshold, Severity, CooldownMinutes);
-    internal UpdateAlertRuleCommand ToUpdateCommand() => new(MinThreshold, MaxThreshold, Severity, CooldownMinutes, IsActive);
+    internal CreateAlertRuleCommand ToCreateCommand() => new(ParameterCode, MinThreshold, MaxThreshold, Severity, CooldownMinutes, TriggerAfterViolations, MaxActionAttempts);
+    internal UpdateAlertRuleCommand ToUpdateCommand() => new(MinThreshold, MaxThreshold, Severity, CooldownMinutes, IsActive, TriggerAfterViolations, MaxActionAttempts);
 }
 public sealed class AcknowledgeAlertRequest { [StringLength(1000)] public string? Notes { get; init; } }
 public sealed class ResolveAlertRequest { [Required, StringLength(500)] public string ActionTaken { get; init; } = ""; [StringLength(1000)] public string? Notes { get; init; } }

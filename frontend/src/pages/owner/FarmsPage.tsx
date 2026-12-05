@@ -1,5 +1,5 @@
 import { NO_CROP_LABEL, zoneCropLabel, zoneStageLabel } from '../../utils/zoneCrop';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Farm, Field, Zone, ZoneContract, DeviceDepreciation, Crop, ServiceRequest } from '../../types';
 import {
   farmService, fieldService, zoneService, deviceService, supportService, telemetryService,
@@ -9,7 +9,7 @@ import { StatusBadge, Button, Modal, Input } from '../../components/ui/BaseUI';
 import {
   Building2, MapPin, Layers, Plus, PlusCircle, ArrowUpRight, ChevronRight, Sprout,
   CornerDownRight, Home, ArrowLeft, Cpu, Activity, Gauge, Sliders, Calendar,
-  Radio, CheckCircle2, UserCheck, UserX, User, Database, Save, Edit3, Wrench, Trash2,
+  Radio, Settings2, CheckCircle2, UserCheck, UserX, User, Database, Save, Edit3, Wrench, Trash2,
   Scale, TrendingUp, PackageCheck, Sparkles, AlertCircle, FileText, ShieldCheck,
   Clock, Percent, DollarSign, Tag, History, RefreshCw, AlertTriangle, Link, Award
 } from 'lucide-react';
@@ -17,6 +17,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { GrowthProfilesManager } from '../../components/crops/GrowthProfilesManager';
 import { GISLocationPicker, extractPolygonPoints, toGeoJsonPolygon, calculatePolygonAreaM2, getPolygonCenter } from '../../components/maps/GISLocationPicker';
 import { CF3ControlSection } from '../../components/control/CF3ControlSection';
+import { GatewayConfigModal } from '../../components/control/GatewayConfigModal';
 import { OpenMeteoWeatherWidget } from '../../components/weather/OpenMeteoWeatherWidget';
 import { ZoneContractDetailsModal } from '../../components/contracts/ZoneContractDetailsModal';
 import { ZoneContractRenewModal } from '../../components/contracts/ZoneContractRenewModal';
@@ -178,8 +179,11 @@ export const FarmsPage: React.FC = () => {
 
   // Drill-down State Hierarchy: Farm ➔ Field ➔ Zone
   const [selectedFarm, setSelectedFarm] = useState<Farm | null>(null);
+  const [selectedZoneGateway, setSelectedZoneGateway] = useState<any | null>(null);
+  const [showZoneGatewayConfig, setShowZoneGatewayConfig] = useState(false);
   const [selectedField, setSelectedField] = useState<Field | null>(null);
   const [selectedZone, setSelectedZone] = useState<Zone | null>(null);
+  const selectionRestored = useRef(false);
 
   // Auto drill-down to Zone when navigated from Service Request / Contract / GIS Map
   useEffect(() => {
@@ -213,6 +217,50 @@ export const FarmsPage: React.FC = () => {
       }
     }
   }, [location.state, zones, fields, farms]);
+
+  // Giữ ngữ cảnh Farm/Lô/Zone khi người dùng reload trang.
+  useEffect(() => {
+    if (!farms.length || !fields.length || !zones.length) return;
+    const navigationState = location.state as any;
+    if (navigationState?.farmId || navigationState?.zoneId) {
+      selectionRestored.current = true;
+      return;
+    }
+
+    try {
+      const saved = JSON.parse(localStorage.getItem('smartfarm_owner_farms_context') || 'null');
+      const zone = saved?.zoneId ? zones.find(z => z.zoneId === saved.zoneId || (z as any).id === saved.zoneId) : null;
+      const field = saved?.fieldId
+        ? fields.find(f => f.fieldId === saved.fieldId || (f as any).id === saved.fieldId)
+        : zone ? fields.find(f => f.fieldId === zone.fieldId || (f as any).id === zone.fieldId) : null;
+      const farm = saved?.farmId
+        ? farms.find(f => f.farmId === saved.farmId || (f as any).id === saved.farmId)
+        : field ? farms.find(f => f.farmId === field.farmId || (f as any).id === field.farmId) : null;
+      if (farm) setSelectedFarm(farm);
+      if (field) setSelectedField(field);
+      if (zone) setSelectedZone(zone);
+      if (['OVERVIEW', 'CONTRACTS', 'DEPRECIATION', 'CF3', 'ESTIMATION'].includes(saved?.zoneActiveTab)) {
+        setZoneActiveTab(saved.zoneActiveTab);
+      }
+      selectionRestored.current = true;
+    } catch {
+      localStorage.removeItem('smartfarm_owner_farms_context');
+    }
+  }, [farms, fields, zones, location.state]);
+
+  useEffect(() => {
+    if (!selectionRestored.current) return;
+    if (!selectedFarm && !selectedField && !selectedZone) {
+      localStorage.removeItem('smartfarm_owner_farms_context');
+      return;
+    }
+    localStorage.setItem('smartfarm_owner_farms_context', JSON.stringify({
+      farmId: selectedFarm?.farmId,
+      fieldId: selectedField?.fieldId,
+      zoneId: selectedZone?.zoneId,
+      zoneActiveTab,
+    }));
+  }, [selectedFarm, selectedField, selectedZone, zoneActiveTab]);
 
   // Helper to check if a contract is signed successfully
   const isContractSignedSuccessfully = (c: ZoneContract | null | undefined): boolean => {
@@ -288,6 +336,20 @@ export const FarmsPage: React.FC = () => {
       }).catch(() => { });
 
       telemetryService.getRealtime(zid).then(setZoneLatest).catch(() => setZoneLatest(null));
+
+      // Gateway phục vụ Zone: chỉ dùng để hiển thị trạng thái và cấu hình vận hành;
+      // không cho đổi quan hệ Gateway–Node tại màn hình này.
+      deviceService.getGateways(selectedFarm?.farmId).then(async (items: any[]) => {
+        const gateways = Array.isArray(items) ? items : [];
+        const zoneNodes = await deviceService.getNodes(zid).catch(() => []);
+        const gateway = gateways.find((g: any) =>
+          Array.isArray(g.configuredNodeIds) && zoneNodes.some((n: any) =>
+            g.configuredNodeIds.some((id: string) => String(id) === String(n.deviceId || n.id)))
+        ) || gateways[0] || null;
+        if (!gateway) { setSelectedZoneGateway(null); return; }
+        const mqtt = await deviceService.getGatewayMqttStatus(gateway.gatewayId || gateway.id).catch(() => null);
+        setSelectedZoneGateway({ ...gateway, mqttConnected: mqtt?.mqttConnected === true });
+      }).catch(() => setSelectedZoneGateway(null));
 
       // Fetch mapped nodes for this zone so Owner can view them on the GIS map and Live Telemetry card
       supportService.getMappedNodes(zid).then(async mapped => {
@@ -375,6 +437,16 @@ export const FarmsPage: React.FC = () => {
   const visibleZoneMetrics = Array.isArray(zoneLatest?.metrics)
     ? zoneLatest.metrics.filter((metric: any) => assignedParameterCodes.has(String(metric.parameterCode)))
     : [];
+  const selectedZoneNodes = nodes.filter(n =>
+    n.zoneId === selectedZone?.zoneId || n.zoneId === (selectedZone as any)?.id
+  );
+  // Keep the last persisted reading for continuity, but distinguish it from
+  // live data whenever all mapped nodes are offline.
+  // Trạng thái live phải dựa trên dữ liệu thực tế của từng Node hoặc metric
+  // mới nhất, không được khóa cứng theo cờ tổng hợp của Zone (cờ này có thể
+  // chậm hơn heartbeat Node).
+  const telemetryIsLive = selectedZoneNodes.some(n => n.status === 'ONLINE')
+    || (Array.isArray(zoneLatest?.metrics) && zoneLatest.metrics.some((metric: any) => metric.isFresh === true));
   const displayedZoneMetrics = visibleZoneMetrics.length > 0
     ? visibleZoneMetrics
     : (zoneLatest?.metrics || []);
@@ -725,7 +797,7 @@ export const FarmsPage: React.FC = () => {
         name: n.name || n.nodeCode || n.hardwareAddress || `Node ${idx + 1}`,
         code: n.nodeCode || n.hardwareAddress || `N-0${idx + 1}`,
         type: (n.actuatorsCount && n.actuatorsCount > 0) || (n.deviceType?.includes('Actuator')) || (n.hardwareAddress?.includes('VALVE')) ? 'ACTUATOR' : 'SENSOR',
-        status: n.status || 'ONLINE',
+        status: n.status || 'OFFLINE',
         batteryLevel: n.batteryLevel,
         coords: [n.latitude, n.longitude] as [number, number],
       }));
@@ -1331,8 +1403,8 @@ export const FarmsPage: React.FC = () => {
       {selectedFarm && !selectedField && (
         <div className="space-y-6 animate-in fade-in duration-200">
           {/* Header Banner for Selected Farm */}
-          <div className="p-6 bg-gradient-to-r from-[#119653] via-emerald-600 to-emerald-500 text-white rounded-2xl shadow-md space-y-3 border border-emerald-400/40">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="p-4 bg-gradient-to-r from-[#119653] via-emerald-600 to-emerald-500 text-white rounded-2xl shadow-md space-y-2 border border-emerald-400/40">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
               <div>
                 <div className="flex items-center gap-2 text-emerald-200 text-xs font-semibold">
                   <Building2 size={16} /> Trang trại Đang chọn
@@ -1430,8 +1502,8 @@ export const FarmsPage: React.FC = () => {
                 <div className="flex items-center gap-2 text-emerald-200 text-xs font-semibold">
                   <Building2 size={14} /> {selectedFarm?.name} ➔ <MapPin size={14} /> Lô đất Đang chọn
                 </div>
-                <h2 className="text-xl font-bold text-white mt-1">{selectedField.name}</h2>
-                <p className="text-xs text-emerald-100 flex items-center gap-1 mt-1">
+                <h2 className="text-lg font-bold text-white mt-0.5">{selectedField.name}</h2>
+                <p className="text-[11px] text-emerald-100 flex items-center gap-1 mt-0.5">
                   {selectedField.description} • {(selectedField.areaM2 / 10000).toFixed(1)} ha
                 </p>
               </div>
@@ -1664,10 +1736,7 @@ export const FarmsPage: React.FC = () => {
           <div className="p-6 bg-gradient-to-r from-[#119653] via-emerald-600 to-emerald-500 text-white rounded-2xl shadow-md space-y-3 border border-emerald-400/40">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
-                <div className="flex items-center gap-2 text-emerald-200 text-xs font-semibold">
-                  <Building2 size={13} /> {selectedFarm?.name} ➔ <MapPin size={13} /> {selectedField?.name} ➔ <Sprout size={13} /> Zone Chi tiết
-                </div>
-                <h2 className="text-xl font-bold text-white mt-1">{selectedZone.name}</h2>
+                <h2 className="text-xl font-bold text-white">{selectedZone.name}</h2>
                 <p className="text-xs text-emerald-100">{selectedZone.description} • {selectedZone.areaM2} m²</p>
               </div>
 
@@ -1940,6 +2009,49 @@ export const FarmsPage: React.FC = () => {
                     />
                   </div>
 
+                  {/* Gateway phục vụ Zone: cấu hình vận hành, không thay đổi gán Node */}
+                  <div className={`hidden p-4 rounded-2xl shadow-xs border-2 ${selectedZoneGateway?.mqttConnected ? 'bg-emerald-50/40 border-emerald-200' : 'bg-rose-50/40 border-rose-200'}`}>
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-11 h-11 rounded-xl flex items-center justify-center ${selectedZoneGateway?.mqttConnected ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}`}>
+                          <Radio size={20} />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h4 className="font-bold text-slate-900 text-sm">Gateway phục vụ Zone</h4>
+                            {selectedZoneGateway && <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedZoneGateway.mqttConnected ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}`}>
+                              {selectedZoneGateway.mqttConnected ? 'ĐANG ONLINE' : 'ĐANG OFFLINE'}
+                            </span>}
+                          </div>
+                          {selectedZoneGateway ? (
+                            <div className="text-[11px] text-slate-600 font-mono mt-0.5">
+                              Serial: {selectedZoneGateway.gatewaySerial || selectedZoneGateway.serialNumber || '—'} · MAC: {selectedZoneGateway.macAddress || '—'}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-slate-500">Chưa có Gateway được gán cho Zone này.</div>
+                          )}
+                        </div>
+                      </div>
+                      {selectedZoneGateway && (
+                        <div className="flex items-center gap-2">
+                          <Button size="sm" variant="outline" className="text-xs" onClick={() => setShowZoneGatewayConfig(true)}>
+                            <Settings2 size={13} className="mr-1" /> Cấu hình cơ bản
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                    {selectedZoneGateway && (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mt-4 text-[11px]">
+                        <div className="p-2.5 rounded-lg bg-white border border-slate-200"><span className="text-slate-500 block">MQTT</span><strong className={selectedZoneGateway.mqttConnected ? 'text-emerald-700' : 'text-rose-700'}>{selectedZoneGateway.mqttConnected ? 'Online' : 'Offline'}</strong></div>
+                        <div className="p-2.5 rounded-lg bg-white border border-slate-200"><span className="text-slate-500 block">Config</span><strong>v{selectedZoneGateway.configVersion || 1}</strong></div>
+                        <div className="p-2.5 rounded-lg bg-white border border-slate-200"><span className="text-slate-500 block">Firmware</span><strong>{selectedZoneGateway.firmwareVersion || '—'}</strong></div>
+                        <div className="p-2.5 rounded-lg bg-white border border-slate-200"><span className="text-slate-500 block">Node đã gán</span><strong>{selectedZoneGateway.configuredNodeIds?.length ?? selectedZoneGateway.connectedNodes ?? 0}</strong></div>
+                        <div className="p-2.5 rounded-lg bg-white border border-slate-200"><span className="text-slate-500 block">Gửi dữ liệu</span><strong>{selectedZoneGateway.telemetryIntervalSec || 60}s</strong></div>
+                        <div className="p-2.5 rounded-lg bg-white border border-slate-200"><span className="text-slate-500 block">Last seen</span><strong>{selectedZoneGateway.lastSeenAtUtc ? new Date(selectedZoneGateway.lastSeenAtUtc).toLocaleTimeString('vi-VN') : '—'}</strong></div>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Card 2: Thông tin Node & Cảm biến Trả về của Zone này (Đặt ngay dưới Vị trí GIS Map của Zone này) */}
                   <div className="p-5 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-4">
                     <div className="flex items-center justify-between">
@@ -1952,7 +2064,10 @@ export const FarmsPage: React.FC = () => {
                     </div>
 
                     <div className="p-3 bg-emerald-50/60 border border-emerald-200 rounded-xl space-y-2">
-                      <div className="text-[11px] font-bold text-emerald-900">Số đo mới nhất của Zone (tổng hợp từ các cảm biến, không phải từng node)</div>
+                      <div className="text-[11px] font-bold text-emerald-900 flex items-center justify-between gap-2">
+                        <span>{telemetryIsLive ? 'Telemetry Live của Zone' : 'Số đo cuối cùng của Zone (không phải dữ liệu Live)'}</span>
+                        {!telemetryIsLive && displayedZoneMetrics.length > 0 && <span className="text-[10px] text-amber-700">Node Offline</span>}
+                      </div>
                       {displayedZoneMetrics.length > 0 ? (
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
                           {displayedZoneMetrics.map((m: any) => (
@@ -1965,7 +2080,11 @@ export const FarmsPage: React.FC = () => {
                           ))}
                         </div>
                       ) : (
-                        <div className="text-[11px] text-slate-500">Chưa có số đo của Zone này (hoặc chưa tải được).</div>
+                        <div className="text-[11px] text-slate-500">
+                          {selectedZoneNodes.length > 0 && !telemetryIsLive
+                            ? 'Node đang offline và chưa có số đo cuối cùng để hiển thị.'
+                            : 'Chưa có số đo của Zone này (hoặc chưa tải được).'}
+                        </div>
                       )}
                     </div>
 
@@ -2054,6 +2173,26 @@ export const FarmsPage: React.FC = () => {
 
                 {/* Right Column: Crop Stage, Yield Tracking, and Employee Assignment */}
                 <div className="space-y-5">
+                  {/* Gateway is kept beside Zone information so Live Telemetry remains visible in the left column. */}
+                  <div className={`p-4 rounded-2xl shadow-xs border-2 ${selectedZoneGateway?.mqttConnected ? 'bg-emerald-50/40 border-emerald-200' : 'bg-rose-50/40 border-rose-200'}`}>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 ${selectedZoneGateway?.mqttConnected ? 'bg-emerald-600' : 'bg-rose-600'}`}><Radio size={18} /></div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap"><h4 className="font-bold text-slate-900 text-sm">Gateway phục vụ Zone</h4>{selectedZoneGateway && <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold text-white ${selectedZoneGateway.mqttConnected ? 'bg-emerald-600' : 'bg-rose-600'}`}>{selectedZoneGateway.mqttConnected ? 'ONLINE' : 'OFFLINE'}</span>}</div>
+                          <div className="text-[10px] text-slate-600 font-mono truncate">{selectedZoneGateway ? `${selectedZoneGateway.gatewaySerial || 'Gateway'} · ${selectedZoneGateway.macAddress || '—'}` : 'Chưa có Gateway gán cho Zone'}</div>
+                        </div>
+                      </div>
+                      {selectedZoneGateway && <Button size="sm" variant="outline" className="text-[11px] shrink-0" onClick={() => setShowZoneGatewayConfig(true)}><Settings2 size={12} className="mr-1" />Cấu hình</Button>}
+                    </div>
+                    {selectedZoneGateway && <div className="grid grid-cols-2 gap-2 mt-3 text-[10px]">
+                      <div className="p-2 bg-white rounded-lg border border-slate-200"><span className="text-slate-500 block">Config</span><strong>v{selectedZoneGateway.configVersion || 1}</strong></div>
+                      <div className="p-2 bg-white rounded-lg border border-slate-200"><span className="text-slate-500 block">Firmware</span><strong>{selectedZoneGateway.firmwareVersion || '—'}</strong></div>
+                      <div className="p-2 bg-white rounded-lg border border-slate-200"><span className="text-slate-500 block">Node đã gán</span><strong>{selectedZoneGateway.configuredNodeIds?.length ?? selectedZoneGateway.connectedNodes ?? 0}</strong></div>
+                      <div className="p-2 bg-white rounded-lg border border-slate-200"><span className="text-slate-500 block">Last seen</span><strong>{selectedZoneGateway.lastSeenAtUtc ? new Date(selectedZoneGateway.lastSeenAtUtc).toLocaleTimeString('vi-VN') : '—'}</strong></div>
+                    </div>}
+                  </div>
+
                   {/* Crop Info Card */}
                   <div className="p-5 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-3">
                     <div className="flex items-center justify-between">
@@ -2978,6 +3117,7 @@ export const FarmsPage: React.FC = () => {
                 fieldId={selectedField?.fieldId}
                 zoneId={selectedZone.zoneId}
                 nodes={nodes.filter(n => (n.zoneId === selectedZone.zoneId || n.zoneId === (selectedZone as any).id))}
+                gatewayOnline={selectedZoneGateway?.mqttConnected === true || String(selectedZoneGateway?.status || '').toUpperCase() === 'ONLINE'}
                 title={`Điều khiển & Lịch tưới Vi khí hậu cho Zone "${selectedZone.name}"`}
                 subtitle="Thiết lập ngưỡng vi khí hậu riêng cho vụ trồng, bật/tắt thiết bị rơ-le và xem lịch tưới trực tiếp tại Zone này."
               />
@@ -3000,6 +3140,22 @@ export const FarmsPage: React.FC = () => {
       )}
 
       {/* Modal Add Field inside Selected Farm */}
+      {selectedZoneGateway && (
+        <GatewayConfigModal
+          isOpen={showZoneGatewayConfig}
+          onClose={() => setShowZoneGatewayConfig(false)}
+          gateway={selectedZoneGateway}
+          onSuccess={async () => {
+            const id = selectedZoneGateway.gatewayId || selectedZoneGateway.id;
+            const [gateway, mqtt] = await Promise.all([
+              deviceService.getGatewayById(id).catch(() => selectedZoneGateway),
+              deviceService.getGatewayMqttStatus(id).catch(() => null),
+            ]);
+            setSelectedZoneGateway({ ...gateway, mqttConnected: mqtt?.mqttConnected === true });
+          }}
+        />
+      )}
+
       <Modal isOpen={showAddFieldModal} title={`Thêm Phân khu Lô đất Mới vào "${selectedFarm?.name || 'Trang trại'}"`} onClose={() => setShowAddFieldModal(false)}>
         <div className="space-y-4 text-xs">
           <div className={`p-3 rounded-xl text-xs flex justify-between items-center ${farmAvailableArea <= 0 ? 'bg-red-50 border border-red-200 text-red-900' : 'bg-sky-50 border border-sky-200 text-sky-900'
@@ -3301,6 +3457,7 @@ export const FarmsPage: React.FC = () => {
         isOpen={showInstallModal}
         title="Gửi Yêu cầu Lắp đặt Thiết bị IoT & Khảo sát Thực địa"
         onClose={() => setShowInstallModal(false)}
+        size="lg"
       >
         <div className="space-y-4 text-xs">
           {/* Target Hierarchy Location Breadcrumb */}
@@ -3381,6 +3538,35 @@ export const FarmsPage: React.FC = () => {
               </Button>
             </div>
           )}
+
+          {/* Thuật toán tổ ong (Honeycomb Grid Estimation) tích hợp trực tiếp */}
+          <div className="bg-slate-50 border border-emerald-200/90 rounded-xl p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                <Radio size={14} className="text-emerald-600" />
+                Dự toán cấu hình theo Thuật toán Mạng Tổ Ong (Honeycomb Grid):
+              </span>
+              <span className="text-[11px] text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded font-semibold">
+                Chuẩn hóa kỹ thuật IoT
+              </span>
+            </div>
+            <HoneycombEstimator
+              areaM2={Number(installTargetZone?.areaM2 || installTargetField?.areaM2 || selectedZone?.areaM2 || 2000)}
+              cropName={installTargetZone?.currentCrop || installTargetZone?.cropName || (selectedZone as any)?.currentCrop || 'Cà chua (Solanum lycopersicum)'}
+              zoneName={installTargetZone?.name || selectedZone?.name || installTargetField?.name || 'Khu vực'}
+              farmId={selectedFarm?.farmId}
+              zoneId={installTargetZone?.zoneId || (installTargetZone as any)?.id || selectedZone?.zoneId}
+              defaultExpanded={true}
+              onApplyEstimate={(res) => {
+                setInstallCategory('ALL_IN_ONE');
+                const area = Number(installTargetZone?.areaM2 || installTargetField?.areaM2 || selectedZone?.areaM2 || 2000);
+                const targetName = installTargetZone?.name || installTargetField?.name || 'Khu vực';
+                const text = `[Dự toán mạng Tổ Ong (Honeycomb Grid)]\n• Đối tượng: ${targetName} | Diện tích: ${area.toLocaleString()} m² | Bán kính phủ R = ${res.sensingRadiusM}m\n• Cấu hình khuyến nghị: ${res.gateways} LoRa Gateway, ${res.sensors} Trạm cảm biến vi khí hậu, ${res.actuators} Node điều khiển tưới\n• Dự toán thiết bị tạm tính: ${res.totalCostVnd.toLocaleString('vi-VN')} đ (Khoảng: ${res.minCostVnd.toLocaleString('vi-VN')} đ - ${res.maxCostVnd.toLocaleString('vi-VN')} đ)\n• Đề nghị kỹ thuật viên khảo sát thực địa bố trí mạng theo cấu hình tổ ong tối ưu này.`;
+                setInstallDescription(text);
+                setInstallTitle(`Yêu cầu gói thiết bị Tổ Ong cho ${targetName} (${res.sensors} Sensors + ${res.actuators} Actuators)`);
+              }}
+            />
+          </div>
 
           {/* Device Category */}
           <div>
