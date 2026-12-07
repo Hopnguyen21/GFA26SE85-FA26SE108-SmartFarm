@@ -10,7 +10,7 @@ export interface InventoryDevice {
   id: string;
   code: string;
   name: string;
-  category: 'GATEWAY' | 'NODE_MODULE' | 'SENSOR' | 'PERIPHERAL';
+  category: 'GATEWAY' | 'NODE_MODULE' | 'SENSOR' | 'RELAY' | 'PERIPHERAL';
   serialNumber: string;
   macAddress: string;
   model: string;
@@ -21,28 +21,15 @@ export interface InventoryDevice {
   locationRack: string;
   status: 'InWarehouse' | 'Allocated' | 'InTechnicianStock' | 'Deployed' | 'Maintenance' | 'Faulty' | 'Returned';
   assignedTechnicianId?: string;
-  /** Vai trò Node do Admin gán (SensorNode/ActuatorNode/ValveNode/PumpNode/Gateway/InstallKit); rỗng = chưa gán. */
-  estimateRole?: string;
   addedAt: string;
 }
-
-/** Vai trò Node trong kho: quyết định hàng này dùng làm Node cảm biến hay Node điều khiển khi KTV gắn Node (backend chặn dùng sai loại). */
-const NODE_ROLE_OPTIONS: { value: string; label: string }[] = [
-  { value: '', label: 'Chưa gán' },
-  { value: 'SensorNode', label: 'Node cảm biến' },
-  { value: 'ActuatorNode', label: 'Node điều khiển (rơ-le)' },
-  { value: 'ValveNode', label: 'Node điều khiển van' },
-  { value: 'PumpNode', label: 'Node điều khiển bơm' },
-  { value: 'Gateway', label: 'Gateway' },
-  { value: 'InstallKit', label: 'Bộ phụ kiện lắp đặt' },
-];
-const nodeRoleLabel = (value?: string) => NODE_ROLE_OPTIONS.find(o => o.value === (value || ''))?.label || value || 'Chưa gán';
 
 const normalizeCategory = (value: unknown): InventoryDevice['category'] => {
   const v = String(value || '').toUpperCase();
   if (v.includes('GATEWAY')) return 'GATEWAY';
   if (v.includes('NODE') || v === 'R3' || v === 'NANO') return 'NODE_MODULE';
   if (v.includes('SENSOR')) return 'SENSOR';
+  if (v === 'RELAY' || v.includes('RELAY')) return 'RELAY';
   return 'PERIPHERAL';
 };
 
@@ -71,6 +58,7 @@ export const DevicesPage: React.FC = () => {
   const [issueItem, setIssueItem] = useState<InventoryDevice | null>(null);
   const [isIssueModalOpen, setIsIssueModalOpen] = useState(false);
   const [isBulkIssueModalOpen, setIsBulkIssueModalOpen] = useState(false);
+  const [isBulkIssueConfirmOpen, setIsBulkIssueConfirmOpen] = useState(false);
   const [technicianSearch, setTechnicianSearch] = useState('');
   const [selectedTechnicianId, setSelectedTechnicianId] = useState('');
   const [bulkDeviceSearch, setBulkDeviceSearch] = useState('');
@@ -317,7 +305,6 @@ export const DevicesPage: React.FC = () => {
       unit: effectiveUnit,
       locationRack: newItem.locationRack?.trim() || 'Kệ A1 - Kho Trung tâm',
       status: 'InWarehouse',
-      estimateRole: newItem.estimateRole || undefined,
     };
 
     try {
@@ -336,7 +323,6 @@ export const DevicesPage: React.FC = () => {
         unit: result?.unit || payload.unit,
         locationRack: result?.locationRack || payload.locationRack,
         status: normalizeStatus(result?.status || payload.status),
-        estimateRole: result?.estimateRole || payload.estimateRole || '',
         addedAt: new Date().toISOString().split('T')[0],
       };
 
@@ -396,8 +382,6 @@ export const DevicesPage: React.FC = () => {
       unit: effectiveUnit,
       locationRack: editingItem.locationRack?.trim() || '',
       status: editingItem.status,
-      // rỗng = bỏ vai trò (backend: null giữ nguyên, rỗng xóa)
-      estimateRole: editingItem.estimateRole || '',
     };
 
     try {
@@ -417,6 +401,14 @@ export const DevicesPage: React.FC = () => {
 
   const issueDevices = async (ids: string[]) => {
     if (!selectedTechnicianId || ids.length === 0) { alert('⚠️ Vui lòng chọn kỹ thuật viên và ít nhất một thiết bị.'); return; }
+    const notAssignable = ids
+      .map(id => devices.find(device => device.id === id))
+      .filter((device): device is InventoryDevice => Boolean(device))
+      .filter(device => device.status !== 'InWarehouse' || Boolean(device.assignedTechnicianId));
+    if (notAssignable.length > 0) {
+      alert(`⚠️ Thiết bị đã được cấp phát hoặc không còn trong kho: ${notAssignable.map(device => device.code).join(', ')}. Vui lòng làm mới danh sách.`);
+      return;
+    }
     try {
       const assigned = await Promise.all(ids.filter(id => id.length === 36).map(id => adminService.assignHardwareItem(id, selectedTechnicianId, selectedDeviceQuantities[id] || (issueItem?.id === id ? issueQuantity : 1))));
       setDevices(prev => prev.map(item => {
@@ -433,7 +425,22 @@ export const DevicesPage: React.FC = () => {
       }));
       setSuccessNotice(`Đã cấp phát ${ids.length} thiết bị cho kỹ thuật viên (trạng thái: InTechnicianStock).`);
       setIsIssueModalOpen(false); setIsBulkIssueModalOpen(false); setIssueItem(null); setSelectedDeviceIds([]); setSelectedDeviceQuantities({}); setSelectedTechnicianId(''); setIssueQuantity(1);
-    } catch { alert('❌ Không thể cấp phát thiết bị. Vui lòng thử lại.'); }
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail || err?.response?.data?.title || err?.response?.data?.message || err?.message || 'Lỗi không xác định';
+      alert(`❌ Không thể cấp phát thiết bị: ${detail}`);
+      // Server có thể đã cấp phát một phần trước khi một item khác lỗi.
+      const refreshed = await adminService.getHardwareItems().catch(() => null);
+      if (Array.isArray(refreshed)) {
+        setDevices(refreshed.map((i: any) => ({
+          id: i.id, code: i.code, name: i.name, category: normalizeCategory(i.category),
+          serialNumber: i.serialNumber || '', macAddress: i.macAddress || '', model: i.model || '',
+          manufacturer: i.manufacturer || '', quantityInStock: i.quantityInStock || 0,
+          unitPrice: Number(i.unitPrice || 0), unit: i.unit || 'Cái', locationRack: i.locationRack || '',
+          status: normalizeStatus(i.status), assignedTechnicianId: i.assignedTechnicianId,
+          estimateRole: i.estimateRole || '', addedAt: i.createdAtUtc ? i.createdAtUtc.substring(0, 10) : ''
+        })));
+      }
+    }
   };
 
   const technicianName = (id?: string) => technicians.find(t => (t.id || t.userId) === id)?.fullName || technicians.find(t => (t.id || t.userId) === id)?.name || id || 'Chưa cấp phát';
@@ -453,6 +460,29 @@ export const DevicesPage: React.FC = () => {
     return matchesSearch && matchesCategory && matchesStatus;
   });
 
+  const handleQuickStatus = async (item: InventoryDevice, status: 'Maintenance' | 'Faulty' | 'InWarehouse') => {
+    try {
+      await adminService.updateHardwareItem(item.id, { ...item, status });
+      setDevices(previous => previous.map(device => device.id === item.id ? { ...device, status } : device));
+      setSuccessNotice(`Đã cập nhật trạng thái [${item.code}].`);
+      setTimeout(() => setSuccessNotice(null), 3000);
+    } catch (err: any) {
+      alert(`Không thể cập nhật trạng thái: ${err?.response?.data?.message || err?.message || 'Lỗi không xác định.'}`);
+    }
+  };
+
+  const handleDeleteHardware = async (item: InventoryDevice) => {
+    if (!confirm(`Bạn có chắc muốn xóa [${item.code}] khỏi kho không?`)) return;
+    try {
+      await adminService.deleteHardwareItem(item.id);
+      setDevices(previous => previous.filter(device => device.id !== item.id));
+      setSuccessNotice(`Đã xóa [${item.code}] khỏi kho.`);
+      setTimeout(() => setSuccessNotice(null), 3000);
+    } catch (err: any) {
+      alert(`Không thể xóa thiết bị: ${err?.response?.data?.message || err?.message || 'Lỗi không xác định.'}`);
+    }
+  };
+
   // Calculate Counters
   const totalItemsCount = devices.reduce((sum, d) => sum + (d.status === 'InWarehouse' ? d.quantityInStock : 1), 0);
   const totalAvailableStock = devices.filter(d => d.status === 'InWarehouse').reduce((sum, d) => sum + d.quantityInStock, 0);
@@ -462,15 +492,17 @@ export const DevicesPage: React.FC = () => {
   const getCategoryLabel = (category: InventoryDevice['category']) => {
     switch (category) {
       case 'GATEWAY':
-        return <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">📡 Gateway ESP32</span>;
+        return <span className="font-medium text-slate-700 text-xs">Cổng ESP32</span>;
       case 'NODE_MODULE':
-        return <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 font-bold text-[10px]">🔌 Node Module (R3, Nano)</span>;
+        return <span className="font-medium text-slate-700 text-xs">Mô-đun nút (R3, Nano)</span>;
       case 'SENSOR':
-        return <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-900 font-bold text-[10px]">🌱 Sensor</span>;
+        return <span className="font-medium text-slate-700 text-xs">Cảm biến</span>;
+      case 'RELAY':
+        return <span className="font-medium text-slate-700 text-xs">Rơ-le</span>;
       case 'PERIPHERAL':
-        return <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-900 font-bold text-[10px]">⚙️ Module & Peripheral Device</span>;
+        return <span className="font-medium text-slate-700 text-xs">Thiết bị ngoại vi</span>;
       default:
-        return <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">📟 Sensor Node</span>;
+        return <span className="font-medium text-slate-700 text-xs">Nút cảm biến</span>;
     }
   };
 
@@ -515,26 +547,22 @@ export const DevicesPage: React.FC = () => {
       {/* Top Banner Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 bg-gradient-to-r from-[#119653] via-emerald-600 to-emerald-500 text-white rounded-2xl shadow-md border border-emerald-400/40">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-800/30 text-emerald-100 text-xs font-semibold mb-2 border border-emerald-300/30 backdrop-blur-xs">
-            <Package size={14} /> Quản trị Platform Admin & Kho Vật tư
-          </div>
           <h1 className="text-xl md:text-2xl font-bold text-white flex items-center gap-2">
-            Quản lý Kho Vật tư, Thiết bị & Linh kiện IoT (Hardware Inventory Stock)
+            Quản lý kho thiết bị IoT
           </h1>
-          <p className="text-xs text-emerald-100 mt-1">
-            Admin nhập linh kiện mới vào kho, xem tồn kho trạm Gateway, Sensor Node, Van solenoid và cấp phát cho các dự án nông nghiệp.
-          </p>
         </div>
 
-        <Button
-          onClick={() => setIsAddModalOpen(true)}
-          className="bg-white hover:bg-emerald-50 text-[#119653] font-bold shrink-0 flex items-center gap-1.5 shadow-sm"
-        >
-          <Plus size={16} /> Thêm Thiết bị / Linh kiện mới vào Kho
-        </Button>
-        <Button onClick={() => setIsBulkIssueModalOpen(true)} className="bg-amber-500 hover:bg-amber-600 text-white font-bold">
-          Cấp phát thiết bị
-        </Button>
+        <div className="flex w-full md:w-auto items-stretch gap-2 shrink-0">
+          <Button
+            onClick={() => setIsAddModalOpen(true)}
+            className="h-11 min-w-[220px] justify-center bg-white hover:bg-emerald-50 text-[#119653] font-bold flex items-center gap-1.5 shadow-sm"
+          >
+            <Plus size={16} /> Thêm thiết bị
+          </Button>
+          <Button onClick={() => setIsBulkIssueModalOpen(true)} className="h-11 min-w-[150px] justify-center bg-amber-500 hover:bg-amber-600 text-white font-bold">
+            Cấp phát
+          </Button>
+        </div>
       </div>
 
       {successNotice && (
@@ -546,8 +574,8 @@ export const DevicesPage: React.FC = () => {
 
       <div className="flex items-center gap-2 border-b border-slate-200">
         <button type="button" onClick={() => setActiveInventoryTab('INVENTORY')} className={`px-4 py-3 text-sm font-bold border-b-2 ${activeInventoryTab === 'INVENTORY' ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-slate-500'}`}>Kho thiết bị</button>
-        <button type="button" onClick={() => setActiveInventoryTab('PRICES')} className={`px-4 py-3 text-sm font-bold border-b-2 ${activeInventoryTab === 'PRICES' ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-slate-500'}`}>Cấu hình giá thiết bị</button>
-        <button type="button" onClick={() => setActiveInventoryTab('REQUESTS')} className={`px-4 py-3 text-sm font-bold border-b-2 ${activeInventoryTab === 'REQUESTS' ? 'border-amber-500 text-amber-700' : 'border-transparent text-slate-500'}`}>Đơn cấp phát chờ duyệt {allocationRequests.length > 0 && <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs">{allocationRequests.length}</span>}</button>
+        <button type="button" onClick={() => setActiveInventoryTab('PRICES')} className={`px-4 py-3 text-sm font-bold border-b-2 ${activeInventoryTab === 'PRICES' ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-slate-500'}`}>Giá thiết bị</button>
+        <button type="button" onClick={() => setActiveInventoryTab('REQUESTS')} className={`px-4 py-3 text-sm font-bold border-b-2 ${activeInventoryTab === 'REQUESTS' ? 'border-amber-500 text-amber-700' : 'border-transparent text-slate-500'}`}>Chờ duyệt {allocationRequests.length > 0 && <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs">{allocationRequests.length}</span>}</button>
       </div>
 
       {activeInventoryTab === 'REQUESTS' && <div className="bg-white border border-amber-200 rounded-2xl shadow-sm p-4 space-y-3">
@@ -562,12 +590,17 @@ export const DevicesPage: React.FC = () => {
         </div>)}
       </div>}
 
-      {activeInventoryTab === 'PRICES' && <div className="bg-white border border-emerald-200 rounded-2xl shadow-sm p-4 space-y-4">
-        <div><h2 className="font-bold text-slate-900">Cấu hình giá thiết bị</h2><p className="text-sm text-slate-500 mt-1">Mỗi mã thiết bị chỉ nhập một giá. Khi lưu, giá được cập nhật cho toàn bộ bản ghi cùng mã để làm cơ sở lập hợp đồng.</p></div>
-        <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-          {priceGroups.map(group => <div key={group.key} className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4">
-            <div><div className="font-bold text-emerald-800">{priceGroupLabel(group.key)}</div><div className="text-sm text-slate-800">{group.items.map(item => item.name).filter((name, index, all) => all.indexOf(name) === index).slice(0, 3).join(' · ')}</div><div className="text-xs text-slate-500">{group.items.length} thiết bị thuộc nhóm · áp dụng chung, không theo mã</div></div>
-            <div className="flex items-end gap-2"><label className="text-xs font-semibold text-slate-600">Đơn giá nhóm (VNĐ)<Input type="number" min={1} step={1000} value={bulkPrices[group.key] ?? (group.price || '')} onChange={event => setBulkPrices(previous => ({ ...previous, [group.key]: Number(event.target.value) || 0 }))} /></label><Button type="button" className="bg-emerald-600 text-white" disabled={savingPriceCode === group.key} onClick={() => saveBulkPrice(group)}>{savingPriceCode === group.key ? 'Đang lưu...' : 'Lưu giá nhóm'}</Button></div>
+      {activeInventoryTab === 'PRICES' && <div className="bg-gradient-to-br from-white to-emerald-50/50 border border-emerald-200 rounded-2xl shadow-sm p-5 space-y-5">
+        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3"><div><div className="text-xs uppercase tracking-widest font-bold text-emerald-600">Price book</div><h2 className="mt-1 text-xl font-bold text-slate-900">Bảng giá thiết bị</h2><p className="text-sm text-slate-500 mt-1 max-w-2xl">Thiết lập đơn giá chuẩn theo nhóm phần cứng. Một lần lưu sẽ áp dụng đồng nhất cho các bản ghi cùng nhóm để báo giá không bị lệch.</p></div><div className="rounded-2xl bg-white border border-emerald-100 px-4 py-3 text-right"><div className="text-xs text-slate-500">Nhóm đang quản lý</div><div className="text-2xl font-bold text-emerald-700">{priceGroups.length}</div></div></div>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {priceGroups.map(group => <div key={group.key} className="flex min-h-[270px] flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md">
+            <div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-100 to-teal-100 text-sm font-black text-emerald-700">{group.key.slice(0, 2)}</div><div><div className="font-bold text-slate-900">{priceGroupLabel(group.key)}</div><div className="mt-1 text-xs text-slate-500">{group.items.length} thiết bị trong nhóm</div></div></div><span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">Đơn giá chung</span></div>
+            <div className="mt-4 flex-1 rounded-xl bg-slate-50 p-3"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Thiết bị tiêu biểu</div><div className="mt-2 space-y-1 text-sm text-slate-700">{group.items.map(item => item.name).filter((name, index, all) => all.indexOf(name) === index).slice(0, 3).map(name => <div key={name} className="truncate">• {name}</div>)}</div></div>
+            <div className="mt-4">
+              <div className="flex items-center justify-between mb-2"><label className="text-xs font-bold uppercase tracking-wide text-slate-600">Đơn giá áp dụng</label><span className="text-[11px] text-slate-400">Giá hiện tại: {group.price ? `${group.price.toLocaleString('vi-VN')} đ` : 'Chưa thiết lập'}</span></div>
+              <div className="flex items-center gap-2"><div className="relative flex-1"><Input type="number" min={1} step={1000} value={bulkPrices[group.key] ?? (group.price || '')} onChange={event => setBulkPrices(previous => ({ ...previous, [group.key]: Number(event.target.value) || 0 }))} className="h-11 rounded-xl border-slate-300 bg-white pr-12 text-right text-base font-bold text-slate-900 shadow-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100" placeholder="0"/><span className="pointer-events-none absolute right-3 top-3 text-xs font-bold text-slate-400">VNĐ</span></div><Button type="button" className="h-11 rounded-xl bg-emerald-600 px-4 text-white shadow-sm hover:bg-emerald-700" disabled={savingPriceCode === group.key} onClick={() => saveBulkPrice(group)}>{savingPriceCode === group.key ? 'Đang lưu...' : 'Lưu'}</Button></div>
+              <div className="mt-2 text-[11px] text-slate-400">Giá này sẽ áp dụng cho toàn bộ nhóm.</div>
+            </div>
           </div>)}
           {priceGroups.length === 0 && <div className="p-6 text-center text-slate-500">Chưa có thiết bị trong kho.</div>}
         </div>
@@ -605,7 +638,6 @@ export const DevicesPage: React.FC = () => {
             <Package size={20} className="text-[#119653]" />
             <span>{totalAvailableStock} sản phẩm</span>
           </div>
-          <span className="text-[10px] text-emerald-700 font-semibold block">Sẵn sàng cấp phát thực địa</span>
         </div>
 
         <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-1">
@@ -614,7 +646,6 @@ export const DevicesPage: React.FC = () => {
             <Radio size={20} className="text-amber-600" />
             <span>{totalGatewaysCount} mã trạm</span>
           </div>
-          <span className="text-[10px] text-amber-800 font-semibold block">Trạm trung tâm LoRa</span>
         </div>
 
         <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-1">
@@ -623,7 +654,6 @@ export const DevicesPage: React.FC = () => {
             <Activity size={20} className="text-sky-600" />
             <span>{totalDeployedCount} thiết bị</span>
           </div>
-          <span className="text-[10px] text-sky-800 font-semibold block">Đang vận hành tại Trang trại</span>
         </div>
 
         <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-1">
@@ -632,7 +662,6 @@ export const DevicesPage: React.FC = () => {
             <Cpu size={20} className="text-[#119653]" />
             <span>{devices.length} mã loại</span>
           </div>
-          <span className="text-[10px] text-slate-500 block">Đã đăng ký trong hệ thống</span>
         </div>
       </div>
 
@@ -657,6 +686,7 @@ export const DevicesPage: React.FC = () => {
               { id: 'GATEWAY', label: 'Gateway' },
               { id: 'NODE_MODULE', label: 'Mô-đun nút' },
               { id: 'SENSOR', label: 'Cảm biến' },
+              { id: 'RELAY', label: 'Relay' },
               { id: 'PERIPHERAL', label: 'Mô-đun & thiết bị ngoại vi' },
             ].map(tab => (
               <button
@@ -673,13 +703,13 @@ export const DevicesPage: React.FC = () => {
             ))}
             <select value={selectedStatus} onChange={e => setSelectedStatus(e.target.value)} className="px-2.5 py-1 rounded-lg bg-slate-100 border-0 text-xs text-slate-700">
               <option value="ALL">Tất cả trạng thái</option>
-              <option value="InWarehouse">InWarehouse (Đang ở kho)</option>
-              <option value="Allocated">Allocated (Đã cấp phát)</option>
-              <option value="InTechnicianStock">InTechnicianStock (KTV đang giữ)</option>
-              <option value="Deployed">Deployed (Đã triển khai)</option>
-              <option value="Maintenance">Maintenance (Đang bảo trì)</option>
-              <option value="Faulty">Faulty (Thiết bị lỗi)</option>
-              <option value="Returned">Returned (Đã trả về kho)</option>
+              <option value="InWarehouse">Đang ở kho</option>
+              <option value="Allocated">Đã cấp phát</option>
+              <option value="InTechnicianStock">Kỹ thuật viên đang giữ</option>
+              <option value="Deployed">Đã triển khai</option>
+              <option value="Maintenance">Đang bảo trì</option>
+              <option value="Faulty">Thiết bị lỗi</option>
+              <option value="Returned">Đã trả về kho</option>
             </select>
           </div>
         </div>
@@ -691,7 +721,6 @@ export const DevicesPage: React.FC = () => {
           <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
             <Layers size={17} className="text-[#119653]" /> Danh sách Tồn kho Vật tư ({filteredDevices.length})
           </h3>
-          <span className="text-xs text-slate-500 font-mono">Quản lý kho dành cho Admin Platform</span>
         </div>
 
         <div className="overflow-x-auto">
@@ -700,11 +729,7 @@ export const DevicesPage: React.FC = () => {
               <tr>
                 <th className="p-3.5">Mã & Tên Linh kiện</th>
                 <th className="p-3.5">Phân loại</th>
-                <th className="p-3.5">Địa chỉ MAC / Serial</th>
-                <th className="p-3.5">Model & Nhà sản xuất</th>
                 <th className="p-3.5 text-center">Tồn kho</th>
-                <th className="p-3.5 text-right">Đơn giá (VNĐ)</th>
-                <th className="p-3.5">Vị trí Kệ Kho</th>
                 <th className="p-3.5">Trạng thái</th>
                 <th className="p-3.5 text-right">Thao tác</th>
               </tr>
@@ -712,7 +737,7 @@ export const DevicesPage: React.FC = () => {
             <tbody className="divide-y divide-slate-100 text-slate-800">
               {filteredDevices.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-slate-400">
+                  <td colSpan={5} className="p-8 text-center text-slate-400">
                     Không tìm thấy linh kiện nào phù hợp với bộ lọc.
                   </td>
                 </tr>
@@ -725,15 +750,6 @@ export const DevicesPage: React.FC = () => {
                     </td>
                     <td className="p-3.5">
                       <div>{getCategoryLabel(item.category)}</div>
-                      <div className={`text-[10px] mt-0.5 font-semibold ${item.estimateRole ? 'text-emerald-700' : 'text-amber-600'}`}>Vai trò: {nodeRoleLabel(item.estimateRole)}</div>
-                    </td>
-                    <td className="p-3.5 font-mono text-[11px] text-slate-600">
-                      <div>MAC: <strong className="text-slate-800 font-bold">{item.macAddress}</strong></div>
-                      <div className="text-slate-400 text-[10px]">S/N: {item.serialNumber}</div>
-                    </td>
-                    <td className="p-3.5">
-                      <div className="font-semibold text-slate-800">{item.model}</div>
-                      <div className="text-[10px] text-slate-500">{item.manufacturer}</div>
                     </td>
                     <td className="p-3.5 text-center font-mono">
                       {item.status === 'InWarehouse' ? (
@@ -746,46 +762,41 @@ export const DevicesPage: React.FC = () => {
                         </span>
                       )}
                     </td>
-                    <td className="p-3.5 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
-                      {Number(item.unitPrice || 0).toLocaleString('vi-VN')} đ
-                    </td>
-                    <td className="p-3.5 text-slate-600 font-mono text-[11px]">
-                      <span className="flex items-center gap-1">
-                        <MapPin size={12} className="text-slate-400 shrink-0" /> {item.locationRack}
-                      </span>
-                    </td>
                     <td className="p-3.5">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold ${
-                        item.status === 'InWarehouse' ? 'bg-emerald-100 text-emerald-800' :
-                        item.status === 'Allocated' ? 'bg-blue-100 text-blue-800' :
-                        item.status === 'InTechnicianStock' ? 'bg-cyan-100 text-cyan-800' :
-                        item.status === 'Deployed' ? 'bg-purple-100 text-purple-800' :
-                        item.status === 'Maintenance' ? 'bg-amber-100 text-amber-800' :
-                        item.status === 'Faulty' ? 'bg-red-100 text-red-800 font-extrabold' :
-                        'bg-slate-100 text-slate-800'
-                      }`}>
-                        {item.status === 'InWarehouse' ? 'InWarehouse (Đang ở kho)' :
-                         item.status === 'Allocated' ? 'Allocated (Đã cấp phát)' :
-                         item.status === 'InTechnicianStock' ? 'InTechnicianStock (KTV giữ)' :
-                         item.status === 'Deployed' ? 'Deployed (Đã triển khai)' :
-                         item.status === 'Maintenance' ? 'Maintenance (Đang bảo trì)' :
-                         item.status === 'Faulty' ? 'Faulty (Thiết bị lỗi)' :
-                         'Returned (Đã trả về kho)'}
+                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium text-slate-700">
+                        {item.status === 'InWarehouse' ? 'Đang ở kho' :
+                         item.status === 'Allocated' ? 'Đã cấp phát' :
+                         item.status === 'InTechnicianStock' ? 'Kỹ thuật viên đang giữ' :
+                         item.status === 'Deployed' ? 'Đã triển khai' :
+                         item.status === 'Maintenance' ? 'Đang bảo trì' :
+                         item.status === 'Faulty' ? 'Thiết bị lỗi' :
+                         'Đã trả về kho'}
                       </span>
                       {item.assignedTechnicianId && <div className="mt-1 text-[10px] text-slate-500">Người giữ: {technicianName(item.assignedTechnicianId)}</div>}
                     </td>
                     <td className="p-3.5 text-right space-x-1 sticky right-0 bg-white/95">
+                      {(['InWarehouse', 'Maintenance', 'Faulty'] as InventoryDevice['status'][]).includes(item.status) && <>
                       <button
                         type="button"
                         onClick={() => {
                           setEditingItem({ ...item });
                           setIsEditModalOpen(true);
                         }}
-                        className="px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 hover:text-emerald-900 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
+                        className="p-2 rounded-md text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition-all cursor-pointer"
                         title="Chỉnh sửa số lượng, vị trí kệ và thông số kho"
                       >
-                        <Edit size={12} className="text-emerald-700" /> Chỉnh sửa
+                        <Edit size={14} className="text-emerald-700" />
                       </button>
+                      <button type="button" onClick={() => handleQuickStatus(item, item.status === 'Maintenance' ? 'InWarehouse' : 'Maintenance')} className={`p-2 rounded-md border transition-colors ${item.status === 'Maintenance' ? 'text-emerald-700 border-emerald-200 hover:bg-emerald-50' : 'text-amber-700 border-amber-200 hover:bg-amber-50'}`} title={item.status === 'Maintenance' ? 'Đưa về trạng thái đang ở kho' : 'Đưa vào bảo trì'}>
+                        <Wrench size={14} />
+                      </button>
+                      <button type="button" onClick={() => handleQuickStatus(item, item.status === 'Faulty' ? 'InWarehouse' : 'Faulty')} className={`p-2 rounded-md border transition-colors ${item.status === 'Faulty' ? 'text-emerald-700 border-emerald-200 hover:bg-emerald-50' : 'text-red-700 border-red-200 hover:bg-red-50'}`} title={item.status === 'Faulty' ? 'Đưa về trạng thái đang ở kho' : 'Báo thiết bị lỗi'}>
+                        <ShieldCheck size={14} />
+                      </button>
+                      {item.status === 'InWarehouse' && <button type="button" onClick={() => handleDeleteHardware(item)} className="p-2 rounded-md text-slate-600 hover:text-red-700 hover:bg-red-50 border border-slate-200" title="Xóa khỏi kho">
+                        <Trash2 size={14} />
+                      </button>}
+                      </>}
                     </td>
                   </tr>
                 ))
@@ -829,10 +840,8 @@ export const DevicesPage: React.FC = () => {
             </div>
           </div>
 
-          <div>
-            <label className="block font-bold text-slate-800 mb-1">Đơn giá nhập / đơn giá hợp đồng (VNĐ) *</label>
-            <Input type="number" min={0} step={1000} value={newItem.unitPrice} onChange={e => setNewItem({ ...newItem, unitPrice: Math.max(0, Number(e.target.value) || 0) })} placeholder="Ví dụ: 950000" required />
-            <p className="mt-1 text-[10px] text-slate-500">Giá này được dùng làm đơn giá mặc định khi lập hợp đồng.</p>
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">
+            <strong>Đơn giá dùng chung:</strong> thiết bị mới sẽ dùng giá chung của mã/model trong danh mục. Có thể cấu hình một lần tại bảng giá kho sau khi thêm, không nhập giá riêng ở form này.
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -846,20 +855,9 @@ export const DevicesPage: React.FC = () => {
                 <option value="GATEWAY">Cổng Gateway (ESP32)</option>
                 <option value="NODE_MODULE">Mô-đun nút (R3, Nano)</option>
                 <option value="SENSOR">Cảm biến độ ẩm, nhiệt độ, đất, v.v.</option>
-                <option value="PERIPHERAL">Mô-đun & thiết bị ngoại vi (rơ-le, bơm, nguồn, mô-đun LoRa, v.v.)</option>
+                <option value="RELAY">Relay</option>
+                <option value="PERIPHERAL">Mô-đun & thiết bị ngoại vi (bơm, nguồn, mô-đun LoRa, v.v.)</option>
               </select>
-            </div>
-
-            <div>
-              <label className="block font-bold text-slate-800 mb-1">Vai trò Node</label>
-              <select
-                value={newItem.estimateRole}
-                onChange={e => setNewItem({ ...newItem, estimateRole: e.target.value })}
-                className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-slate-900 focus:outline-none focus:border-[#119653]"
-              >
-                {NODE_ROLE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-              <p className="mt-1 text-[10px] text-slate-500">Cảm biến hay điều khiển: kỹ thuật viên chỉ gắn được hàng này vào đúng loại Node. Nên gán cho mọi Node, van, bơm, rơ-le.</p>
             </div>
 
             <div>
@@ -980,19 +978,6 @@ export const DevicesPage: React.FC = () => {
               />
             </div>
 
-            <div>
-              <label className="block text-slate-700 font-semibold mb-1">Vai trò Node</label>
-              <select
-                value={editingItem.estimateRole || ''}
-                onChange={e => setEditingItem({ ...editingItem, estimateRole: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white text-slate-800"
-              >
-                {NODE_ROLE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-              <p className="mt-1 text-[10px] text-slate-500">Quyết định hàng dùng làm Node cảm biến hay điều khiển khi kỹ thuật viên gắn Node.</p>
-              {newItem.category !== 'GATEWAY' && newItem.category !== 'NODE_MODULE' && <p className="mt-1 text-[10px] text-slate-500">Số lượng tồn kho theo lô nhập.</p>}
-            </div>
-
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-slate-700 font-semibold mb-1">
@@ -1068,33 +1053,7 @@ export const DevicesPage: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-slate-200">
-              <Button
-                type="button"
-                size="sm"
-                className="bg-red-600 text-white hover:bg-red-700"
-                onClick={async () => {
-                  if (confirm(`Bạn có chắc muốn xóa vĩnh viễn thiết bị [${editingItem.code}] khỏi kho không?`)) {
-                    try {
-                      if (editingItem.id && editingItem.id.length === 36 && editingItem.id.includes('-')) {
-                        await adminService.deleteHardwareItem(editingItem.id);
-                      }
-                      setDevices(prev => prev.filter(d => d.id !== editingItem.id));
-                      setSuccessNotice(`Đã xóa thành công [${editingItem.code}] khỏi cơ sở dữ liệu kho!`);
-                      setIsEditModalOpen(false);
-                      setEditingItem(null);
-                      setTimeout(() => setSuccessNotice(null), 3000);
-                    } catch (err: any) {
-                      const errMsg = err?.response?.data?.message || err?.message || 'Lỗi khi xóa thiết bị khỏi database.';
-                      alert(`❌ Không thể xóa thiết bị: ${errMsg}`);
-                    }
-                  }
-                }}
-              >
-                Xóa khỏi kho
-              </Button>
               <Button type="button" size="sm" variant="outline" onClick={() => { setIssueItem(editingItem); setIsIssueModalOpen(true); }}>Cấp phát</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => setEditingItem({ ...editingItem, status: 'Maintenance' })}>Bảo trì</Button>
-              <Button type="button" size="sm" variant="outline" className="text-red-700 border-red-200 hover:bg-red-50" onClick={() => setEditingItem({ ...editingItem, status: 'Faulty' })}>Báo lỗi</Button>
               <Button type="button" variant="outline" size="sm" onClick={() => { setIsEditModalOpen(false); setEditingItem(null); }}>
                 Hủy bỏ
               </Button>
@@ -1122,25 +1081,25 @@ export const DevicesPage: React.FC = () => {
         </div>
       </Modal>
 
-      <Modal isOpen={isBulkIssueModalOpen} onClose={() => setIsBulkIssueModalOpen(false)} title="Cấp phát nhiều thiết bị">
-        <div className="space-y-4 text-xs">
-          <div className="border border-slate-200 rounded-lg p-3 space-y-2">
-            <label className="block font-bold text-slate-800">Chọn kỹ thuật viên</label>
+      <Modal isOpen={isBulkIssueModalOpen} onClose={() => setIsBulkIssueModalOpen(false)} title="Cấp phát thiết bị">
+        <div className="space-y-3 text-xs">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-2">
+            <label className="block font-bold text-slate-800">Kỹ thuật viên nhận</label>
             <Input value={technicianSearch} onChange={e => setTechnicianSearch(e.target.value)} placeholder="Tìm trong danh sách kỹ thuật viên" />
-            <div className="max-h-36 overflow-y-auto border rounded-lg divide-y">
-              {technicians.filter(t => `${t.fullName || t.name || ''} ${t.email || ''}`.toLowerCase().includes(technicianSearch.toLowerCase())).map(t => <button type="button" key={t.id || t.userId} onClick={() => setSelectedTechnicianId(t.id || t.userId)} className={`block w-full text-left p-2 hover:bg-emerald-50 ${selectedTechnicianId === (t.id || t.userId) ? 'bg-emerald-100 font-bold' : ''}`}>{t.fullName || t.name || t.email}</button>)}
+            <div className="max-h-28 overflow-y-auto rounded-lg border border-emerald-200 bg-white divide-y divide-slate-100">
+              {technicians.filter(t => `${t.fullName || t.name || ''} ${t.email || ''}`.toLowerCase().includes(technicianSearch.toLowerCase())).map(t => <button type="button" key={t.id || t.userId} onClick={() => setSelectedTechnicianId(t.id || t.userId)} className={`flex min-h-10 w-full items-center px-3 text-left hover:bg-emerald-50 ${selectedTechnicianId === (t.id || t.userId) ? 'bg-emerald-100 font-bold text-emerald-900' : 'text-slate-700'}`}><span className="truncate">{t.fullName || t.name || t.email}</span></button>)}
             </div>
-            <div className="text-[11px] text-emerald-700">Đã chọn: {technicianName(selectedTechnicianId)}</div>
+            <div className="text-[11px] font-semibold text-emerald-700">{selectedTechnicianId ? `Đã chọn: ${technicianName(selectedTechnicianId)}` : 'Chưa chọn kỹ thuật viên'}</div>
           </div>
 
-          <div className="border border-slate-200 rounded-lg p-3 space-y-2">
-            <label className="block font-bold text-slate-800">Chọn thiết bị</label>
+          <div className="rounded-xl border border-slate-200 p-3 space-y-2">
+            <label className="block font-bold text-slate-800">Thiết bị cấp phát</label>
             <Input value={bulkDeviceSearch} onChange={e => setBulkDeviceSearch(e.target.value)} placeholder="Tìm trong danh sách theo mã hoặc tên" />
-            <div className="grid grid-cols-2 gap-2">
-              <select value={bulkDeviceCategory} onChange={e => setBulkDeviceCategory(e.target.value)} className="border rounded-lg p-2">
-                <option value="ALL">Tất cả danh mục</option><option value="GATEWAY">Gateway</option><option value="NODE_MODULE">Mô-đun nút</option><option value="SENSOR">Cảm biến</option><option value="PERIPHERAL">Thiết bị ngoại vi</option>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select value={bulkDeviceCategory} onChange={e => setBulkDeviceCategory(e.target.value)} className="h-10 border border-slate-300 rounded-lg px-3 bg-white">
+                <option value="ALL">Tất cả danh mục</option><option value="GATEWAY">Gateway</option><option value="NODE_MODULE">Mô-đun nút</option><option value="SENSOR">Cảm biến</option><option value="RELAY">Relay</option><option value="PERIPHERAL">Thiết bị ngoại vi</option>
               </select>
-              <select value={bulkDeviceStatus} onChange={e => setBulkDeviceStatus(e.target.value)} className="border rounded-lg p-2">
+              <select value={bulkDeviceStatus} onChange={e => setBulkDeviceStatus(e.target.value)} className="h-10 border border-slate-300 rounded-lg px-3 bg-white">
                 <option value="ALL">Tất cả trạng thái</option>
                 <option value="InWarehouse">InWarehouse (Đang ở kho)</option>
                 <option value="Allocated">Allocated (Đã cấp phát)</option>
@@ -1151,11 +1110,34 @@ export const DevicesPage: React.FC = () => {
                 <option value="Returned">Returned (Đã trả về kho)</option>
               </select>
             </div>
-          <div className="max-h-64 overflow-y-auto border rounded-lg divide-y">
-            {devices.filter(d => (bulkDeviceCategory === 'ALL' || d.category === bulkDeviceCategory) && (bulkDeviceStatus === 'ALL' || d.status === bulkDeviceStatus) && `${d.code} ${d.name}`.toLowerCase().includes(bulkDeviceSearch.toLowerCase())).map(device => <label key={device.id} className="flex items-center gap-2 p-2 hover:bg-slate-50"><input type="checkbox" checked={selectedDeviceIds.includes(device.id)} onChange={e => setSelectedDeviceIds(prev => e.target.checked ? [...prev, device.id] : prev.filter(id => id !== device.id))} /><span className="flex-1"><strong>{device.code}</strong> - {device.name}</span>{device.category !== 'GATEWAY' && device.category !== 'NODE_MODULE' && selectedDeviceIds.includes(device.id) && <Input type="number" min={1} max={device.quantityInStock} value={selectedDeviceQuantities[device.id] || 1} onChange={e => setSelectedDeviceQuantities(prev => ({ ...prev, [device.id]: Math.min(device.quantityInStock, Math.max(1, Number(e.target.value) || 1)) }))} className="w-16" />}</label>)}
+          <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100">
+            {devices.filter(d => d.status === 'InWarehouse' && !d.assignedTechnicianId && (bulkDeviceCategory === 'ALL' || d.category === bulkDeviceCategory) && (bulkDeviceStatus === 'ALL' || d.status === bulkDeviceStatus) && `${d.code} ${d.name}`.toLowerCase().includes(bulkDeviceSearch.toLowerCase())).map(device => <label key={device.id} className="flex min-h-12 items-center gap-3 px-3 hover:bg-slate-50"><input className="h-4 w-4 accent-emerald-600" type="checkbox" checked={selectedDeviceIds.includes(device.id)} onChange={e => setSelectedDeviceIds(prev => e.target.checked ? [...prev, device.id] : prev.filter(id => id !== device.id))} /><span className="min-w-0 flex-1 truncate"><strong>{device.code}</strong><span className="text-slate-500"> · {device.name}</span></span>{device.category !== 'GATEWAY' && device.category !== 'NODE_MODULE' && selectedDeviceIds.includes(device.id) && <Input type="number" min={1} max={device.quantityInStock} value={selectedDeviceQuantities[device.id] || 1} onChange={e => setSelectedDeviceQuantities(prev => ({ ...prev, [device.id]: Math.min(device.quantityInStock, Math.max(1, Number(e.target.value) || 1)) }))} className="w-16 text-center" />}</label>)}
           </div>
           </div>
-          <Button type="button" className="w-full bg-emerald-600 text-white" onClick={() => issueDevices(selectedDeviceIds)}>Cấp phát thiết bị đã chọn</Button>
+          <Button
+            type="button"
+            disabled={!selectedTechnicianId || selectedDeviceIds.length === 0}
+            className="h-11 w-full bg-emerald-600 text-white disabled:opacity-50"
+            onClick={() => setIsBulkIssueConfirmOpen(true)}
+          >
+            Cấp phát
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal isOpen={isBulkIssueConfirmOpen} onClose={() => setIsBulkIssueConfirmOpen(false)} title="Xác nhận cấp phát">
+        <div className="space-y-4 text-sm">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+            <p className="font-bold">Cấp phát {selectedDeviceIds.length} thiết bị?</p>
+            <p className="mt-1 text-xs">Thiết bị sẽ được chuyển khỏi kho tổng và giao cho kỹ thuật viên đã chọn.</p>
+          </div>
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
+            Người nhận: <strong>{technicianName(selectedTechnicianId)}</strong>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setIsBulkIssueConfirmOpen(false)}>Quay lại</Button>
+            <Button type="button" className="bg-emerald-600 text-white" onClick={() => { setIsBulkIssueConfirmOpen(false); setIsBulkIssueModalOpen(false); issueDevices(selectedDeviceIds); }}>Xác nhận cấp phát</Button>
+          </div>
         </div>
       </Modal>
     </div>

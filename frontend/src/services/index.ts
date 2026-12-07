@@ -301,6 +301,10 @@ export const adminService = {
     const res = await apiClient.get('/api/v1/platform/hardware-items');
     return res.data?.value ?? res.data ?? [];
   },
+  getMyTechnicianHardware: async () => {
+    const res = await apiClient.get('/api/v1/platform/hardware-items/my-spare-parts');
+    return res.data?.value ?? res.data ?? [];
+  },
   createHardwareItem: async (data: any) => {
     const res = await apiClient.post('/api/v1/platform/hardware-items', data);
     return res.data;
@@ -768,6 +772,12 @@ export const seasonService = {
     return res.data;
   },
 
+  /** POST /api/v1/zones/{zoneId}/planting-seasons/{seasonId}/start */
+  startSeason: async (zoneId: string, seasonId: string) => {
+    const res = await apiClient.post(`/api/v1/zones/${zoneId}/planting-seasons/${seasonId}/start`);
+    return res.data;
+  },
+
   /** PUT /api/v1/zones/{zoneId}/planting-seasons/{seasonId}/yield */
   recordYield: async (
     zoneId: string,
@@ -857,8 +867,11 @@ export const deviceService = {
     const res = await apiClient.get(`/api/v1/gateways/${gatewayId}`);
     return res.data;
   },
-  scheduleGatewayFirmware: async (gatewayId: string, firmwareReleaseId: string) =>
-    (await apiClient.put(`/api/v1/gateways/${gatewayId}/firmware`, { firmwareReleaseId, scheduledAtUtc: new Date().toISOString() })).data,
+  scheduleGatewayFirmware: async (gatewayId: string, firmwareReleaseId: string, scheduledAtUtc?: string) => {
+    const payload = { firmwareReleaseId, scheduledAtUtc: scheduledAtUtc || new Date().toISOString() };
+    const res = await apiClient.put(`/api/v1/gateways/${gatewayId}/firmware`, payload);
+    return res.data;
+  },
   getLatestGatewayFirmwareJob: async (gatewayId: string) => {
     const res = await apiClient.get(`/api/v1/gateways/${gatewayId}/firmware-job`);
     return res.status === 204 ? null : res.data;
@@ -888,7 +901,7 @@ export const deviceService = {
     return res.data;
   },
 
-  provisionNodes: async (body: { deploymentRequestId: string; gatewayId: string; farmId: string; nodes: { hardwareAddress: string; deviceType: 'SensorNode' | 'ActuatorNode'; hardwareItemId?: string }[] }) => {
+  provisionNodes: async (body: { deploymentRequestId?: string; gatewayId: string; farmId: string; nodes: { hardwareAddress: string; deviceType: 'SensorNode' | 'ActuatorNode'; hardwareItemId?: string }[] }) => {
     const res = await apiClient.post('/api/v1/devices/provision', body);
     return res.data;
   },
@@ -927,7 +940,7 @@ export const deviceService = {
     });
     return res.status === 204 ? null : res.data;
   },
-  activateGatewayEnrollment: async (enrollmentId: string, body: { farmId: string; deploymentRequestId: string; frequencyBand: string }) => (await apiClient.post(`/api/v1/gateway-enrollment/${enrollmentId}/activate`, body)).data,
+  activateGatewayEnrollment: async (enrollmentId: string, body: { farmId: string; deploymentRequestId?: string; frequencyBand: string }) => (await apiClient.post(`/api/v1/gateway-enrollment/${enrollmentId}/activate`, body)).data,
 
   /** GET /api/v1/zones/{zoneId}/devices or /nodes */
   getNodes: async (zoneId?: string) => {
@@ -1010,6 +1023,10 @@ export const deviceService = {
   configureComponents: async (deviceId: string, components: Array<{ hardwareItemId: string; componentType: string; quantity: number; unit?: string; notes?: string }>) => {
     const res = await apiClient.put(`/api/v1/devices/${deviceId}/components`, { components });
     return res.data?.value ?? res.data ?? [];
+  },
+  configureActuators: async (deviceId: string, actuators: Array<{ actuatorType: string; relayChannel: number; ratedPowerWatt?: number; flowRateLitersPerMinute?: number; maxDurationMinutes: number }>) => {
+    const res = await apiClient.put(`/api/v1/devices/${deviceId}/actuators`, { actuators });
+    return res.data?.value ?? res.data;
   },
 
   /** GET /api/v1/zones/{zoneId}/sensors -> derived from zone devices */
@@ -1118,13 +1135,58 @@ export const telemetryService = {
   /** GET /api/v1/zones/{zoneId}/telemetry/latest-by-device — số đo mới nhất theo từng node */
   getLatestByDevice: async (zoneId: string) => {
     const res = await apiClient.get(`/api/v1/zones/${zoneId}/telemetry/latest-by-device`);
-    return res.data;
+    const raw = res.data?.value ?? res.data;
+    const devices = raw?.devices ?? raw?.Devices ?? [];
+    return {
+      zoneId: raw?.zoneId ?? raw?.ZoneId ?? zoneId,
+      devices: Array.isArray(devices)
+        ? devices.map((device: any) => {
+            const metrics = device?.metrics ?? device?.Metrics ?? [];
+            return {
+              ...device,
+              deviceId: device?.deviceId ?? device?.DeviceId,
+              hardwareAddress: device?.hardwareAddress ?? device?.HardwareAddress,
+              status: device?.status ?? device?.Status,
+              batteryLevel: device?.batteryLevel ?? device?.BatteryLevel,
+              rssi: device?.rssi ?? device?.Rssi,
+              metrics: Array.isArray(metrics)
+                ? metrics.map((metric: any) => ({
+                    ...metric,
+                    parameterCode: metric?.parameterCode ?? metric?.ParameterCode,
+                    value: metric?.value ?? metric?.Value,
+                    unit: metric?.unit ?? metric?.Unit,
+                    capturedAtUtc: metric?.capturedAtUtc ?? metric?.CapturedAtUtc,
+                    receivedAtUtc: metric?.receivedAtUtc ?? metric?.ReceivedAtUtc,
+                    isFresh: metric?.isFresh ?? metric?.IsFresh,
+                  }))
+                : [],
+            };
+          })
+        : [],
+    };
   },
 
   /** GET /api/v1/zones/{zoneId}/telemetry/latest */
   getRealtime: async (zoneId: string) => {
     const res = await apiClient.get(`/api/v1/zones/${zoneId}/telemetry/latest`);
-    return res.data;
+    const raw = res.data?.value ?? res.data;
+    const metrics = raw?.metrics ?? raw?.Metrics ?? [];
+    return {
+      zoneId: raw?.zoneId ?? raw?.ZoneId ?? zoneId,
+      latestReceivedAtUtc: raw?.latestReceivedAtUtc ?? raw?.LatestReceivedAtUtc,
+      hasFreshTelemetry: raw?.hasFreshTelemetry ?? raw?.HasFreshTelemetry,
+      metrics: Array.isArray(metrics)
+        ? metrics.map((metric: any) => ({
+            ...metric,
+            parameterCode: metric?.parameterCode ?? metric?.ParameterCode,
+            value: metric?.value ?? metric?.Value,
+            unit: metric?.unit ?? metric?.Unit,
+            capturedAtUtc: metric?.capturedAtUtc ?? metric?.CapturedAtUtc,
+            receivedAtUtc: metric?.receivedAtUtc ?? metric?.ReceivedAtUtc,
+            isFresh: metric?.isFresh ?? metric?.IsFresh,
+          }))
+        : [],
+    };
   },
 
   /** GET /api/v1/zones/{zoneId}/telemetry/history */
@@ -1133,10 +1195,11 @@ export const telemetryService = {
     parameterCode: string,
     fromUtc: string,
     toUtc: string,
-    interval = '15m'
+    interval = '15m',
+    deviceId?: string
   ) => {
     const res = await apiClient.get(`/api/v1/zones/${zoneId}/telemetry/history`, {
-      params: { parameterCode, fromUtc, toUtc, interval },
+      params: { parameterCode, fromUtc, toUtc, interval, deviceId },
     });
     return res.data;
   },
@@ -1394,7 +1457,16 @@ export const controlService = {
     return res.data;
   },
 
-  getActuators: async (zoneId?: string) => deviceService.getActuators(zoneId),
+  /** GET /api/v1/zones/{zoneId}/actuators
+   * Use the control API as the source of truth.  The device/node projection
+   * may contain legacy actuator identifiers that are not the DeviceActuator
+   * GUID required by the command endpoint.
+   */
+  getActuators: async (zoneId?: string) => {
+    if (!zoneId) return [];
+    const res = await apiClient.get(`/api/v1/zones/${zoneId}/actuators`);
+    return res.data?.value ?? res.data ?? [];
+  },
 
   /** GET /api/v1/control/environmental-configs */
   getEnvironmentalConfigs: async (zoneId?: string) => {
@@ -1718,7 +1790,7 @@ export const supportService = {
 
             contractDetails = {
               contractId: q.id,
-              createdAt: q.createdAtUtc || new Date().toISOString(),
+              createdAt: q.createdAtUtc || '',
               items: (q.items || []).map((it: any) => ({
                 id: it.id,
                 code: it.code || it.hardwareItemCode || 'HW-01',
@@ -1740,19 +1812,27 @@ export const supportService = {
               contractSentAt: q.createdAtUtc,
               isSignedByOwner: isSigned,
               signedAtByOwner: isSigned ? (q.updatedAtUtc || q.createdAtUtc) : undefined,
-              ownerSignatureName: 'Lê Văn An (Chủ Trang Trại)',
+              ownerSignatureName: sr.ownerName || sr.createdByOwnerName || '',
               is30PercentPaid: isDepositPaid,
               paid30At: isDepositPaid ? (q.updatedAtUtc || q.createdAtUtc) : undefined,
               payment30Method: 'BANK_TRANSFER',
               payment30Ref: `PAY30-${id.substring(0, 8).toUpperCase()}`,
+              contractPackageId: q.contractPackageId,
+              contractPackageName: q.contractPackageName,
+              packagePrice: q.packagePrice,
+              discountCode: q.discountCode,
+              discountAmount: q.discountAmount,
+              discountPercent: q.discountPercent,
+              notes: q.notes,
+              contractTerms: q.contractTerms,
             };
 
             acceptanceDetails = {
               isAcceptanceSigned: isCompleted,
-              signedAt: isCompleted ? (q.updatedAtUtc || new Date().toISOString()) : undefined,
-              ownerSignatureName: 'Lê Văn An (Chủ Trang Trại)',
+              signedAt: isCompleted ? (q.updatedAtUtc || q.createdAtUtc) : undefined,
+              ownerSignatureName: sr.ownerName || sr.createdByOwnerName || '',
               is70PercentPaid: isCompleted,
-              paid70At: isCompleted ? (q.updatedAtUtc || new Date().toISOString()) : undefined,
+              paid70At: isCompleted ? (q.updatedAtUtc || q.createdAtUtc) : undefined,
               payment70Method: 'BANK_TRANSFER',
               payment70Ref: `PAY70-${id.substring(0, 8).toUpperCase()}`,
               notes: 'Đã nghiệm thu thiết bị hoạt động ổn định.',
@@ -1836,7 +1916,7 @@ export const supportService = {
           || sr.zoneName 
           || (zoneObj ? `Zone ${zoneObj.name}` : 'Nhà màng');
 
-        const resolvedFarmName = farmObj?.name || sr.farmName || 'Trang trại Nông nghiệp Công nghệ cao';
+        const resolvedFarmName = farmObj?.name || sr.farmName || 'Chưa xác định trang trại';
 
         return {
           serviceRequestId: id,
@@ -1851,12 +1931,18 @@ export const supportService = {
           deviceName: sr.failureCode || 'Cụm thiết bị IoT',
           title: sr.description?.split('.')[0] || sr.failureCode || 'Yêu cầu Hỗ trợ Kỹ thuật',
           description: sr.description || 'Yêu cầu kiểm tra và bảo dưỡng phần cứng tại nông trang.',
-          priority: sr.priority || 'HIGH',
+          // ServiceRequest hiện chưa có trường priority trong backend; không tự gán HIGH.
+          priority: sr.priority || '',
           status: derivedStatus,
-          requestType: (sr.failureCode === 'NEW_INSTALL' ? 'INSTALLATION' : 'MAINTENANCE') as 'INSTALLATION' | 'MAINTENANCE',
-          requestedBy: 'Lê Văn An (Owner)',
-          assignedTechnicianName: 'Trần Minh Trí (Kỹ thuật viên IoT)',
-          createdAt: sr.createdAtUtc || sr.createdAt || new Date().toISOString(),
+          serviceRequestStatus: String(sr.status || '').toUpperCase(),
+          requestType: (['NEW_INSTALL', 'INSTALLATION'].includes(String(sr.failureCode || '').toUpperCase()) ? 'INSTALLATION' : 'MAINTENANCE') as 'INSTALLATION' | 'MAINTENANCE',
+          requestedBy: sr.createdByOwnerId || '',
+          assignedTechnicianName: sr.assignedTechnicianName || sr.assignedTechnicianId || '',
+          assignedOwnerName: sr.createdByOwnerName || '',
+          assignedTechnician: sr.assignedTechnicianId || undefined,
+          createdByOwnerId: sr.createdByOwnerId || undefined,
+          // Không tự sinh thời gian hiện tại: đây phải là thời điểm tạo thật từ database.
+          createdAt: sr.createdAtUtc || sr.createdAt || '',
           mappedNodesCount,
           isAcceptedByOwner: isAccepted,
           acceptedAtByOwner: isAccepted ? (sr.closedAtUtc || new Date().toISOString()) : undefined,
@@ -2017,7 +2103,11 @@ export const supportService = {
         notes: i.notes || ''
       })),
       notes: contract?.notes || 'Báo giá & Hợp đồng triển khai thiết bị IoT',
-      contractTerms: contract?.terms || 'Bảo hành 24 tháng theo tiêu chuẩn SmartFarm.'
+      contractTerms: contract?.terms || 'Bảo hành 24 tháng theo tiêu chuẩn SmartFarm.',
+      contractPackageId: contract?.contractPackageId || null,
+      discountCode: contract?.discountCode || null,
+      discountAmount: contract?.discountAmount || null,
+      discountPercent: contract?.discountPercent || null
     });
     return res.data;
   },
@@ -2518,22 +2608,6 @@ export const discountService = {
   delete: async (id: string): Promise<any> => (await apiClient.delete(`/api/v1/discount-codes/${id}`)).data?.value,
 };
 
-export const stockOutService = {
-  getList: async (farmId: string, status?: string) => (await apiClient.get(`/api/v1/farms/${farmId}/stock-outs`, { params: status ? { status } : undefined })).data,
-  getById: async (farmId: string, id: string) => (await apiClient.get(`/api/v1/farms/${farmId}/stock-outs/${id}`)).data,
-  create: async (farmId: string, data: any) => (await apiClient.post(`/api/v1/farms/${farmId}/stock-outs`, data)).data,
-  update: async (farmId: string, id: string, data: any) => (await apiClient.put(`/api/v1/farms/${farmId}/stock-outs/${id}`, data)).data,
-  updateStatus: async (farmId: string, id: string, status: string | number, notes?: string) => (await apiClient.put(`/api/v1/farms/${farmId}/stock-outs/${id}/status`, { status, notes })).data,
-  delete: async (farmId: string, id: string) => (await apiClient.delete(`/api/v1/farms/${farmId}/stock-outs/${id}`)).data,
-};
-export const stockInService = {
-  getList: async (farmId: string, status?: string) => (await apiClient.get(`/api/v1/farms/${farmId}/stock-ins`, { params: status ? { status } : undefined })).data,
-  getById: async (farmId: string, id: string) => (await apiClient.get(`/api/v1/farms/${farmId}/stock-ins/${id}`)).data,
-  create: async (farmId: string, data: any) => (await apiClient.post(`/api/v1/farms/${farmId}/stock-ins`, data)).data,
-  update: async (farmId: string, id: string, data: any) => (await apiClient.put(`/api/v1/farms/${farmId}/stock-ins/${id}`, data)).data,
-  updateStatus: async (farmId: string, id: string, status: string | number, notes?: string) => (await apiClient.put(`/api/v1/farms/${farmId}/stock-ins/${id}/status`, { status, notes })).data,
-  delete: async (farmId: string, id: string) => (await apiClient.delete(`/api/v1/farms/${farmId}/stock-ins/${id}`)).data,
-};
 export const billService = {
   getAll: async (params?: any) => (await apiClient.get('/api/v1/bills', { params })).data,
   createFromContract: async (data: any) => (await apiClient.post('/api/v1/bills', data)).data,

@@ -39,7 +39,14 @@ public static class QuotationDefaults
 }
 /// <summary>Bản nháp báo giá dựng từ dự toán Owner đã lưu kèm Deployment Request. Kỹ thuật viên chỉnh sửa rồi gửi bằng POST quotation.</summary>
 public sealed record QuotationEstimateDraftView(Guid ServiceRequestId, Guid DeploymentRequestId, decimal VatPercent, IReadOnlyList<QuotationItemInput> Items, decimal Subtotal, decimal Total);
-public sealed record CreateQuotationCommand(IReadOnlyList<QuotationItemInput> Items, string? Notes, string? ContractTerms);
+public sealed record CreateQuotationCommand(
+    IReadOnlyList<QuotationItemInput> Items,
+    string? Notes,
+    string? ContractTerms,
+    Guid? ContractPackageId = null,
+    string? DiscountCode = null,
+    decimal? DiscountAmount = null,
+    decimal? DiscountPercent = null);
 
 public sealed record QuotationItemView(Guid Id, string Code, string Name, string Category, string Unit, int Quantity, decimal UnitPrice, decimal VatPercent, decimal TotalAmount, string? Notes);
 public sealed record QuotationView(
@@ -56,7 +63,13 @@ public sealed record QuotationView(
     string? ContractTerms,
     string Status,
     IReadOnlyList<QuotationItemView> Items,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    Guid? ContractPackageId = null,
+    string? ContractPackageName = null,
+    decimal? PackagePrice = null,
+    string? DiscountCode = null,
+    decimal? DiscountAmount = null,
+    decimal? DiscountPercent = null);
 
 // ─── Contract Signing & Payments ──────────────────────────────────────────────
 public sealed record SignContractDepositCommand(string SignerFullName, string PaymentMethod, string? TransactionReference, string? Notes, decimal? ExpectedDepositAmount = null);
@@ -75,7 +88,7 @@ public sealed record FarmWizardZoneInput(string Name, decimal? AreaM2, string? Z
 public sealed record FarmWizardSeasonInput(string Name, Guid CropId, Guid? VarietyId, Guid? GrowthProfileId, DateTime StartDate, DateTime? ExpectedEndDate);
 /// <summary>Một dòng dự toán gửi kèm yêu cầu. Có HardwareItemId: server lấy mã/tên/giá từ kho (bỏ qua giá client). Role "Installation": chi phí thi công, cần UnitPrice.</summary>
 public sealed record FarmWizardEstimateItemInput(Guid? HardwareItemId, string Role, int Quantity, decimal? UnitPrice = null, string? Name = null, string? Notes = null);
-public sealed record FarmWizardDeploymentInput(IReadOnlyList<string>? RequiredParameters, string? OwnerNotes, IReadOnlyList<FarmWizardEstimateItemInput>? EstimateItems = null);
+public sealed record FarmWizardDeploymentInput(IReadOnlyList<string>? RequiredParameters, string? OwnerNotes, IReadOnlyList<FarmWizardEstimateItemInput>? EstimateItems = null, string? EstimateSnapshotJson = null);
 public sealed record FarmWizardSetupCommand(
     FarmWizardFarmInput Farm,
     FarmWizardFieldInput? Field,
