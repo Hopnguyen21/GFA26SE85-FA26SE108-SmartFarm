@@ -357,26 +357,81 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
         </div>
       </div>
 
-      {/* GIAO DIỆN TAB TRÌNH DUYỆT (BROWSER TABS HUB) */}
-      <div className="bg-slate-200/90 border-x border-t border-slate-300/80 rounded-t-2xl pt-2 px-2 flex items-center justify-between gap-2 overflow-x-auto select-none shadow-2xs">
-        {/* Browser Tabs Row */}
-        <div className="flex items-end gap-1 overflow-x-auto min-w-0 flex-1">
-          {/* Tab 1: Cảnh báo */}
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('ALERTS')}
-            className={`group px-3.5 sm:px-4 py-2.5 rounded-t-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap border-t-2 border-x ${
-              activeSubTab === 'ALERTS'
-                ? 'bg-white text-rose-950 border-t-rose-500 border-slate-300/80 shadow-xs z-10 -mb-[1px]'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-300/60 border-t-transparent border-transparent'
-            }`}
-          >
-            <ShieldAlert size={15} className={activeSubTab === 'ALERTS' ? 'text-rose-600' : 'text-slate-500'} />
-            <span>Cảnh báo Zone & An toàn</span>
-            <span className={`text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-md ${
-              activeSubTab === 'ALERTS' ? 'bg-rose-100 text-rose-700' : 'bg-slate-300/70 text-slate-600'
-            }`}>
-              24/7
+      {/* Four feature cards: compact dashboard grid for faster scanning. */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        {/* 1. Cảnh báo Zone */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setActiveSubTab('ALERTS')}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setActiveSubTab('ALERTS'); }}
+          className={`group relative flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer min-h-[122px] overflow-hidden ${
+            activeSubTab === 'ALERTS'
+              ? 'bg-rose-50/90 border-rose-400 ring-2 ring-rose-300 shadow-md'
+              : 'bg-white hover:bg-rose-50/30 border-slate-200/90 hover:border-rose-300 shadow-xs hover:shadow-sm'
+          }`}
+        >
+          <div className="flex items-center gap-4">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-rose-500/20 group-hover:scale-105 transition-transform">
+              <ShieldAlert size={22} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h4 className="text-sm font-bold text-slate-900 group-hover:text-rose-700 transition-colors">
+                  Cảnh báo Zone & An toàn Vi khí hậu
+                </h4>
+                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200">
+                  Giám sát 24/7
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
+                Theo dõi các vi phạm ngưỡng nhiệt độ, độ ẩm đất, rủi ro ngập úng và kích hoạt quy trình ứng phó.
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 sm:mt-0 flex items-center justify-between sm:justify-end gap-3 pl-16 sm:pl-0">
+            <span className="text-xs font-semibold text-rose-700">
+              Trung tâm Cảnh báo
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-rose-600 group-hover:bg-rose-700 shadow-xs transition-all">
+              Mở thẻ <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
+            </span>
+          </div>
+        </div>
+
+        {/* 2. Rơ-le Chấp hành */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setActiveSubTab('ACTUATORS')}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setActiveSubTab('ACTUATORS'); }}
+          className={`group relative flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer min-h-[122px] overflow-hidden ${
+            activeSubTab === 'ACTUATORS'
+              ? 'bg-emerald-50/90 border-[#119653] ring-2 ring-emerald-300 shadow-md'
+              : 'bg-white hover:bg-emerald-50/30 border-slate-200/90 hover:border-emerald-300 shadow-xs hover:shadow-sm'
+          }`}
+        >
+          <div className="flex items-center gap-4">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-[#119653] text-white flex items-center justify-center shrink-0 shadow-sm shadow-emerald-500/20 group-hover:scale-105 transition-transform">
+              <Power size={22} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h4 className="text-sm font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
+                  Điều khiển Rơ-le Chấp hành (Actuators Control Grid)
+                </h4>
+                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 font-mono">
+                  {actuators.length} Thiết bị
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
+                Bật/tắt thủ công Bơm, Quạt làm mát, Đèn quang hợp và Van tưới LoRa kèm bảo vệ Hardware Failsafe.
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 sm:mt-0 flex items-center justify-between sm:justify-end gap-3 pl-16 sm:pl-0">
+            <span className="text-xs font-semibold text-emerald-700">
+              Bảng Rơ-le LoRa
             </span>
           </button>
 
@@ -397,24 +452,42 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
             }`}>
               {actuators.length} Thiết bị
             </span>
-          </button>
+          </div>
+        </div>
 
-          {/* Tab 3: Vi khí hậu */}
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('ENV_PARAMS')}
-            className={`group px-3.5 sm:px-4 py-2.5 rounded-t-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap border-t-2 border-x ${
-              activeSubTab === 'ENV_PARAMS'
-                ? 'bg-white text-sky-950 border-t-sky-500 border-slate-300/80 shadow-xs z-10 -mb-[1px]'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-300/60 border-t-transparent border-transparent'
-            }`}
-          >
-            <Sliders size={15} className={activeSubTab === 'ENV_PARAMS' ? 'text-sky-600' : 'text-slate-500'} />
-            <span>Dải Vi khí hậu Mục tiêu</span>
-            <span className={`text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-md ${
-              activeSubTab === 'ENV_PARAMS' ? 'bg-sky-100 text-sky-800' : 'bg-slate-300/70 text-slate-600'
-            }`}>
-              Ngưỡng canh tác
+        {/* 3. Dải Vi khí hậu */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setActiveSubTab('ENV_PARAMS')}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setActiveSubTab('ENV_PARAMS'); }}
+          className={`group relative flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer min-h-[122px] overflow-hidden ${
+            activeSubTab === 'ENV_PARAMS'
+              ? 'bg-sky-50/90 border-sky-400 ring-2 ring-sky-300 shadow-md'
+              : 'bg-white hover:bg-sky-50/30 border-slate-200/90 hover:border-sky-300 shadow-xs hover:shadow-sm'
+          }`}
+        >
+          <div className="flex items-center gap-4">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-sky-500/20 group-hover:scale-105 transition-transform">
+              <Sliders size={22} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h4 className="text-sm font-bold text-slate-900 group-hover:text-sky-700 transition-colors">
+                  Cấu hình Dải Vi khí hậu Mục tiêu (Environmental Parameters)
+                </h4>
+                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">
+                  Ngưỡng Canh tác
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
+                Thiết lập dải độ ẩm đất, nhiệt độ, độ ẩm không khí và cường độ ánh sáng tối ưu cho cây trồng.
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 sm:mt-0 flex items-center justify-between sm:justify-end gap-3 pl-16 sm:pl-0">
+            <span className="text-xs font-semibold text-sky-700">
+              Theo dữ liệu Node
             </span>
           </button>
 
@@ -438,10 +511,44 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
           </button>
         </div>
 
-        {/* Browser Hub Status Pill */}
-        <div className="hidden lg:flex items-center gap-1.5 text-[11px] font-mono text-slate-500 bg-white/80 px-2.5 py-1 rounded-lg border border-slate-300/70 shrink-0 mb-1">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          <span>{scopeLabel}</span>
+        {/* 4. Lịch tưới & Auto */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setActiveSubTab('SCHEDULES')}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setActiveSubTab('SCHEDULES'); }}
+          className={`group relative flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer min-h-[122px] overflow-hidden ${
+            activeSubTab === 'SCHEDULES'
+              ? 'bg-amber-50/90 border-amber-400 ring-2 ring-amber-300 shadow-md'
+              : 'bg-white hover:bg-amber-50/30 border-slate-200/90 hover:border-amber-300 shadow-xs hover:shadow-sm'
+          }`}
+        >
+          <div className="flex items-center gap-4">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-amber-500/20 group-hover:scale-105 transition-transform">
+              <Calendar size={22} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h4 className="text-sm font-bold text-slate-900 group-hover:text-amber-800 transition-colors">
+                  Lịch tưới 3 Ca & Quy tắc Tự động (Schedules & Auto Rules)
+                </h4>
+                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 font-mono">
+                  {schedules.length + autoRules.length} Lịch & Luật
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
+                Lịch tưới Sáng-Trưa-Chiều đồng bộ VietGAP kèm các bộ luật kích hoạt rơ-le theo cảm biến thực tế.
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 sm:mt-0 flex items-center justify-between sm:justify-end gap-3 pl-16 sm:pl-0">
+            <span className="text-xs font-semibold text-amber-800">
+              Cuốn Lịch & IF-THEN
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-amber-600 group-hover:bg-amber-700 shadow-xs transition-all">
+              Mở thẻ <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
+            </span>
+          </div>
         </div>
       </div>
 

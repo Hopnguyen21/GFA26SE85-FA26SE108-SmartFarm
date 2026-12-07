@@ -6,8 +6,8 @@ import { ExperimentReportModal, HardwareItem } from '../../components/control/Ex
 import { FieldSurveyReportModal } from '../../components/reports/FieldSurveyReportModal';
 import { Button, StatusBadge } from '../../components/ui/BaseUI';
 import { 
-  Wifi, CheckCircle2, ArrowRight, MapPin, 
-  CheckSquare, Layers, Lock, ShieldCheck, Wrench, 
+  Wifi, CheckCircle2, ArrowRight, MapPin,
+  CheckSquare, Layers, Lock, ShieldCheck, Wrench,
   FlaskConical, FileText, Send, DollarSign, ChevronDown, ChevronUp,
   Search, Filter, Clock
 } from 'lucide-react';
