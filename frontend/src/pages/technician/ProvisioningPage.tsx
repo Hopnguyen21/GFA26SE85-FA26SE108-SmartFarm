@@ -238,7 +238,7 @@ export const ProvisioningPage: React.FC = () => {
       {/* Workflow Steps Indicator */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs font-semibold">
         <div className="p-3 bg-white border border-slate-200 rounded-xl flex items-center gap-2.5 shadow-2xs">
-          <div className="w-7 h-7 rounded-full bg-slate-900 text-white flex items-center justify-center text-xs font-bold shrink-0">1</div>
+          <div className="w-7 h-7 rounded-full bg-emerald-800 text-white flex items-center justify-center text-xs font-bold shrink-0">1</div>
           <div>
             <span className="block text-slate-900">1. Lập Báo giá & Hợp đồng</span>
             <span className="text-[10px] text-slate-500 font-normal">Kỹ thuật viên soạn danh sách thiết bị</span>
@@ -572,7 +572,7 @@ export const ProvisioningPage: React.FC = () => {
                           is30Paid ? (
                             <Button
                               onClick={() => setSelectedRequestForExperiment(req)}
-                              className="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center gap-1.5 shadow-sm border border-slate-600"
+                              className="bg-emerald-950/80 hover:bg-emerald-950 text-emerald-100 font-bold flex items-center gap-1.5 shadow-sm border border-emerald-600/60"
                               title="Hợp đồng đã được ký kết & đặt cọc 30%. Xem chi tiết (Chỉ đọc, không thể sửa)"
                             >
                               <Lock size={14} className="text-amber-400" />
