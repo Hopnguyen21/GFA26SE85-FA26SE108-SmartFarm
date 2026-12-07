@@ -196,18 +196,16 @@ class _OwnerDeploymentRequestsScreenState
                                             maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
                                           ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            [
-                                              'Cần đo ${r.requiredParameters.length} thông số',
-                                              if (r.estimateItems.isNotEmpty)
-                                                'dự toán ~${formatVnd(total)}',
-                                            ].join(' · '),
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: Color(0xFF64748B),
+                                          if (r.estimateItems.isNotEmpty) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              'Dự toán ~${formatVnd(total)}',
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                color: Color(0xFF64748B),
+                                              ),
                                             ),
-                                          ),
+                                          ],
                                         ],
                                       ),
                                     ),

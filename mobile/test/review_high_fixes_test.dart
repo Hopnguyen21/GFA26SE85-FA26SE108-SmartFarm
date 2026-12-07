@@ -174,8 +174,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.widgetWithText(Tab, 'Giai đoạn'));
     await t.pumpAndSettle();
-    expect(find.textContaining('MIN:'), findsNWidgets(3));
-    expect(find.textContaining('MAX:'), findsNWidgets(3));
+    expect(find.textContaining('TỐI THIỂU:'), findsNWidgets(3));
+    expect(find.textContaining('TỐI ĐA:'), findsNWidgets(3));
     expect(find.text('Tối ưu VietGAP'), findsNothing);
     expect(find.text('Lệch ngưỡng'), findsNothing);
     // Không còn con số đứng riêng kiểu "64.0 %" như một số đo.

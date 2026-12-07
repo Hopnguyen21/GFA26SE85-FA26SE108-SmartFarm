@@ -6,16 +6,17 @@ extension _ContractsDepreciationScreenStateContractsTab
   // TAB 1: Danh sách Hợp đồng thuê Zone
   // ─────────────────────────────────────────
   Widget _buildContractsTab(FarmProvider provider, bool isOwner) {
-    final filtered = _contracts.where((c) {
-      if (_contractStatusFilter == 'ACTIVE') return c.isActive;
-      if (_contractStatusFilter == 'EXPIRING') return c.isExpiringSoon;
-      if (_contractStatusFilter == 'RENEWED') return c.status == 'Renewed';
-      return true;
-    }).toList();
+    final split = splitCurrentAndHistoricalContracts(_contracts);
+    final filtered = switch (_contractStatusFilter) {
+      'ACTIVE' => _contracts.where((c) => c.isActive).toList(),
+      'EXPIRING' => _contracts.where((c) => c.isExpiringSoon).toList(),
+      'HISTORY' => split.historical,
+      _ => _contracts,
+    };
 
-    final totalMonthlyRent = _contracts
+    final totalContractValue = _contracts
         .where((c) => c.isActive)
-        .fold<double>(0, (sum, item) => sum + item.monthlyRentVnd);
+        .fold<double>(0, (sum, item) => sum + item.totalContractValueVnd);
     final totalDeposit = _contracts
         .where((c) => c.isActive)
         .fold<double>(0, (sum, item) => sum + item.depositVnd);
@@ -62,8 +63,8 @@ extension _ContractsDepreciationScreenStateContractsTab
             children: [
               Expanded(
                 child: _buildMetricCard(
-                  title: 'Giá Trị HĐ/Tháng',
-                  value: currencyFormat.format(totalMonthlyRent),
+                  title: 'Tổng Giá Trị HĐ',
+                  value: currencyFormat.format(totalContractValue),
                   icon: Icons.payments_outlined,
                   iconColor: const Color(0xFF047857),
                   subText:
@@ -115,10 +116,10 @@ extension _ContractsDepreciationScreenStateContractsTab
                 ),
                 const SizedBox(width: 8),
                 _buildFilterChip(
-                  'Đã gia hạn (${_contracts.where((c) => c.status == 'Renewed').length})',
-                  _contractStatusFilter == 'RENEWED',
+                  'Lịch sử cũ (${split.historical.length})',
+                  _contractStatusFilter == 'HISTORY',
                   () {
-                    _rebuild(() => _contractStatusFilter = 'RENEWED');
+                    _rebuild(() => _contractStatusFilter = 'HISTORY');
                   },
                 ),
               ],
@@ -128,55 +129,157 @@ extension _ContractsDepreciationScreenStateContractsTab
 
           if (filtered.isEmpty)
             _buildEmptyState(
-              'Không tìm thấy hợp đồng nào phù hợp bộ lọc.',
+              _contractStatusFilter == 'HISTORY'
+                  ? 'Chưa có hợp đồng cũ nào trong lịch sử.'
+                  : 'Không tìm thấy hợp đồng nào phù hợp bộ lọc.',
               Icons.assignment_late_outlined,
             )
-          else
-            // Hợp đồng chính kèm các hợp đồng bổ sung (mua thêm thiết bị) thụt vào ngay bên dưới.
-            for (final g in groupContractsWithSupplements(filtered)) ...[
-              _buildContractCard(g.main, isOwner),
-              if (g.supplements.isNotEmpty)
-                Padding(
-                  key: ValueKey('supplements-${g.main.id}'),
-                  padding: const EdgeInsets.only(left: 18),
-                  child: Container(
-                    padding: const EdgeInsets.only(left: 10),
-                    decoration: const BoxDecoration(
-                      border: Border(
-                        left: BorderSide(color: Color(0xFFA7F3D0), width: 2),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Text(
-                            'Hợp đồng bổ sung của ${g.main.contractNumber} (${g.supplements.length})',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF047857),
-                            ),
-                          ),
-                        ),
-                        for (final s in g.supplements)
-                          _buildContractCard(s, isOwner),
-                      ],
-                    ),
+          else if (_contractStatusFilter == 'ALL') ...[
+            _buildContractSectionHeader(
+              icon: Icons.verified_outlined,
+              title: 'Hợp đồng hiện tại',
+              count: split.current.length,
+              color: const Color(0xFF047857),
+              bgColor: const Color(0xFFECFDF5),
+            ),
+            ..._buildGroupedContractCards(split.current, isOwner),
+            const SizedBox(height: 8),
+            _buildContractSectionHeader(
+              icon: Icons.history_rounded,
+              title: 'Lịch sử hợp đồng cũ',
+              count: split.historical.length,
+              color: const Color(0xFF475569),
+              bgColor: const Color(0xFFF1F5F9),
+            ),
+            if (split.historical.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(14),
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: const Text(
+                  'Chưa có hợp đồng cũ nào trong lịch sử. Hợp đồng sau khi hết hạn hoặc thay thế sẽ tự động lưu tại đây.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF64748B),
+                    height: 1.4,
                   ),
                 ),
-            ],
+              )
+            else
+              ..._buildGroupedContractCards(split.historical, isOwner),
+          ] else
+            ..._buildGroupedContractCards(filtered, isOwner),
           const SizedBox(height: 70),
         ],
       ),
     );
   }
 
+  Widget _buildContractSectionHeader({
+    required IconData icon,
+    required String title,
+    required int count,
+    required Color color,
+    required Color bgColor,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Icon(icon, size: 17, color: color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: color.withValues(alpha: 0.25)),
+            ),
+            child: Text(
+              '$count hợp đồng',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildGroupedContractCards(
+    List<ZoneContractModel> items,
+    bool isOwner,
+  ) {
+    return [
+      for (final g in groupContractsWithSupplements(items)) ...[
+        _buildContractCard(g.main, isOwner),
+        if (g.supplements.isNotEmpty)
+          Padding(
+            key: ValueKey('supplements-${g.main.id}'),
+            padding: const EdgeInsets.only(left: 18),
+            child: Container(
+              padding: const EdgeInsets.only(left: 10),
+              decoration: const BoxDecoration(
+                border: Border(
+                  left: BorderSide(color: Color(0xFFA7F3D0), width: 2),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      'Hợp đồng bổ sung của ${g.main.contractNumber} (${g.supplements.length})',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF047857),
+                      ),
+                    ),
+                  ),
+                  for (final s in g.supplements) _buildContractCard(s, isOwner),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ];
+  }
+
+  String _formatDateVN(String raw) {
+    final d = DateTime.tryParse(raw);
+    if (d == null) return raw;
+    return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+  }
+
   Widget _buildContractCard(ZoneContractModel contract, bool isOwner) {
+    final isExpired =
+        contract.status == 'Expired' ||
+        (contract.isActive && contract.daysRemaining < 0);
     Color statusBg = const Color(0xFFECFDF5);
     Color statusColor = const Color(0xFF047857);
-    if (!contract.isActive) {
+    if (isExpired) {
+      statusBg = const Color(0xFFFEF2F2);
+      statusColor = const Color(0xFFDC2626);
+    } else if (!contract.isActive) {
       statusBg = const Color(0xFFF1F5F9);
       statusColor = const Color(0xFF64748B);
     } else if (contract.isExpiringSoon) {
@@ -303,6 +406,32 @@ extension _ContractsDepreciationScreenStateContractsTab
                 ),
                 const SizedBox(height: 6),
 
+                if ((contract.contractPackageName ?? '').isNotEmpty) ...[
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.card_membership_outlined,
+                        size: 14,
+                        color: Color(0xFF047857),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          contract.isCustomPackage
+                              ? 'Gói: ${contract.contractPackageName} (Riêng)'
+                              : 'Gói: ${contract.contractPackageName}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF047857),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                ],
+
                 // Financial & dates row
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
@@ -312,15 +441,21 @@ extension _ContractsDepreciationScreenStateContractsTab
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Giá trị / tháng',
-                          style: TextStyle(
+                        Text(
+                          contract.monthlyRentVnd > 0
+                              ? 'Giá trị / tháng'
+                              : 'Tổng giá trị HĐ',
+                          style: const TextStyle(
                             fontSize: 11,
-                            color: Color(0xFF94A3B8),
+                            color: Color(0xFF64748B),
                           ),
                         ),
                         Text(
-                          currencyFormat.format(contract.monthlyRentVnd),
+                          currencyFormat.format(
+                            contract.monthlyRentVnd > 0
+                                ? contract.monthlyRentVnd
+                                : contract.totalContractValueVnd,
+                          ),
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
@@ -336,7 +471,7 @@ extension _ContractsDepreciationScreenStateContractsTab
                           'Tiền đặt cọc',
                           style: TextStyle(
                             fontSize: 11,
-                            color: Color(0xFF94A3B8),
+                            color: Color(0xFF64748B),
                           ),
                         ),
                         Text(
@@ -356,11 +491,11 @@ extension _ContractsDepreciationScreenStateContractsTab
                           'Thời hạn hợp đồng',
                           style: TextStyle(
                             fontSize: 11,
-                            color: Color(0xFF94A3B8),
+                            color: Color(0xFF64748B),
                           ),
                         ),
                         Text(
-                          '${contract.startDate} ➔ ${contract.endDate}',
+                          '${_formatDateVN(contract.startDate)} ➔ ${_formatDateVN(contract.endDate)}',
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w500,
@@ -414,17 +549,16 @@ extension _ContractsDepreciationScreenStateContractsTab
                             OutlinedButton.icon(
                               onPressed: () =>
                                   _showRenewContractDialog(contract),
-                              // Hợp đồng còn hiệu lực: gia hạn; đã hết hạn thì không gia hạn được nữa, chỉ tạo yêu cầu mới.
                               icon: Icon(
-                                contract.isInEffect()
+                                contract.canRenewPackage
                                     ? Icons.autorenew
                                     : Icons.add_circle_outline,
                                 size: 14,
                                 color: const Color(0xFF047857),
                               ),
                               label: Text(
-                                contract.isInEffect()
-                                    ? 'Thông tin gia hạn'
+                                contract.canRenewPackage
+                                    ? 'Gia hạn gói'
                                     : 'Tạo yêu cầu mới',
                                 style: TextStyle(
                                   fontSize: 11,

@@ -364,6 +364,8 @@ extension _FarmsManagementScreenAddField on FarmsManagementScreen {
                                             setModalState(
                                               () => submitting = false,
                                             );
+                                          }
+                                          if (context.mounted) {
                                             showAppSnack(
                                               context,
                                               err,
@@ -374,6 +376,7 @@ extension _FarmsManagementScreenAddField on FarmsManagementScreen {
                                         }
                                         if (!ctx.mounted) return;
                                         Navigator.pop(ctx);
+                                        if (!context.mounted) return;
                                         showAppSnack(
                                           context,
                                           '🎉 Đã thêm thành công thửa đất: "$name"!',

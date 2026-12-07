@@ -98,6 +98,7 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
         key: ValueKey('seasons_$_version'),
         load: () async {
           final list = await CropApi.getPlantingSeasons(zoneId: zone.zoneId);
+          list.sort(compareSeasonsForDisplay);
           final running = hasRunningSeason(list);
           if (running != _hasRunning) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -227,7 +228,10 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
                               ),
                             ),
                           ),
-                        if (canRecordYield && canYield && seasonId != null)
+                        if (canRecordYield &&
+                            canYield &&
+                            seasonId != null &&
+                            (statusCode != 'Completed' || isOwner))
                           TextButton.icon(
                             icon: const Icon(Icons.scale_outlined, size: 16),
                             label: Text(
@@ -248,7 +252,7 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
                                 // Cập nhật dữ liệu Zone (trạng thái vụ/giai đoạn) rồi danh sách vụ.
                                 await context
                                     .read<FarmProvider>()
-                                    .fetchFromApi();
+                                    .fetchFromApi(force: true);
                                 await reload();
                               }
                             },

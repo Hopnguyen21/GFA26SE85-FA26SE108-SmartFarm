@@ -760,7 +760,7 @@ void main() {
     await tester.tap(contractsTab);
     await tester.pumpAndSettle();
 
-    expect(find.text('HỢP ĐỒNG CỦA ZONE NÀY'), findsOneWidget);
+    expect(find.text('Hợp đồng của Zone'), findsOneWidget);
     expect(find.text('Tuổi thọ & khấu hao thiết bị'), findsOneWidget);
     expect(find.text('Dự toán mạng tổ ong'), findsOneWidget);
     expect(

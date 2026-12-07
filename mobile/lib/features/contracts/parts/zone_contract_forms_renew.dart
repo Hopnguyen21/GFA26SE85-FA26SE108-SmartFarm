@@ -1,27 +1,34 @@
 part of '../zone_contract_forms.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Gia hạn hợp đồng
+// Gia hạn gói dịch vụ của Zone (chỉ Chủ trang trại)
 // ═══════════════════════════════════════════════════════════════════════════
-/// Trả về hợp đồng sau gia hạn, hoặc null nếu huỷ.
-Future<ZoneContractModel?> showRenewContractSheet(
+/// Owner xem giá gia hạn gói đang dùng rồi lập hóa đơn; thời hạn chỉ được cộng
+/// sau khi hóa đơn được thanh toán đủ. Giá, số tháng và chiết khấu do backend tính.
+Future<void> showRenewalSheet(
   BuildContext context,
   ZoneContractModel contract,
 ) async {
-  final role = context.read<FarmProvider>().currentRole;
-  if (role != 'TECHNICIAN' && role != 'ADMIN') {
-    showAppSnack(
-      context,
-      'Hãy gửi yêu cầu hỗ trợ để thống nhất gia hạn hợp đồng với kỹ thuật viên.',
-      error: true,
-    );
-    return null;
+  if (context.read<FarmProvider>().currentRole != 'OWNER') {
+    _snack(context, 'Chỉ chủ trang trại mới gia hạn được.', error: true);
+    return;
   }
-  return showModalBottomSheet<ZoneContractModel>(
+  final billCode = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
     builder: (_) => _RenewSheet(contract: contract),
   );
+  if (billCode != null && context.mounted) {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            BillsScreen(initialBillCode: billCode.isEmpty ? null : billCode),
+      ),
+    );
+  }
 }
 
 class _RenewSheet extends StatefulWidget {
@@ -32,211 +39,161 @@ class _RenewSheet extends StatefulWidget {
 }
 
 class _RenewSheetState extends State<_RenewSheet> {
-  String _preset = '1_YEAR';
-  DateTime? _customEnd;
-  // Hợp đồng sinh từ báo giá lắp đặt chưa có phí dịch vụ/tháng (0): để trống cho người dùng nhập, không điền sẵn 0.
-  late final _rent = TextEditingController(
-    text: widget.contract.monthlyRentVnd > 0
-        ? widget.contract.monthlyRentVnd.toStringAsFixed(0)
-        : '',
-  );
-  final _discount = TextEditingController();
-  String _discountType = 'AUTO'; // AUTO | PERCENT | AMOUNT
-  final _notes = TextEditingController();
+  Map<String, dynamic>? _quote;
+  String? _error;
+  String? _submitError;
   bool _busy = false;
-
-  DateTime get _baseEnd =>
-      DateTime.tryParse(widget.contract.endDate) ?? DateTime.now();
-
-  DateTime get _newEnd => switch (_preset) {
-    '6_MONTHS' => _addMonths(_baseEnd, 6),
-    '1_YEAR' => _addMonths(_baseEnd, 12),
-    '3_YEARS' => _addMonths(_baseEnd, 36),
-    _ => _customEnd ?? _addMonths(_baseEnd, 6),
-  };
 
   @override
   void initState() {
     super.initState();
-    _rent.addListener(() => setState(() {}));
-    _discount.addListener(() => setState(() {}));
+    _load();
   }
 
-  @override
-  void dispose() {
-    _rent.dispose();
-    _discount.dispose();
-    _notes.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final rent = _money(_rent);
-    if (rent == null || rent <= 0)
-      return _snack(
-        context,
-        'Nhập phí dịch vụ / tháng (lớn hơn 0) để gia hạn.',
-        error: true,
-      );
-    if (_preset == 'CUSTOM' &&
-        (_customEnd == null || !_customEnd!.isAfter(_baseEnd))) {
-      return _snack(
-        context,
-        'Chọn ngày kết thúc mới sau ${_dmy.format(_baseEnd)}.',
-        error: true,
-      );
-    }
-    double? pct, amount;
-    if (_discountType == 'PERCENT') {
-      pct = double.tryParse(_discount.text.trim().replaceAll(',', '.'));
-      if (pct == null || pct < 0 || pct > 50)
-        return _snack(context, 'Chiết khấu từ 0 đến 50%.', error: true);
-    } else if (_discountType == 'AMOUNT') {
-      amount = _money(_discount);
-      if (amount == null || amount < 0)
-        return _snack(context, 'Số tiền chiết khấu không hợp lệ.', error: true);
-    }
-    setState(() => _busy = true);
+  Future<void> _load() async {
+    setState(() => _error = null);
     try {
-      final updated = await ContractApi.renewZoneContract(widget.contract.id, {
-        'durationPreset': _preset,
-        'customEndDate': _preset == 'CUSTOM' ? _ymd.format(_customEnd!) : null,
-        'newMonthlyRentVnd': rent == widget.contract.monthlyRentVnd
-            ? null
-            : rent,
-        'discountPercent': pct,
-        'discountAmount': amount,
-        'notes': _notes.text.trim().isEmpty ? null : _notes.text.trim(),
-      });
-      if (mounted) Navigator.pop(context, updated);
+      final quote = await ContractApi.getRenewalQuote(widget.contract.id);
+      if (mounted) setState(() => _quote = quote);
     } catch (e) {
-      if (mounted) {
-        setState(() => _busy = false);
-        _snack(context, _err(e), error: true);
-      }
+      if (mounted) setState(() => _error = _err(e));
     }
+  }
+
+  Future<void> _createBill() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _submitError = null;
+    });
+    try {
+      final bill = _quote?['billId'] == null
+          ? await ContractApi.createRenewalBill(widget.contract.id)
+          : _quote!;
+      if (mounted) Navigator.pop(context, bill['billCode']?.toString() ?? '');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _submitError = _err(e);
+      });
+    }
+  }
+
+  String _date(Object? value) {
+    final date = DateTime.tryParse('$value');
+    return date == null ? '$value' : _dmy.format(date);
+  }
+
+  List<Widget> _details(Map<String, dynamic> q) {
+    final discount = (q['discountPercent'] as num?) ?? 0;
+    return [
+      SectionCard(
+        title: 'Gói và thời hạn',
+        icon: Icons.event_repeat_outlined,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
+          children: [
+            Text('Gói đang dùng: ${q['packageName']}'),
+            Text('Thời hạn cộng thêm: ${q['months']} tháng'),
+            Text('Hết hạn hiện tại: ${_date(q['currentEndDate'])}'),
+            if (q['billId'] == null)
+              Text('Hạn mới nếu trả hôm nay: ${_date(q['newEndDate'])}'),
+          ],
+        ),
+      ),
+      SectionCard(
+        title: 'Chi phí gia hạn',
+        icon: Icons.receipt_long_outlined,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            if (q['billId'] == null) ...[
+              Text('Giá gói: ${_vnd.format((q['packagePrice'] as num?) ?? 0)}'),
+              if (discount > 0)
+                Text(
+                  'Chiết khấu: ${BusinessParameters.fmt(discount.toDouble())}%',
+                ),
+            ],
+            TotalBar(
+              label: q['billId'] == null
+                  ? 'Số tiền thanh toán'
+                  : 'Giá trị hóa đơn',
+              value: _vnd.format((q['amount'] as num?) ?? 0),
+            ),
+          ],
+        ),
+      ),
+      if (q['billCode'] != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text('Hóa đơn ${q['billCode']} đang chờ thanh toán.'),
+        ),
+      const Text(
+        'Thanh toán toàn bộ số tiền trong một lần. Hạn mới được cập nhật sau khi hệ thống xác nhận đã thu đủ.',
+      ),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
-    final rent = _money(_rent) ?? widget.contract.monthlyRentVnd;
-    final months = contractMonths(_baseEnd, _newEnd);
-    final raw = rent * months;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        16,
-        16,
-        MediaQuery.of(context).viewInsets.bottom + 16,
-      ),
+    final quote = _quote;
+    return SafeArea(
+      top: false,
       child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Gia hạn HĐ ${widget.contract.contractNumber}',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              'Gia hạn gói dịch vụ',
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            Text(
-              'Hết hạn hiện tại: ${_dmy.format(_baseEnd)}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final (p, label) in [
-                  ('6_MONTHS', '6 tháng'),
-                  ('1_YEAR', '1 năm'),
-                  ('3_YEARS', '3 năm'),
-                  ('CUSTOM', 'Tuỳ chọn'),
-                ])
-                  ChoiceChip(
-                    label: Text(label),
-                    selected: _preset == p,
-                    onSelected: (_) async {
-                      if (p == 'CUSTOM') {
-                        final d = await showDatePicker(
-                          context: context,
-                          initialDate: _customEnd ?? _addMonths(_baseEnd, 6),
-                          firstDate: _baseEnd.add(const Duration(days: 1)),
-                          lastDate: DateTime(2100),
-                        );
-                        if (d == null || !mounted) return;
-                        _customEnd = d;
-                      }
-                      if (!mounted) return;
-                      setState(() => _preset = p);
-                    },
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _rent,
-              keyboardType: TextInputType.number,
-              decoration: _dec('Phí dịch vụ / tháng (₫)'),
-            ),
-            const SizedBox(height: 10),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'AUTO', label: Text('Ưu đãi tự động')),
-                ButtonSegment(value: 'PERCENT', label: Text('%')),
-                ButtonSegment(value: 'AMOUNT', label: Text('Số tiền')),
-              ],
-              selected: {_discountType},
-              onSelectionChanged: (s) => setState(() {
-                _discountType = s.first;
-                _discount.clear();
-              }),
-            ),
-            if (_discountType != 'AUTO') ...[
-              const SizedBox(height: 8),
-              TextField(
-                controller: _discount,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: _dec(
-                  _discountType == 'PERCENT'
-                      ? 'Chiết khấu (%) 0–50'
-                      : 'Chiết khấu (₫)',
-                ),
-              ),
-            ],
-            const SizedBox(height: 8),
-            Text(
-              'Gia hạn $months tháng đến ${_dmy.format(_newEnd)} · phí gia hạn = phí dịch vụ/tháng × $months tháng = ${_vnd.format(raw)} (trước chiết khấu).'
-              '${_discountType == 'AUTO' ? ' Backend tự giảm ${BusinessParameters.fmt(BusinessParametersStore.current.repeatPurchaseDiscountPercent)}% (ký lại trong 60 ngày) hoặc ${BusinessParameters.fmt(BusinessParametersStore.current.renewalDiscountPercent)}%.' : ''}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _notes,
-              maxLines: 2,
-              decoration: _dec('Ghi chú gia hạn'),
-            ),
+            Text('Hợp đồng #${widget.contract.contractNumber}'),
             const SizedBox(height: 12),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF047857),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                minimumSize: const Size.fromHeight(44),
-              ),
-              onPressed: _busy ? null : _submit,
-              child: _busy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
+            if (quote != null) ...[
+              ..._details(quote),
+              if (_submitError != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      _submitError!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
                       ),
-                    )
-                  : const Text('Xác nhận gia hạn'),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF047857),
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                onPressed: _busy ? null : _createBill,
+                child: _busy
+                    ? const Text('Đang mở hóa đơn…')
+                    : Text(
+                        quote['billId'] == null
+                            ? 'Lập hóa đơn và thanh toán'
+                            : 'Mở hóa đơn đang chờ',
+                      ),
+              ),
+            ] else if (_error != null) ...[
+              Text(_error!, style: const TextStyle(color: Color(0xFFDC2626))),
+              TextButton(onPressed: _load, child: const Text('Thử lại')),
+            ] else
+              const LinearProgressIndicator(
+                semanticsLabel: 'Đang tải dự toán gia hạn',
+              ),
+            TextButton(
+              onPressed: _busy ? null : () => Navigator.pop(context),
+              child: const Text('Đóng'),
             ),
           ],
         ),

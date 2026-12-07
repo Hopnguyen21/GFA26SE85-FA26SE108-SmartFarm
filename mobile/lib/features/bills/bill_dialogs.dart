@@ -345,8 +345,9 @@ class _PaymentDialogState extends State<_PaymentDialog> {
             const SizedBox(height: 10),
             TextField(
               controller: _amount,
+              readOnly: widget.bill.isRenewal,
               keyboardType: TextInputType.number,
-              autofocus: true,
+              autofocus: !widget.bill.isRenewal,
               decoration: InputDecoration(
                 labelText: 'Số tiền thu (đ) *',
                 border: OutlineInputBorder(

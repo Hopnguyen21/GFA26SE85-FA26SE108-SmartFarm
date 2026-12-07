@@ -578,7 +578,7 @@ class _GatewaysTabState extends State<_GatewaysTab> {
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
-                                    'Node Registry: ${d['config']?['nodes'] is List ? (d['config']['nodes'] as List).length : 0} nodes',
+                                    'Danh sách Node: ${d['config']?['nodes'] is List ? (d['config']['nodes'] as List).length : 0} node',
                                     style: const TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w600,
@@ -801,7 +801,7 @@ class _GatewayEnrollmentSheetState extends State<_GatewayEnrollmentSheet> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text(
-                  'Gateway Enrollment',
+                  'Đăng ký Gateway',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 IconButton(
@@ -811,7 +811,7 @@ class _GatewayEnrollmentSheetState extends State<_GatewayEnrollmentSheet> {
               ],
             ),
             const Text(
-              'Đăng ký Gateway mới (MAC/Serial) và kích hoạt vào Farm/Deployment Request.',
+              'Đăng ký Gateway mới (MAC/Serial) và kích hoạt vào trang trại / yêu cầu triển khai.',
               style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
             ),
             const SizedBox(height: 14),
@@ -971,7 +971,7 @@ class _GatewayEnrollmentSheetState extends State<_GatewayEnrollmentSheet> {
                 isExpanded: true,
                 initialValue: _selectedDepId,
                 hint: const Text(
-                  'Chọn Deployment Request',
+                  'Chọn yêu cầu triển khai',
                   style: TextStyle(fontSize: 13),
                 ),
                 items: _depRequests.map((d) {

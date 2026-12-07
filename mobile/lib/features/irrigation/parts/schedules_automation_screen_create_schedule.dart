@@ -4,7 +4,13 @@ extension _SchedulesAutomationScreenStateCreateSchedule
     on _SchedulesAutomationScreenState {
   void _showCreateScheduleDialog(BuildContext context) {
     final provider = Provider.of<FarmProvider>(context, listen: false);
-    final zones = provider.zones;
+    final zones = provider.allZones
+        .where(
+          (z) =>
+              provider.selectedFarmId.isEmpty ||
+              z.farmId.toLowerCase() == provider.selectedFarmId.toLowerCase(),
+        )
+        .toList();
     final preferredZoneId = _selectedZoneId ?? provider.currentZone.zoneId;
     final matchedZone = zones
         .where((z) => z.zoneId.toLowerCase() == preferredZoneId.toLowerCase())
@@ -42,7 +48,7 @@ extension _SchedulesAutomationScreenStateCreateSchedule
       builder: (_) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text(
-            'Tạo Lịch Tưới Định Kỳ (Cron)',
+            'Tạo lịch tưới định kỳ',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           content: SingleChildScrollView(
@@ -147,7 +153,7 @@ extension _SchedulesAutomationScreenStateCreateSchedule
                                       ),
                                       title: 'Chọn giờ bắt đầu',
                                     );
-                                    if (picked != null) {
+                                    if (picked != null && ctx.mounted) {
                                       setDialogState(() {
                                         timeCtrl.text =
                                             '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
@@ -420,7 +426,7 @@ extension _SchedulesAutomationScreenStateCreateSchedule
                                       ),
                                       title: 'Chọn giờ bắt đầu',
                                     );
-                                    if (picked != null) {
+                                    if (picked != null && ctx.mounted) {
                                       setDialogState(() {
                                         timeCtrl.text =
                                             '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';

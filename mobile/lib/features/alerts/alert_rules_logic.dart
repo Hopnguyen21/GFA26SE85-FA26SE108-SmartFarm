@@ -30,16 +30,25 @@ const alertSeverities = <String, String>{
   'Critical': 'Nghiêm trọng',
 };
 
-String severityLabel(String s) => alertSeverities[s] ?? s;
+String severityLabel(String s) {
+  final direct = alertSeverities[s];
+  if (direct != null) return direct;
+  return switch (s.trim().toLowerCase()) {
+    'info' => 'Thông tin',
+    'warning' => 'Cảnh báo',
+    'critical' => 'Nghiêm trọng',
+    _ => s,
+  };
+}
 
-/// Nhãn mức độ như trang web: WARNING / CRITICAL (INFO cho mức thông tin của backend).
-String severityCode(String s) => s.toUpperCase();
+/// Nhãn mức độ hiển thị tiếng Việt in hoa: CẢNH BÁO / NGHIÊM TRỌNG / THÔNG TIN.
+String severityCode(String s) => severityLabel(s).toUpperCase();
 
-/// Tên mức độ trong biểu mẫu như web: "Cảnh báo (WARNING)", "Nguy hiểm khẩn cấp (CRITICAL)".
+/// Tên mức độ trong biểu mẫu (thuần tiếng Việt).
 const alertSeverityFormLabels = <String, String>{
-  'Info': 'Thông tin (INFO)',
-  'Warning': 'Cảnh báo (WARNING)',
-  'Critical': 'Nguy hiểm khẩn cấp (CRITICAL)',
+  'Info': 'Thông tin',
+  'Warning': 'Cảnh báo',
+  'Critical': 'Nguy hiểm khẩn cấp',
 };
 
 const alertStatusLabels = <String, String>{

@@ -250,26 +250,27 @@ class _DeploymentRequestDetailScreenState
                       style: const TextStyle(fontSize: 13, height: 1.4),
                     ),
                   ),
-                SectionCard(
-                  title: 'Thông số cần đo',
-                  icon: Icons.sensors,
-                  child: r.requiredParameters.isEmpty
-                      ? const Text(
-                          'Chưa có thông số.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF64748B),
+                if (widget.technician)
+                  SectionCard(
+                    title: 'Thông số cần đo',
+                    icon: Icons.sensors,
+                    child: r.requiredParameters.isEmpty
+                        ? const Text(
+                            'Chưa có thông số.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF64748B),
+                            ),
+                          )
+                        : Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final p in r.requiredParameters)
+                                ParamPill(measurementLabel(p)),
+                            ],
                           ),
-                        )
-                      : Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final p in r.requiredParameters)
-                              ParamPill(measurementLabel(p)),
-                          ],
-                        ),
-                ),
+                  ),
                 if (r.planItems.isNotEmpty)
                   SectionCard(
                     title: 'Kế hoạch thiết bị',

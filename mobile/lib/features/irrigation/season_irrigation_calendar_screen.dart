@@ -251,27 +251,35 @@ class _SeasonIrrigationCalendarScreenState
     super.dispose();
   }
 
+  int _loadSeq = 0;
+
   Future<void> _load({String? seasonId}) async {
+    final seq = ++_loadSeq;
+    final zoneId = widget.zone.zoneId;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final all = await CropApi.getPlantingSeasons(zoneId: widget.zone.zoneId);
+      final all = await CropApi.getPlantingSeasons(zoneId: zoneId);
+      if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
       final usable = [
         for (final s in all)
           if ('${s['status']}' == 'InProgress' || '${s['status']}' == 'Planned')
             s,
       ];
       _seasons = usable;
-      Map<String, dynamic>? pick = usable
-          .where((s) => '${s['seasonId']}' == (seasonId ?? _seasonId))
-          .firstOrNull;
+      final wantedId = (seasonId ?? _seasonId)?.toLowerCase();
+      Map<String, dynamic>? pick = wantedId == null
+          ? null
+          : usable
+                .where((s) => '${s['seasonId']}'.toLowerCase() == wantedId)
+                .firstOrNull;
       pick ??=
           usable.where((s) => '${s['status']}' == 'InProgress').firstOrNull ??
           usable.firstOrNull;
       if (pick == null) {
-        if (!mounted) return;
+        if (!mounted || seq != _loadSeq) return;
         setState(() {
           _seasonId = null;
           _cal = null;
@@ -280,8 +288,8 @@ class _SeasonIrrigationCalendarScreenState
         return;
       }
       final id = '${pick['seasonId']}';
-      final json = await CropApi.getSeasonIrrigation(widget.zone.zoneId, id);
-      if (!mounted) return;
+      final json = await CropApi.getSeasonIrrigation(zoneId, id);
+      if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
       final cal = SeasonIrrigationCalendar.fromJson(json);
       final initialDay = cal.todayDayNumber ?? 1;
       setState(() {
@@ -295,7 +303,7 @@ class _SeasonIrrigationCalendarScreenState
         _loading = false;
       });
     } catch (e) {
-      if (mounted) {
+      if (mounted && seq == _loadSeq) {
         setState(() {
           _error = _err(e);
           _loading = false;
@@ -1127,6 +1135,7 @@ class _SeasonIrrigationCalendarScreenState
               ),
               selected: _stageFilter == 'ALL',
               selectedColor: const Color(0xFF0F172A),
+              checkmarkColor: Colors.white,
               labelStyle: TextStyle(
                 color: _stageFilter == 'ALL' ? Colors.white : _ink,
                 fontWeight: FontWeight.bold,

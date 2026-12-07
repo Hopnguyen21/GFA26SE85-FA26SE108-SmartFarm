@@ -64,8 +64,11 @@ class _ZoneStageProgressState extends State<ZoneStageProgress> {
     }
   }
 
+  int _loadSeq = 0;
+
   Future<void> _load() async {
     final zoneId = widget.zone.zoneId;
+    final seq = ++_loadSeq;
     setState(() {
       _loading = true;
       _error = null;
@@ -89,14 +92,14 @@ class _ZoneStageProgressState extends State<ZoneStageProgress> {
           currentStageId: '${running['currentGrowthStageId'] ?? ''}',
         );
       }
-      if (!mounted || widget.zone.zoneId != zoneId) return;
+      if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
       setState(() {
         _hasRunning = running != null;
         _steps = steps;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted || widget.zone.zoneId != zoneId) return;
+      if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
       setState(() {
         _error = userFacingError(e);
         _loading = false;

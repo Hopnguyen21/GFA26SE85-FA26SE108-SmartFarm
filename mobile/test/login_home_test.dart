@@ -101,6 +101,20 @@ void main() {
     expect(loginPosts, isEmpty);
   });
 
+  testWidgets('chuyển Deployment rồi quay lại Local giữ nguyên URL Local đã lưu', (
+    tester,
+  ) async {
+    ApiService.setBaseUrl('http://127.0.0.1:5144');
+    addTearDown(() => ApiService.setBaseUrl(ApiService.defaultBaseUrl));
+    await pumpLogin(tester);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Deployment'));
+    await tester.pumpAndSettle();
+    expect(ApiService.baseUrl, 'http://160.191.50.86');
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Local'));
+    await tester.pumpAndSettle();
+    expect(ApiService.baseUrl, 'http://127.0.0.1:5144');
+  });
+
   testWidgets('sửa URL máy chủ rồi đăng nhập yêu cầu nhập lại mật khẩu', (
     tester,
   ) async {

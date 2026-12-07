@@ -59,8 +59,17 @@ void main() {
       void bad(String s) => issues.add('[${acc[0]}] $s');
 
       final farmsRaw = await raw('/api/v1/farms') as List?;
-      if (farmsRaw == null || farmsRaw.length != p.farms.length) {
-        bad('farms raw=${farmsRaw?.length} model=${p.farms.length}');
+      final profile = acc[0] == 'FARMER'
+          ? await raw('/api/v1/users/me') as Map?
+          : null;
+      final assignedFarm = profile == null ? null : f(profile, 'farmId');
+      final expectedFarms = farmsRaw?.cast<Map>().where((farm) {
+        return assignedFarm == null ||
+            '${f(farm, 'farmId') ?? f(farm, 'id')}'.toLowerCase() ==
+                '$assignedFarm'.toLowerCase();
+      }).length;
+      if (expectedFarms == null || expectedFarms != p.farms.length) {
+        bad('farms expected=$expectedFarms model=${p.farms.length}');
       }
       final farmId = p.currentFarm.farmId;
       // Zones: so từng trường với API thô
@@ -138,16 +147,12 @@ void main() {
             final lx = tv('LightIntensity');
             if (lx != null && (lx - m.currentLux).abs() > 0.5)
               bad('zone ${m.name}: lux API=$lx model=${m.currentLux}');
-            // Mobile chỉ coi Zone là "mới" khi đủ 4 chỉ số chính đều mới (xem _zoneWithTelemetry).
-            final allFresh =
+            final anyFresh =
                 tl['hasFreshTelemetry'] == true &&
-                t != null &&
-                so != null &&
-                h != null &&
-                lx != null;
-            if (allFresh != m.telemetryIsFresh)
+                [t, so, h, lx].any((reading) => reading != null);
+            if (anyFresh != m.telemetryIsFresh)
               bad(
-                'zone ${m.name}: fresh(đủ 4 chỉ số) API=$allFresh model=${m.telemetryIsFresh}',
+                'zone ${m.name}: fresh(ít nhất một chỉ số chính) API=$anyFresh model=${m.telemetryIsFresh}',
               );
           }
           // vụ đang chạy thực tế (planting-seasons) so với trạng thái/giai đoạn trên model
@@ -181,9 +186,33 @@ void main() {
       final ar = await raw('/api/v1/farms/$farmId/alerts') as List?;
       if (ar != null && ar.length != p.alerts.length)
         bad('alerts raw=${ar.length} model=${p.alerts.length}');
-      final nr = await raw('/api/v1/notifications') as List?;
-      if (nr != null && nr.length != p.notifications.length)
-        bad('notifications raw=${nr.length} model=${p.notifications.length}');
+      const noticePageSize = 100;
+      final noticeIds = <String>{};
+      for (var page = 1; ; page++) {
+        final batch =
+            await raw(
+                  '/api/v1/notifications?page=$page&pageSize=$noticePageSize',
+                )
+                as List?;
+        if (batch == null) {
+          bad('notifications: API không trả trang $page');
+          break;
+        }
+        final previousCount = noticeIds.length;
+        for (final item in batch.cast<Map>()) {
+          final id = f(item, 'notificationId') ?? f(item, 'id');
+          if (id != null) noticeIds.add('$id');
+        }
+        if (batch.length < noticePageSize ||
+            noticeIds.length == previousCount) {
+          if (noticeIds.length != p.notifications.length) {
+            bad(
+              'notifications API=${noticeIds.length} model=${p.notifications.length}',
+            );
+          }
+          break;
+        }
+      }
       final ir = await raw('/api/v1/farms/$farmId/inventory') as List?;
       if (ir != null && ir.length != p.inventoryItemsForCurrentFarm.length)
         bad(

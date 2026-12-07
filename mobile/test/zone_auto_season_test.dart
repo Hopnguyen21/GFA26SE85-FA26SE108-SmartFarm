@@ -5,6 +5,14 @@ void main() {
   startSeasonTests();
   final today = DateTime(2026, 11, 12);
 
+  test('hồ sơ 120 ngày yêu cầu ngày kết thúc muộn hơn vụ mặc định 90 ngày', () {
+    final shortEnd = DateTime(2027, 2, 10);
+    final end = minSeasonEnd(today, profileDays: 120);
+    expect(end, DateTime(2027, 3, 12));
+    expect(shortEnd.isBefore(end), isTrue);
+    expect(minSeasonEnd(today, profileDays: 10), DateTime(2026, 12, 2));
+  });
+
   test(
     'payload mặc định: bắt đầu hôm nay, dự kiến 90 ngày, đúng hồ sơ và cây',
     () {

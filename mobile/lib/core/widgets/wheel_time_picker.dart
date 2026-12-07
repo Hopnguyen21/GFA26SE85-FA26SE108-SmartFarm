@@ -343,6 +343,7 @@ class _WheelTimePickerSheetState extends State<_WheelTimePickerSheet> {
                             ),
                             selected: active,
                             selectedColor: _primary,
+                            checkmarkColor: Colors.white,
                             backgroundColor: const Color(0xFFF1F5F9),
                             side: BorderSide(
                               color: active

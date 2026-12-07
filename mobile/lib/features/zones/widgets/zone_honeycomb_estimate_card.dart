@@ -13,6 +13,7 @@ class ZoneHoneycombEstimateCard extends StatefulWidget {
   final String cropName;
   final List<String> measurementParameters;
   final String measurementSource;
+  final bool showMeasurementDetails;
 
   /// Zone cần dự toán: có thì chỉ tính phần BỔ SUNG so với thiết bị đã gắn. Null (vd. wizard, Zone chưa tạo) = lắp mới toàn bộ.
   final String? zoneId;
@@ -31,6 +32,7 @@ class ZoneHoneycombEstimateCard extends StatefulWidget {
     required this.cropName,
     this.measurementParameters = const [],
     this.measurementSource = 'Chưa xác định nhu cầu đo của Zone',
+    this.showMeasurementDetails = true,
     this.zoneId,
     this.farmId,
     this.perimeterM,
@@ -292,7 +294,10 @@ class _ZoneHoneycombEstimateCardState extends State<ZoneHoneycombEstimateCard> {
                 Text(
                   unit,
                   textAlign: TextAlign.right,
-                  style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    color: Color(0xFF64748B),
+                  ),
                 ),
             ],
           ),
@@ -415,7 +420,7 @@ class _ZoneHoneycombEstimateCardState extends State<ZoneHoneycombEstimateCard> {
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFF119653), Color(0xFF047857), Color(0xFF10B981)],
+          colors: [Color(0xFF047857), Color(0xFF047857), Color(0xFF10B981)],
         ),
       ),
       child: Column(
@@ -666,34 +671,37 @@ class _ZoneHoneycombEstimateCardState extends State<ZoneHoneycombEstimateCard> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    widget.measurementSource,
-                    style: const TextStyle(fontSize: 11, color: _muted),
-                  ),
-                  if (widget.measurementParameters.isEmpty)
-                    const Text(
-                      'Chưa có thông số đo nên chưa xác nhận được thiết bị đáp ứng nhu cầu canh tác.',
-                      style: TextStyle(fontSize: 11, color: _amber),
-                    )
-                  else
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          for (final p in widget.measurementParameters.toSet())
-                            Chip(
-                              label: Text(
-                                measurementLabel(p),
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                        ],
-                      ),
+                  if (widget.showMeasurementDetails) ...[
+                    Text(
+                      widget.measurementSource,
+                      style: const TextStyle(fontSize: 11, color: _muted),
                     ),
-                  const SizedBox(height: 10),
+                    if (widget.measurementParameters.isEmpty)
+                      const Text(
+                        'Chưa có thông số đo nên chưa xác nhận được thiết bị đáp ứng nhu cầu canh tác.',
+                        style: TextStyle(fontSize: 11, color: _amber),
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            for (final p
+                                in widget.measurementParameters.toSet())
+                              Chip(
+                                label: Text(
+                                  measurementLabel(p),
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 10),
+                  ],
                   IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

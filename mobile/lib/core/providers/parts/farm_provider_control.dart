@@ -114,17 +114,16 @@ extension FarmProviderControl on FarmProvider {
     _actuatorWatchers.clear();
   }
 
-  /// Hỏi lại trạng thái thật của rơ-le mỗi 2 giây tới khi khớp với lệnh vừa gửi. Theo dõi 50 giây vì backend đặt hạn
-  /// phản hồi 30 giây và quét lệnh quá hạn mỗi 5 giây; hết hạn, thất bại hay bị hủy đều phải báo cho người dùng.
-  /// Cũng dùng cho màn tự gửi lệnh (thẻ tưới hôm nay, tab Tưới của Zone). [act] có thể không nằm trong danh sách
-  /// thiết bị đang giữ; mỗi lượt lấy lại đối tượng hiện hành theo mã.
+  /// Hỏi lại trạng thái thật của rơ-le (lượt đầu sau 400ms, sau đó mỗi 1 giây) tới khi khớp với lệnh vừa gửi.
+  /// Theo dõi tối đa ~50 giây vì backend đặt hạn phản hồi 30 giây và quét lệnh quá hạn mỗi 5 giây; hết hạn, thất bại
+  /// hay bị hủy đều phải báo cho người dùng. Cũng dùng cho màn tự gửi lệnh (thẻ tưới hôm nay, tab Tưới của Zone).
   void watchCommand(
     ActuatorModel act, {
     required bool expectRunning,
     String commandId = '',
     bool awaitingFeedback = true,
   }) {
-    const maxTicks = 25;
+    const maxTicks = 50;
     final id = act.actuatorId;
     final verb = expectRunning ? 'BẬT' : 'TẮT';
     _actuatorWatchers.remove(id)?.cancel();
@@ -132,17 +131,19 @@ extension FarmProviderControl on FarmProvider {
     var ticks = 0;
     var busy = false;
     var waiting = awaitingFeedback;
-    _actuatorWatchers[id] = Timer.periodic(const Duration(seconds: 2), (
-      t,
-    ) async {
-      ticks++;
+
+    late final Timer periodic;
+    Timer? firstPoll;
+    void stop() {
+      firstPoll?.cancel();
+      periodic.cancel();
+      if (_actuatorWatchers[id] == periodic) _actuatorWatchers.remove(id);
+    }
+
+    Future<void> poll({bool countTick = true}) async {
+      if (countTick) ticks++;
       final current =
           _actuators.where((a) => a.actuatorId == id).firstOrNull ?? act;
-      void stop() {
-        t.cancel();
-        if (_actuatorWatchers[id] == t) _actuatorWatchers.remove(id);
-      }
-
       if (_isDisposed) return stop();
       if (ticks > maxTicks) {
         stop();
@@ -155,11 +156,11 @@ extension FarmProviderControl on FarmProvider {
         }
         return;
       }
-      if (busy) return;
+      if (busy || !periodic.isActive) return;
       busy = true;
       try {
         final live = await AutomationApi.getActuatorStatus(act.zoneId, id);
-        if (_isDisposed || !t.isActive || live == null) return;
+        if (_isDisposed || !periodic.isActive || live == null) return;
         if (live.state == 'PENDINGFEEDBACK') {
           waiting = true;
           if (!current.awaitingAck) {
@@ -190,7 +191,7 @@ extension FarmProviderControl on FarmProvider {
         } else if (live.state == 'UNKNOWN') {
           // UNKNOWN gồm cả lệnh còn xếp hàng: hỏi nhật ký lệnh để biết chắc đã hỏng hay chưa.
           final reason = await _commandFailure(act.zoneId, commandId);
-          if (_isDisposed || !t.isActive || reason == null) return;
+          if (_isDisposed || !periodic.isActive || reason == null) return;
           waiting = false;
           stop();
           _reportCommandProblem(
@@ -202,6 +203,16 @@ extension FarmProviderControl on FarmProvider {
       } finally {
         busy = false;
       }
+    }
+
+    periodic = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => poll(countTick: true),
+    );
+    _actuatorWatchers[id] = periodic;
+    // Lượt hỏi nhanh đầu tiên sau 400ms để UI cập nhật ngay khi gateway/mô phỏng phản hồi sớm.
+    firstPoll = Timer(const Duration(milliseconds: 400), () {
+      if (!_isDisposed && periodic.isActive) poll(countTick: false);
     });
   }
 

@@ -11,7 +11,9 @@ abstract final class SupportApi {
         resp.statusCode == 200 &&
         resp.body.isNotEmpty &&
         resp.body != 'null') {
-      return Quotation.fromJson(jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>);
+      return Quotation.fromJson(
+        jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>,
+      );
     }
     if (resp != null && (resp.statusCode == 204 || resp.statusCode == 404))
       return null;
@@ -37,6 +39,17 @@ abstract final class SupportApi {
     ];
   }
 
+  /// Gói còn hạn của Zone trong phiếu: {hasPackage, packageName, endDate}.
+  static Future<Map<String, dynamic>> getZonePackage(
+    String serviceRequestId,
+  ) async =>
+      ApiService._decodeOrThrow(
+            await ApiService._getWithAuth(
+              '${ApiService.baseUrl}/api/v1/service-requests/$serviceRequestId/zone-package',
+            ),
+          )
+          as Map<String, dynamic>;
+
   static Future<Quotation> createQuotation(
     String serviceRequestId, {
     required List<Map<String, dynamic>> items,
@@ -45,12 +58,14 @@ abstract final class SupportApi {
     String? discountCode,
     double? discountAmount,
     double? discountPercent,
+    String? contractPackageId,
   }) async => Quotation.fromJson(
     ApiService._decodeOrThrow(
           await ApiService._postWithAuth(
             '${ApiService.baseUrl}/api/v1/service-requests/$serviceRequestId/quotation',
             {
               'items': items,
+              'contractPackageId': ?contractPackageId,
               if (notes != null && notes.isNotEmpty) 'notes': notes,
               if (contractTerms != null && contractTerms.isNotEmpty)
                 'contractTerms': contractTerms,
@@ -132,7 +147,8 @@ abstract final class SupportApi {
     if (resp == null || resp.statusCode != 200) {
       throw Exception(ApiService._apiErrorMessage(resp));
     }
-    return (jsonDecode(utf8.decode(resp.bodyBytes)) as List).cast<Map<String, dynamic>>();
+    return (jsonDecode(utf8.decode(resp.bodyBytes)) as List)
+        .cast<Map<String, dynamic>>();
   }
 
   static Future<Map<String, dynamic>> createServiceRequest({

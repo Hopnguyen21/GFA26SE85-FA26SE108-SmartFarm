@@ -7,8 +7,9 @@ import 'register_screen.dart';
 import 'password_screens.dart';
 import '../../core/utils/user_error.dart';
 
-const _green = Color(0xFF119653);
+const _green = Color(0xFF047857);
 const _rememberedEmailKey = 'login_remembered_email';
+const _savedLocalUrlKey = 'debug_local_backend_url';
 const _deploymentUrl = String.fromEnvironment(
   'DEPLOYMENT_API_BASE_URL',
   defaultValue: 'http://160.191.50.86',
@@ -107,6 +108,12 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final previous = ApiService.baseUrl;
       await ApiService.saveDebugBaseUrl(_serverCtrl.text);
+      if (ApiService.baseUrl != _deploymentUrl) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(_savedLocalUrlKey, ApiService.baseUrl);
+        } catch (_) {}
+      }
       if (!mounted) return false;
       if (previous != ApiService.baseUrl) {
         _passwordCtrl.clear();
@@ -135,8 +142,29 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _selectServer({required bool deployment}) async {
     if (deployment == _isDeployment) return;
-    final url = deployment ? _deploymentUrl : ApiService.defaultBaseUrl;
     final previous = ApiService.baseUrl;
+    String url;
+    if (deployment) {
+      if (previous != _deploymentUrl) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(_savedLocalUrlKey, previous);
+        } catch (_) {}
+      }
+      url = _deploymentUrl;
+    } else {
+      String? savedLocal;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        savedLocal = prefs.getString(_savedLocalUrlKey);
+      } catch (_) {}
+      url = (savedLocal != null &&
+              savedLocal.isNotEmpty &&
+              savedLocal != _deploymentUrl)
+          ? savedLocal
+          : ApiService.defaultBaseUrl;
+    }
+    if (!mounted) return;
     setState(() => _isLoading = true);
     _serverCtrl.text = url;
     final saved = await _saveServerUrl(showConfirmation: true);

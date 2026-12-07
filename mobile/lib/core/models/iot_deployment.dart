@@ -558,6 +558,11 @@ class Quotation {
   final double? discountAmount;
   final double? discountPercent;
 
+  /// Gói dịch vụ của báo giá (mỗi Zone một gói); phí gói nằm trong [subtotal] và không chịu VAT.
+  final String? contractPackageId;
+  final String? contractPackageName;
+  final double? packagePrice;
+
   /// Tỷ lệ cọc ĐÃ áp cho hợp đồng này, suy ra từ số tiền backend trả (cọc ÷ tổng). Hợp đồng chưa cọc theo tỷ lệ Admin hiện hành;
   /// hợp đồng đã cọc / đã nghiệm thu giữ số đã chốt nên nhãn không đổi khi Admin sửa tỷ lệ về sau.
   double get appliedDepositPercent {
@@ -594,6 +599,9 @@ class Quotation {
     this.discountCode,
     this.discountAmount,
     this.discountPercent,
+    this.contractPackageId,
+    this.contractPackageName,
+    this.packagePrice,
   });
   factory Quotation.fromJson(Map<String, dynamic> j) => Quotation(
     serviceRequestId: j['serviceRequestId'] as String?,
@@ -615,6 +623,9 @@ class Quotation {
     discountCode: j['discountCode'] as String?,
     discountAmount: (j['discountAmount'] as num?)?.toDouble(),
     discountPercent: (j['discountPercent'] as num?)?.toDouble(),
+    contractPackageId: j['contractPackageId'] as String?,
+    contractPackageName: j['contractPackageName'] as String?,
+    packagePrice: (j['packagePrice'] as num?)?.toDouble(),
   );
 }
 

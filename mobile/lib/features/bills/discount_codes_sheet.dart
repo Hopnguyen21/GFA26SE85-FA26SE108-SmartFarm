@@ -90,23 +90,23 @@ class _DiscountCodesSheetState extends State<DiscountCodesSheet> {
   }
 
   Future<void> _autoFindBest() async {
+    if (_validating) return;
     setState(() {
       _validating = true;
       _validateError = null;
       _validatedResult = null;
     });
+    String? bestCode;
     try {
       final best = await DiscountApi.getBestDiscount(
         contractAmount: widget.currentAmount,
       );
       if (!mounted) return;
       if (best.hasDiscount && best.discountCode != null) {
-        _inputController.text = best.discountCode!.code;
-        await _checkCode(best.discountCode!.code);
+        bestCode = best.discountCode!.code;
+        _inputController.text = bestCode;
       } else {
-        if (!mounted) return;
         setState(() {
-          _validating = false;
           _validateError =
               best.message ??
               'Không tìm thấy mã giảm giá phù hợp với giá trị đơn hàng.';
@@ -115,9 +115,13 @@ class _DiscountCodesSheetState extends State<DiscountCodesSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _validating = false;
         _validateError = userFacingError(e);
       });
+    } finally {
+      if (mounted) setState(() => _validating = false);
+    }
+    if (bestCode != null && mounted) {
+      await _checkCode(bestCode);
     }
   }
 

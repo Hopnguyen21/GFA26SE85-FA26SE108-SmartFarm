@@ -4,14 +4,20 @@ import 'package:intl/intl.dart';
 import '../../../core/models/models.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/utils/user_error.dart';
+import '../../../core/widgets/section_card.dart';
 import '../../contracts/contracts_depreciation_screen.dart';
 import '../../contracts/zone_contract_actions.dart';
 import '../../support/support_requests_screen.dart';
 
 class ZoneDepreciationSection extends StatefulWidget {
-  const ZoneDepreciationSection({super.key, required this.zone});
+  const ZoneDepreciationSection({
+    super.key,
+    required this.zone,
+    this.onSupportRequestCreated,
+  });
 
   final ZoneModel zone;
+  final VoidCallback? onSupportRequestCreated;
 
   @override
   State<ZoneDepreciationSection> createState() =>
@@ -61,6 +67,7 @@ class _ZoneDepreciationSectionState extends State<ZoneDepreciationSection> {
             if (device.hardwareAddress.isNotEmpty) device.hardwareAddress,
           ].join(' · '),
           maintenanceDeviceId: device.deviceId,
+          onRequestCreated: widget.onSupportRequestCreated,
         ),
       ),
     );
@@ -68,95 +75,115 @@ class _ZoneDepreciationSectionState extends State<ZoneDepreciationSection> {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.memory_outlined,
-                  size: 18,
-                  color: Color(0xFF047857),
-                ),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    'Tuổi thọ & khấu hao thiết bị',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Tải lại khấu hao',
-                  onPressed: _refresh,
-                  icon: const Icon(Icons.refresh, size: 18),
-                ),
-              ],
-            ),
-            FutureBuilder<List<DeviceDepreciationModel>>(
-              future: _records,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const LinearProgressIndicator(minHeight: 2);
-                }
-                if (snapshot.hasError) {
-                  return Text(
-                    'Không tải được khấu hao. ${userFacingError(snapshot.error!)}',
-                  );
-                }
-                final records = snapshot.data!;
-                if (records.isEmpty)
-                  return const Text('Zone chưa có hồ sơ khấu hao.');
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final device in records) ...[
-                      const Divider(),
-                      Text(
-                        device.deviceName,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      if (device.hardwareAddress.isNotEmpty)
-                        Text(device.hardwareAddress),
-                      Text(
-                        device.remainingMonths > 0
-                            ? 'Còn ${device.remainingMonths} tháng khấu hao'
-                            : 'Đã trích hết khấu hao',
-                      ),
-                      Text(
-                        'Giá trị còn lại ${_currency.format(device.currentBookValueVnd)}',
-                      ),
-                      TextButton.icon(
-                        onPressed: device.deviceId.isEmpty
-                            ? null
-                            : () => _requestMaintenance(device),
-                        icon: const Icon(Icons.build_outlined, size: 16),
-                        label: const Text('Yêu cầu bảo trì / thay thế'),
-                      ),
-                    ],
-                  ],
+    return SectionCard(
+      title: 'Tuổi thọ & khấu hao thiết bị',
+      icon: Icons.memory_outlined,
+      trailing: IconButton(
+        tooltip: 'Tải lại khấu hao',
+        onPressed: _refresh,
+        icon: const Icon(Icons.refresh, size: 20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FutureBuilder<List<DeviceDepreciationModel>>(
+            future: _records,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const LinearProgressIndicator(minHeight: 2);
+              }
+              if (snapshot.hasError) {
+                return Text(
+                  'Không tải được khấu hao. ${userFacingError(snapshot.error!)}',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 );
-              },
+              }
+              final records = snapshot.data!;
+              if (records.isEmpty) {
+                return const Text('Zone chưa có hồ sơ khấu hao.');
+              }
+              return Column(
+                children: [
+                  for (final device in records) _buildDevice(context, device),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: _openManagement,
+                icon: const Icon(Icons.list_alt_outlined, size: 18),
+                label: const Text('Quản lý hồ sơ khấu hao'),
+              ),
+              TextButton.icon(
+                style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: () => openZoneIotEstimate(context, widget.zone),
+                icon: const Icon(Icons.hub_outlined, size: 18),
+                label: const Text('Dự toán mạng tổ ong'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDevice(BuildContext context, DeviceDepreciationModel device) {
+    final theme = Theme.of(context);
+    final remaining = device.remainingMonths > 0
+        ? 'Còn ${device.remainingMonths} tháng khấu hao'
+        : 'Đã trích hết khấu hao';
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            device.deviceName,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.bold,
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                OutlinedButton(
-                  onPressed: _openManagement,
-                  child: const Text('Quản lý hồ sơ khấu hao'),
-                ),
-                OutlinedButton(
-                  onPressed: () => openZoneIotEstimate(context, widget.zone),
-                  child: const Text('Dự toán mạng tổ ong'),
-                ),
-              ],
+          ),
+          if (device.hardwareAddress.isNotEmpty &&
+              !device.deviceName.contains(device.hardwareAddress))
+            Text(device.hardwareAddress, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 10),
+          Text(remaining, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 6),
+          LinearProgressIndicator(
+            value: device.progressPercentage,
+            semanticsLabel: 'Tiến độ khấu hao',
+            borderRadius: BorderRadius.circular(8),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Giá trị còn lại ${_currency.format(device.currentBookValueVnd)}',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.bold,
             ),
-          ],
-        ),
+          ),
+          TextButton.icon(
+            style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+            onPressed: device.deviceId.isEmpty
+                ? null
+                : () => _requestMaintenance(device),
+            icon: const Icon(Icons.build_outlined, size: 16),
+            label: const Text('Yêu cầu bảo trì / thay thế'),
+          ),
+        ],
       ),
     );
   }

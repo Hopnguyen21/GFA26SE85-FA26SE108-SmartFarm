@@ -694,6 +694,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
                     label: Text('$m phút'),
                     selected: active,
                     selectedColor: const Color(0xFF10B981),
+                    checkmarkColor: Colors.white,
                     labelStyle: TextStyle(
                       color: active ? Colors.white : const Color(0xFF334155),
                       fontWeight: active ? FontWeight.bold : FontWeight.normal,

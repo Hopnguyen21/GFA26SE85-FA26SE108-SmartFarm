@@ -245,9 +245,14 @@ String? validateZoneCropSelection(ZoneCropSelection s) {
 }
 
 /// Payload POST /growth-profiles khi sao chép profile hệ thống sang bản của trang trại.
-Map<String, dynamic> buildCloneProfilePayload(ZoneCropSelection s) => {
+/// Khi hồ sơ nguồn là hồ sơ chung (varietyId == null) nhưng người dùng đang chọn giống,
+/// [dropVariety] phải là true để khớp điều kiện `source.VarietyId == command.VarietyId` của backend.
+Map<String, dynamic> buildCloneProfilePayload(
+  ZoneCropSelection s, {
+  bool dropVariety = false,
+}) => {
   'cropId': s.cropId,
-  'varietyId': s.varietyId,
+  'varietyId': dropVariety ? null : s.varietyId,
   'name': s.customName.trim(),
   if (s.customDescription.trim().isNotEmpty)
     'description': s.customDescription.trim(),

@@ -52,7 +52,7 @@ NotificationDestination notificationDestination({
           ? NotificationDestination.ownerRequests
           : NotificationDestination.none;
     case 'stockout':
-      return role == 'TECHNICIAN' || role == 'OWNER'
+      return role == 'TECHNICIAN'
           ? NotificationDestination.stockOut
           : NotificationDestination.none;
     case 'contract':
@@ -60,7 +60,9 @@ NotificationDestination notificationDestination({
           ? NotificationDestination.contracts
           : NotificationDestination.none;
     case 'alert':
-      return NotificationDestination.zoneDetail;
+      return role == 'OWNER' || role == 'FARMER'
+          ? NotificationDestination.zoneDetail
+          : NotificationDestination.none;
     case 'task':
       return role == 'OWNER' || role == 'FARMER'
           ? NotificationDestination.task

@@ -15,16 +15,16 @@ extension _ContractsDepreciationScreenStateActions
     final changed = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            ZoneContractDetailScreen(contract: contract, canRenew: false),
+        builder: (_) => ZoneContractDetailScreen(contract: contract),
       ),
     );
     if (changed == true && mounted) _loadData();
   }
 
   Future<void> _showRenewContractDialog(ZoneContractModel contract) async {
-    if (contract.isInEffect()) {
+    if (contract.canRenewPackage) {
       await showContractRenewalInfo(context, contract);
+      if (mounted) await _loadData();
       return;
     }
     final provider = context.read<FarmProvider>();

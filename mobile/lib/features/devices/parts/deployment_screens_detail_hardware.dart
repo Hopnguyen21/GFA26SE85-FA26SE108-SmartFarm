@@ -24,7 +24,7 @@ extension _DeploymentRequestDetailScreenStateHardware
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.router),
           title: Text('${g.gatewaySerial} · ${g.macAddress}'),
-          subtitle: Text('Trạng thái: ${g.status}'),
+          subtitle: Text('Trạng thái: ${displayDeviceStatus(g.status)}'),
         ),
       if (canProvision)
         Row(
@@ -164,13 +164,22 @@ extension _DeploymentRequestDetailScreenStateHardware
       ),
     );
     final address = addr.text.trim();
-    addr.dispose();
+    disposeControllersLater([addr]);
     if (ok != true || !mounted) return;
     if (address.isEmpty || modelId == null) {
-      _toast(context, 'Cần nhập hardware address và chọn model.');
+      _toast(context, 'Cần nhập địa chỉ phần cứng và chọn mẫu thiết bị.');
       return;
     }
-    final item = r.planItems.firstWhere((i) => i.deviceModelId == modelId);
+    if (_gateways.isEmpty) {
+      _toast(context, 'Chưa có gateway để cấp phát thiết bị.');
+      return;
+    }
+    final matchingItems = r.planItems.where((i) => i.deviceModelId == modelId);
+    if (matchingItems.isEmpty) {
+      _toast(context, 'Không tìm thấy model đã chọn trong kế hoạch triển khai.');
+      return;
+    }
+    final item = matchingItems.first;
     await _act(
       () async => DeploymentApi.provisionDevices(
         deploymentRequestId: r.requestId,
@@ -258,10 +267,7 @@ extension _DeploymentRequestDetailScreenStateHardware
     final sn = double.tryParse(snr.text.trim());
     final lat = int.tryParse(latency.text.trim());
     final err = error.text.trim();
-    rssi.dispose();
-    snr.dispose();
-    latency.dispose();
-    error.dispose();
+    disposeControllersLater([rssi, snr, latency, error]);
     if (ok != true || !mounted) return;
     await _act(
       () async => DeploymentApi.recordConnectionTest(

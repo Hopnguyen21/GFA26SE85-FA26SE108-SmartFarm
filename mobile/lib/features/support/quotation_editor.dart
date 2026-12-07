@@ -19,6 +19,9 @@ class QuotationDraft {
   final String? discountCode;
   final double? discountAmount;
   final double? discountPercent;
+
+  /// Gói mua cho Zone (null: không mua gói).
+  final String? contractPackageId;
   const QuotationDraft(
     this.items,
     this.notes,
@@ -26,6 +29,7 @@ class QuotationDraft {
     this.discountCode,
     this.discountAmount,
     this.discountPercent,
+    this.contractPackageId,
   });
 }
 
@@ -72,6 +76,9 @@ class QuotationEditor extends StatefulWidget {
   final String? zoneName;
   final bool readOnly;
 
+  /// Phiếu đang báo giá; dùng để biết Zone đã có gói chưa.
+  final String? serviceRequestId;
+
   /// Lời giải thích nguồn dữ liệu khi dòng dựng sẵn là ước tính theo diện tích Zone (Owner chưa lưu dự toán); thay cho câu mặc định.
   final String? proposalNote;
 
@@ -88,6 +95,7 @@ class QuotationEditor extends StatefulWidget {
     this.farmName,
     this.zoneName,
     this.readOnly = false,
+    this.serviceRequestId,
     this.proposalNote,
     this.autoFillFromEstimate = false,
   });
@@ -179,10 +187,10 @@ _Line _lineFromEstimate(QuotationItem i) {
   return line;
 }
 
-/// Loại dòng báo giá của GÓI DỊCH VỤ (tích chọn ở mục "Gói dịch vụ"); không phải thiết bị nên không tạo chỗ chấm Node.
+/// Loại dòng GÓI DỊCH VỤ của báo giá cũ (nay gói gửi bằng contractPackageId); không phải thiết bị nên không tạo chỗ chấm Node.
 const kPackageCategory = 'SERVICE_PACKAGE';
 
-/// Mã dòng của một gói: PKG- + toàn bộ mã gói (để nhận lại đúng gói đã tích khi mở hợp đồng đã lưu; không cắt ngắn vì
+/// Mã dòng gói cũ: PKG- + toàn bộ mã gói (để nhận lại đúng gói khi mở hợp đồng đã lưu; không cắt ngắn vì
 /// các gói thường có tiền tố mã giống nhau).
 String packageLineCode(Object? packageId) =>
     'PKG-${'${packageId ?? ''}'.replaceAll('-', '').toUpperCase()}';
@@ -197,6 +205,11 @@ class _QuotationEditorState extends State<QuotationEditor> {
   List<Map<String, dynamic>> _packages = const [];
   bool _loadingPackages = false;
   String? _packagesError;
+
+  /// Gói còn hạn của Zone (null: chưa có hoặc chưa tải được).
+  Map<String, dynamic>? _zonePackage;
+  String? _zonePackageError;
+  String? _packageId;
   ValidateDiscountResult? _appliedDiscount;
 
   /// Giá trị bảng (hàng + VAT) mà số tiền giảm hiện tại được tính trên đó; lệch thì phải tính lại.
@@ -218,7 +231,9 @@ class _QuotationEditorState extends State<QuotationEditor> {
                   _lineFromEstimate(i),
               ]
             : <_Line>[]);
+    _packageId = widget.initial?.contractPackageId;
     if (!_ro) {
+      _loadZonePackage();
       _loadPackages();
       _loadStockSilently();
     }
@@ -272,9 +287,63 @@ class _QuotationEditorState extends State<QuotationEditor> {
 
   Iterable<_Line> get _chosen => _lines.where((l) => l.selected);
 
-  /// Các dòng GÓI đang được chọn (đã nằm trong tiền hàng và VAT của hợp đồng).
-  Iterable<_Line> get _chosenPackages =>
-      _chosen.where((l) => l.category == kPackageCategory);
+  bool get _chosenPackageLines =>
+      _chosen.any((l) => l.category == kPackageCategory);
+
+  /// Zone của phiếu đang có gói còn hạn: không mua thêm.
+  bool get _zoneHasPackage => _zonePackage != null;
+
+  Map<String, dynamic>? get _selectedPackage =>
+      _packages.where((p) => '${p['id']}' == _packageId).firstOrNull;
+
+  /// Phí gói mua mới (không chịu VAT, giống máy chủ và web); dùng gói đã mua thì không tính.
+  double get _packagePrice {
+    if (_ro) return widget.initial?.packagePrice ?? 0;
+    if (_packageId == null) return 0;
+    final listed = _selectedPackage?['price'] as num?;
+    if (listed != null) return listed.toDouble();
+    return widget.initial?.contractPackageId == _packageId
+        ? widget.initial?.packagePrice ?? 0
+        : 0;
+  }
+
+  Future<void> _loadZonePackage() async {
+    final id = widget.serviceRequestId;
+    if (id == null) return;
+    setState(() => _zonePackageError = null);
+    try {
+      final data = await SupportApi.getZonePackage(id);
+      if (!mounted) return;
+      setState(() {
+        _zonePackage = data['hasPackage'] == true ? data : null;
+        if (_zonePackage != null) _packageId = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _zonePackageError = friendlyError(e));
+    }
+  }
+
+  /// Báo giá cũ đưa gói vào như một dòng: chuyển dòng đó thành lựa chọn gói.
+  void _adoptPackageLine() {
+    if (_packageId != null || _zoneHasPackage) {
+      return;
+    }
+    for (final p in _packages) {
+      final line = _lines
+          .where(
+            (l) =>
+                l.selected &&
+                l.category == kPackageCategory &&
+                l.code.text.trim().toUpperCase() == packageLineCode(p['id']),
+          )
+          .firstOrNull;
+      if (line == null) continue;
+      _packageId = '${p['id']}';
+      _lines.remove(line);
+      _removed.add(line);
+      return;
+    }
+  }
 
   Future<void> _loadPackages() async {
     setState(() {
@@ -283,55 +352,17 @@ class _QuotationEditorState extends State<QuotationEditor> {
     });
     try {
       final list = await SupportApi.getContractPackages();
-      if (mounted) setState(() => _packages = list);
+      if (mounted) {
+        setState(() {
+          _packages = list;
+          _adoptPackageLine();
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _packagesError = friendlyError(e));
     } finally {
       if (mounted) setState(() => _loadingPackages = false);
     }
-  }
-
-  _Line? _packageLine(Map<String, dynamic> p) => _lines
-      .where(
-        (l) =>
-            l.category == kPackageCategory &&
-            l.code.text.trim().toUpperCase() == packageLineCode(p['id']),
-      )
-      .firstOrNull;
-
-  /// Tích gói: thêm một dòng "Gói" (SL 1, đơn giá của gói, cùng VAT với các dòng khác) vào hợp đồng; bỏ tích thì bỏ chọn dòng đó.
-  void _togglePackage(Map<String, dynamic> p, bool on) {
-    setState(() {
-      final existing = _packageLine(p);
-      if (existing != null) {
-        existing.selected = on;
-        return;
-      }
-      if (!on) return;
-      final months = (p['durationMonths'] as num?)?.toInt() ?? 0;
-      final zones = (p['maxZones'] as num?)?.toInt() ?? 0;
-      final desc = '${p['description'] ?? ''}'.trim();
-      final vatText = _lines
-          .where((l) => l.category != kPackageCategory && !l.isBlank)
-          .map((l) => l.vat.text.trim())
-          .firstOrNull;
-      final line = _Line()
-        ..code.text = packageLineCode(p['id'])
-        ..name.text = '${p['packageName'] ?? 'Gói dịch vụ'}'
-        ..category = kPackageCategory
-        ..unit.text = 'Gói'
-        ..price.text = _num((p['price'] as num?) ?? 0)
-        ..vat.text = (vatText == null || vatText.isEmpty) ? '8' : vatText
-        ..notes.text = [
-          if (months > 0) '$months tháng',
-          if (zones > 0) 'tối đa $zones Zone',
-          if (desc.isNotEmpty) desc,
-        ].join(' · ');
-      if (_lines.length == 1 && _lines.first.isBlank) {
-        _removed.add(_lines.removeAt(0));
-      }
-      _lines.add(line);
-    });
   }
 
   bool _hasEstimateLine(QuotationItem item) => _lines.any(
@@ -510,12 +541,9 @@ class _QuotationEditorState extends State<QuotationEditor> {
       for (final p in _packages)
         if ('${p['status'] ?? 'Active'}'.toLowerCase() == 'active') p,
     ];
-    final picked = _chosenPackages.length;
     String info(Map<String, dynamic> p) => [
       if (((p['durationMonths'] as num?) ?? 0) > 0)
         '${(p['durationMonths'] as num).toInt()} tháng',
-      if (((p['maxZones'] as num?) ?? 0) > 0)
-        'tối đa ${(p['maxZones'] as num).toInt()} Zone',
     ].join(' · ');
     // Card (là Material) để ExpansionTile/ListTile vẽ được hiệu ứng chạm.
     return Card(
@@ -531,7 +559,7 @@ class _QuotationEditorState extends State<QuotationEditor> {
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
           key: PageStorageKey('packages-card'),
-          initiallyExpanded: picked > 0,
+          initiallyExpanded: _packageId != null || _chosenPackageLines,
           maintainState: true,
           tilePadding: const EdgeInsets.symmetric(horizontal: 12),
           childrenPadding: const EdgeInsets.fromLTRB(4, 0, 12, 8),
@@ -541,13 +569,40 @@ class _QuotationEditorState extends State<QuotationEditor> {
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
           ),
           subtitle: Text(
-            picked > 0
-                ? 'Đã chọn $picked gói'
-                : 'Tích để thêm gói vào hợp đồng',
+            _packageId != null ? 'Đã chọn 1 gói' : 'Mỗi Zone một gói',
             style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
           ),
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_zonePackageError != null)
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Không kiểm tra được gói của Zone: $_zonePackageError',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.danger,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _loadZonePackage,
+                    child: const Text('Thử lại'),
+                  ),
+                ],
+              ),
+            if (_zonePackage case final current?)
+              Padding(
+                padding: const EdgeInsets.only(left: 8, top: 6),
+                child: Text(
+                  'Zone này đang có gói ${current['packageName'] ?? ''} đến ${'${current['endDate']}'.split('-').reversed.join('/')}, chưa mua gói khác được.',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
             if (_loadingPackages)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
@@ -590,8 +645,12 @@ class _QuotationEditorState extends State<QuotationEditor> {
                     controlAffinity: ListTileControlAffinity.leading,
                     dense: true,
                     visualDensity: VisualDensity.compact,
-                    value: _packageLine(p)?.selected ?? false,
-                    onChanged: (v) => _togglePackage(p, v ?? false),
+                    value: _packageId == '${p['id']}',
+                    onChanged: _zoneHasPackage
+                        ? null
+                        : (v) => setState(
+                            () => _packageId = v == true ? '${p['id']}' : null,
+                          ),
                     title: Text(
                       '${p['packageName']}',
                       maxLines: 2,
@@ -622,7 +681,7 @@ class _QuotationEditorState extends State<QuotationEditor> {
 
   double get _net => _ro && widget.initial != null
       ? widget.initial!.subtotal
-      : _chosen.fold(0, (s, l) => s + l.net);
+      : _chosen.fold<double>(0, (s, l) => s + l.net) + _packagePrice;
   double get _vat => _ro && widget.initial != null
       ? widget.initial!.vatAmount
       : _chosen.fold(0, (s, l) => s + l.vatAmount);
@@ -669,7 +728,8 @@ class _QuotationEditorState extends State<QuotationEditor> {
           isValid: true,
           code: applied.code,
           discountPercent: applied.discountPercent,
-          discountAmount: (base * applied.discountPercent / 100).roundToDouble(),
+          discountAmount: (base * applied.discountPercent / 100)
+              .roundToDouble(),
           finalAmount: base,
         );
         _discountBase = base;
@@ -1254,6 +1314,7 @@ class _QuotationEditorState extends State<QuotationEditor> {
             : discount.code,
         discountAmount: discount?.discountAmount,
         discountPercent: discount?.discountPercent,
+        contractPackageId: _packageId,
       ),
     );
   }
@@ -1717,11 +1778,8 @@ class _QuotationEditorState extends State<QuotationEditor> {
               child: Column(
                 children: [
                   _moneyRow('Tiền hàng chưa thuế', _net),
-                  if (_chosenPackages.isNotEmpty)
-                    _moneyRow(
-                      '  trong đó gói dịch vụ (${_chosenPackages.length} gói)',
-                      _chosenPackages.fold<double>(0, (s, l) => s + l.net),
-                    ),
+                  if (_packagePrice > 0)
+                    _moneyRow('  trong đó phí gói (không VAT)', _packagePrice),
                   _moneyRow('Thuế VAT', _vat),
                   if (_discountValue > 0)
                     _moneyRow(

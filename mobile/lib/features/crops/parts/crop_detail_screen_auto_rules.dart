@@ -30,7 +30,7 @@ extension _CropDetailScreenStateAutoRules on _CropDetailScreenState {
                     ),
                     SizedBox(width: 8),
                     Text(
-                      'Cơ chế Luật Tự Động (AutoRule)',
+                      'Cơ chế Luật Tự Động',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
@@ -140,7 +140,7 @@ extension _CropDetailScreenStateAutoRules on _CropDetailScreenState {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'Các tình huống phức tạp (bệnh lá, thời tiết bất thường, giai đoạn chuyển vụ) → AI đề xuất và BẠN phê duyệt trước khi thực thi. Luật tự động (AutoRule) xử lý các ngưỡng đơn giản hoàn toàn tự động.',
+                        'Các tình huống phức tạp (bệnh lá, thời tiết bất thường, giai đoạn chuyển vụ) → AI đề xuất và BẠN phê duyệt trước khi thực thi. Luật tự động xử lý các ngưỡng đơn giản hoàn toàn tự động.',
                         style: TextStyle(
                           fontSize: 11,
                           color: Color(0xFF78350F),

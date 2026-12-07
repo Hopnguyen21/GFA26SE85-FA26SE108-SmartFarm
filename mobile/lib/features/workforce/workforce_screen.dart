@@ -494,7 +494,7 @@ class _WorkforceScreenState extends State<WorkforceScreen> {
                   border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: const Text(
-                  'Trang trại này chưa có nhân công. Mời Farmer bằng email; họ xuất hiện ở đây sau khi chấp nhận.',
+                  'Trang trại này chưa có nhân công. Mời Nông dân bằng email; họ xuất hiện ở đây sau khi chấp nhận.',
                   style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
                 ),
               ),

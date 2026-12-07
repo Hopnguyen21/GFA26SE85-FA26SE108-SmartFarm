@@ -151,6 +151,8 @@ extension FarmProviderAlertsTasks on FarmProvider {
         if (batch.length < pageSize || apiNotifs.length == previousCount) break;
       }
       if (outdated()) return;
+      // Hiện thông báo mới chưa đọc lên thanh trạng thái Android/iOS (bỏ qua các thông báo cũ lúc mới đăng nhập).
+      unawaited(PushNotificationService.notifyNewServerNotifications(apiNotifs));
       // Được gọi định kỳ: dữ liệu không đổi thì không dựng lại giao diện.
       if (_notificationsError == null &&
           _notificationFingerprint(apiNotifs) ==

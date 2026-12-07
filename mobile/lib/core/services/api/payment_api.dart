@@ -30,6 +30,34 @@ abstract final class PaymentApi {
     return PayOSPaymentLinkModel.fromJson(resultData);
   }
 
+  /// Khởi tạo liên kết thanh toán và mã VietQR PayOS thật cho cọc 30% (`DEPOSIT_30`) hoặc nghiệm thu 70% (`FINAL_70`).
+  static Future<PayOSPaymentLinkModel> createServiceRequestPayment(
+    String serviceRequestId, {
+    required String stage,
+    String? returnUrl,
+    String? cancelUrl,
+  }) async {
+    final resp = await ApiService._postWithAuth(
+      '${ApiService.baseUrl}/api/v1/payments/payos/create-service-request-payment/$serviceRequestId',
+      {
+        'stage': stage,
+        'returnUrl': ?returnUrl,
+        'cancelUrl': ?cancelUrl,
+      },
+    );
+
+    if (resp == null || resp.statusCode != 200) {
+      throw Exception(ApiService._apiErrorMessage(resp));
+    }
+
+    final data =
+        jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+    final resultData = data['value'] is Map
+        ? data['value'] as Map<String, dynamic>
+        : data;
+    return PayOSPaymentLinkModel.fromJson(resultData);
+  }
+
   /// Kiểm tra trạng thái thanh toán từ PayOS theo orderCode (tự động đồng bộ hóa đơn)
   static Future<PayOSPaymentStatusModel> checkPayOSStatus(int orderCode) async {
     final resp = await ApiService._getWithAuth(

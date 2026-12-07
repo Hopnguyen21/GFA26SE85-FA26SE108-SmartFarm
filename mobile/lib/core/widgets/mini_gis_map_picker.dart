@@ -9,6 +9,7 @@ import '../services/api_service.dart';
 import 'zone_default_box.dart';
 import '../utils/user_error.dart';
 import '../utils/haptics.dart';
+import '../utils/profile_name.dart';
 
 part 'parts/mini_gis_map_picker_map_layer.dart';
 part 'parts/mini_gis_map_picker_overlays.dart';
@@ -23,11 +24,21 @@ class MapNodeMarker {
   final String label;
   final String type; // SensorNode | ActuatorNode | ...
   final String status; // Online | Offline | ...
+  final String hardwareAddress;
+  final String installationNotes;
+  final int? batteryPercent;
+  final int? rssiDbm;
+  final String? lastSeenAtUtc;
   const MapNodeMarker({
     required this.point,
     required this.label,
     required this.type,
     this.status = '',
+    this.hardwareAddress = '',
+    this.installationNotes = '',
+    this.batteryPercent,
+    this.rssiDbm,
+    this.lastSeenAtUtc,
   });
 
   /// Dựng từ một dòng của GET /zones/{id}/devices/map-locations; null khi thiếu hoặc sai toạ độ.
@@ -39,11 +50,20 @@ class MapNodeMarker {
       return null;
     final name = '${j['deviceName'] ?? ''}'.trim();
     final addr = '${j['hardwareAddress'] ?? ''}'.trim();
+    final notes = '${j['installationNotes'] ?? ''}'.trim();
+    final bat = (j['batteryPercent'] ?? j['batteryLevel']) as num?;
+    final rssi = (j['rssiDbm'] ?? j['signalStrengthDbm'] ?? j['rssi']) as num?;
+    final seen = '${j['lastSeenAtUtc'] ?? j['lastSeen'] ?? ''}'.trim();
     return MapNodeMarker(
       point: LatLng(lat, lng),
       label: name.isNotEmpty ? name : (addr.isNotEmpty ? addr : 'Node'),
       type: '${j['deviceType'] ?? ''}',
       status: '${j['status'] ?? ''}',
+      hardwareAddress: addr,
+      installationNotes: notes,
+      batteryPercent: bat?.round(),
+      rssiDbm: rssi?.round(),
+      lastSeenAtUtc: seen.isEmpty ? null : seen,
     );
   }
 }
@@ -112,6 +132,9 @@ class MiniGISMapPicker extends StatefulWidget {
   /// Node thiết bị đã chấm toạ độ (hiển thị trên ranh giới; không sửa được ở đây).
   final List<MapNodeMarker> nodeMarkers;
 
+  /// Callback tùy chọn khi chạm vào Node trên bản đồ (mặc định mở BottomSheet chi tiết Node).
+  final ValueChanged<MapNodeMarker>? onNodeTap;
+
   const MiniGISMapPicker({
     super.key,
     required this.initialCenter,
@@ -136,6 +159,7 @@ class MiniGISMapPicker extends StatefulWidget {
     this.maxDefaultAreaM2,
     this.fitBoundaryOnOpen = false,
     this.nodeMarkers = const [],
+    this.onNodeTap,
   });
 
   /// Kiểm tra 2 polygon có chồng lấn lên nhau không

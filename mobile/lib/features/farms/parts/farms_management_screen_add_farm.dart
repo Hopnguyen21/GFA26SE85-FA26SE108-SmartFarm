@@ -253,7 +253,7 @@ extension _FarmsManagementScreenAddFarm on FarmsManagementScreen {
                               listenable: draft,
                               builder: (_, _) => ElevatedButton.icon(
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF10B981),
+                                  backgroundColor: const Color(0xFF047857),
                                   foregroundColor: Colors.white,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(10),

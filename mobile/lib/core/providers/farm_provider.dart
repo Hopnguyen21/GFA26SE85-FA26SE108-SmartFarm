@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/app_role.dart';
+import '../services/push_notification_service.dart';
 import '../utils/user_error.dart';
 import '../widgets/mini_gis_map_picker.dart' show MiniGISMapPicker;
 
@@ -195,22 +196,33 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
   final Map<String, DateTime> _telemetryOkAt = {};
   bool _lifecycleObserverAdded = false;
 
-  // Ứng dụng ở nền thì ngừng hỏi số đo (tiết kiệm pin/dữ liệu) và hỏi lại ngay khi quay lại.
+  // Ứng dụng ở nền thì ngừng hỏi số đo (tiết kiệm pin/dữ liệu), nhường dịch vụ nền Android theo dõi thông báo,
+  // và hỏi lại ngay khi quay lại (sau khi nhận token mới nếu dịch vụ nền vừa xoay JWT).
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // Luôn bật lại vòng cập nhật, kể cả khi đang mất kết nối: bản thân vòng lặp đã kiểm tra kết nối. Nếu chỉ bật khi
-      // đã kết nối thì mở app lúc mất mạng (hoặc đăng xuất) rồi chuyển nền sẽ làm app ngừng cập nhật vĩnh viễn.
-      if (_realtimeTimer == null) _startRealtimeSensorTimer();
-      // Quay lại ứng dụng thì lấy thông báo & cảnh báo ngay, không chờ hết chu kỳ.
-      if (_pollsNotifications) unawaited(fetchNotifications());
-      if (parseAppRole(ApiService.userRole) != AppRole.platformTechnician) {
-        unawaited(refreshAlerts());
-      }
+      unawaited(_handleAppResumed());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _realtimeTimer?.cancel();
       _realtimeTimer = null;
+      unawaited(PushNotificationService.setAppInForeground(false));
+    }
+  }
+
+  Future<void> _handleAppResumed() async {
+    await PushNotificationService.setAppInForeground(true);
+    if (_isDisposed) return;
+    // Luôn bật lại vòng cập nhật, kể cả khi đang mất kết nối: bản thân vòng lặp đã kiểm tra kết nối. Nếu chỉ bật khi
+    // đã kết nối thì mở app lúc mất mạng (hoặc đăng xuất) rồi chuyển nền sẽ làm app ngừng cập nhật vĩnh viễn.
+    if (_realtimeTimer == null) _startRealtimeSensorTimer();
+    // Quay lại ứng dụng thì lấy thông báo, cảnh báo & tín hiệu cảm biến ngay, không chờ hết chu kỳ.
+    if (_pollsNotifications) unawaited(fetchNotifications());
+    if (parseAppRole(ApiService.userRole) != AppRole.platformTechnician) {
+      unawaited(refreshAlerts());
+      if (_isApiConnected && zones.isNotEmpty && currentZone.zoneId.isNotEmpty) {
+        unawaited(refreshZoneTelemetry(currentZone.zoneId));
+      }
     }
   }
 

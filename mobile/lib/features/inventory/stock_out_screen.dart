@@ -40,6 +40,12 @@ class _StockOutScreenState extends State<StockOutScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final p = context.read<FarmProvider>();
+      if (p.currentRole != 'TECHNICIAN' && p.currentRole != 'ADMIN') {
+        setState(() {
+          _error = 'Chức năng phiếu xuất kho thiết bị chỉ dành cho Kỹ thuật viên.';
+        });
+        return;
+      }
       final farms = p.farms;
       if (farms.isNotEmpty) {
         final sel = farms.where((f) => f.farmId == p.selectedFarmId);
@@ -987,6 +993,7 @@ class _CreateStockOutSheetState extends State<_CreateStockOutSheet> {
                 )
               else ...[
                 IconButton(
+                  tooltip: 'Giảm số lượng',
                   onPressed: r.quantity > 1
                       ? () => setState(() => r.quantity--)
                       : null,
@@ -1000,6 +1007,7 @@ class _CreateStockOutSheetState extends State<_CreateStockOutSheet> {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Tăng số lượng',
                   // không cho vượt tồn (chưa chọn thiết bị thì chưa biết tồn)
                   onPressed: h == null || r.quantity < _stock(h)
                       ? () => setState(() => r.quantity++)
@@ -1026,6 +1034,7 @@ class _CreateStockOutSheetState extends State<_CreateStockOutSheet> {
                 ),
               if (_rows.length > 1)
                 IconButton(
+                  tooltip: 'Xóa dòng vật tư',
                   onPressed: () => setState(() => _rows.removeAt(i)),
                   icon: const Icon(
                     Icons.delete_outline,

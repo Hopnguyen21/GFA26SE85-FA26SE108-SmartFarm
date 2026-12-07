@@ -194,7 +194,7 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Text(
-                              'Đồng bộ AutoRule',
+                              'Đồng bộ luật tự động',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: Color(0xFF047857),
@@ -208,7 +208,7 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
 
                       // Range Bands Trực Quan (Tương đương CropRangeBand trên FE)
                       _buildRangeBand(
-                        label: 'Độ ẩm đất (Soil Moisture)',
+                        label: 'Độ ẩm đất',
                         min: selectedStage.requirements.soilMoistureMin,
                         max: selectedStage.requirements.soilMoistureMax,
                         target:
@@ -222,7 +222,7 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
                       const SizedBox(height: 12),
 
                       _buildRangeBand(
-                        label: 'Nhiệt độ không khí (Air Temp)',
+                        label: 'Nhiệt độ không khí',
                         min: selectedStage.requirements.tempMin,
                         max: selectedStage.requirements.tempMax,
                         target:
@@ -236,7 +236,7 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
                       const SizedBox(height: 12),
 
                       _buildRangeBand(
-                        label: 'Độ ẩm không khí (Air Humidity)',
+                        label: 'Độ ẩm không khí',
                         min: selectedStage.requirements.humidityMin,
                         max: selectedStage.requirements.humidityMax,
                         target:
@@ -489,7 +489,7 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'MIN: ${min.toInt()} $unit',
+                'TỐI THIỂU: ${min.toInt()} $unit',
                 style: const TextStyle(
                   fontSize: 11,
                   color: Color(0xFF64748B),
@@ -506,7 +506,7 @@ extension _CropDetailScreenStateStages on _CropDetailScreenState {
                 ),
               ),
               Text(
-                'MAX: ${max.toInt()} $unit',
+                'TỐI ĐA: ${max.toInt()} $unit',
                 style: const TextStyle(
                   fontSize: 11,
                   color: Color(0xFF64748B),

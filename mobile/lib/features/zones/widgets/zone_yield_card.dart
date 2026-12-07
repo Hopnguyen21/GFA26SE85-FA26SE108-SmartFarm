@@ -160,15 +160,18 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
     }
   }
 
+  int _loadSeq = 0;
+
   Future<void> _load() async {
     final zoneId = widget.zone.zoneId;
+    final seq = ++_loadSeq;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final all = await CropApi.getPlantingSeasons(zoneId: zoneId);
-      if (!mounted || widget.zone.zoneId != zoneId) return;
+      if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
 
       final mySeasons = [
         for (final s in all)
@@ -190,7 +193,7 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
         } catch (_) {}
       }
 
-      if (!mounted || widget.zone.zoneId != zoneId) return;
+      if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
       setState(() {
         _season = pickHarvestSeason(
           mySeasons,
@@ -200,7 +203,7 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
         _loading = false;
       });
     } catch (e) {
-      if (!mounted || widget.zone.zoneId != zoneId) return;
+      if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
       setState(() {
         _error = userFacingError(e);
         _loading = false;

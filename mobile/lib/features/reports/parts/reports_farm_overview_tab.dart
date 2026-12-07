@@ -644,7 +644,7 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
                                 : 'Chưa có dữ liệu điện năng trong khoảng thời gian này.',
                             style: const TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF94A3B8),
+                              color: Color(0xFF64748B),
                             ),
                           ),
                         ),
@@ -862,7 +862,7 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
                 v >= 1000
                     ? '${(v / 1000).toStringAsFixed(1)}k'
                     : v.toInt().toString(),
-                style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
+                style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
               ),
             ),
           ),
@@ -990,7 +990,7 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
           const SizedBox(height: 2),
           Text(
             subtitle,
-            style: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8)),
+            style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),

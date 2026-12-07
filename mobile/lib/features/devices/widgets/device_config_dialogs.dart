@@ -348,9 +348,14 @@ class _ActuatorDialogState extends State<_ActuatorDialog> {
                               icon: const Icon(Icons.delete_outline),
                               onPressed: _saving || _rows.length == 1
                                   ? null
-                                  : () => setState(() {
-                                      _rows.removeAt(i).dispose();
-                                    }),
+                                  : () {
+                                      final removed = _rows.removeAt(i);
+                                      setState(() {});
+                                      Future<void>.delayed(
+                                        const Duration(milliseconds: 500),
+                                        removed.dispose,
+                                      );
+                                    },
                             ),
                           ],
                         ),

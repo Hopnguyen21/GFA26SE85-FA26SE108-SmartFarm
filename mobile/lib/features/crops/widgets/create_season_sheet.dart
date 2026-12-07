@@ -216,10 +216,19 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
                       )
                       .firstOrNull;
             _varietyId = matchedVar?['varietyId']?.toString();
-            _profileId = '${preset['profileId']}';
+            final candidatePid = '${preset['profileId']}';
             _varieties = presetVarieties;
-            _applyDefaultEnd();
-            scheduleProfileToFetch = _profileId;
+            // Chỉ chọn sẵn hồ sơ nếu khớp với bộ lọc _matchingProfiles (tránh crash dropdown khi getVarieties lỗi).
+            final matchesPreset = _matchingProfiles.any(
+              (p) =>
+                  '${p['profileId']}'.toLowerCase() ==
+                  candidatePid.toLowerCase(),
+            );
+            _profileId = matchesPreset ? candidatePid : null;
+            if (_profileId != null) {
+              _applyDefaultEnd();
+              scheduleProfileToFetch = _profileId;
+            }
             final cropName =
                 '${matchedCrop['name'] ?? preset['cropName'] ?? ''}';
             if (_nameCtrl.text.isEmpty) {
@@ -277,12 +286,16 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
   }
 
   /// Hồ sơ hợp lệ cho cây + giống đã chọn: backend yêu cầu hồ sơ trùng đúng giống (hồ sơ chung chỉ dùng khi không chọn giống).
-  List<Map<String, dynamic>> get _matchingProfiles => [
-    for (final p in _profiles)
-      if (p['cropId']?.toString() == _cropId &&
-          (p['varietyId']?.toString() == _varietyId))
-        p,
-  ];
+  List<Map<String, dynamic>> get _matchingProfiles {
+    final targetCrop = _cropId?.toLowerCase();
+    final targetVar = _varietyId?.toLowerCase();
+    return [
+      for (final p in _profiles)
+        if (p['cropId']?.toString().toLowerCase() == targetCrop &&
+            p['varietyId']?.toString().toLowerCase() == targetVar)
+          p,
+    ];
+  }
 
   Future<void> _selectCrop(String? id) async {
     setState(() {
@@ -300,7 +313,15 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
         String? autoProfileId;
         setState(() {
           _varieties = v;
-          final cropName = _crops.where((c) => '${c['cropId']}' == id).firstOrNull?['name']?.toString() ?? '';
+          final cropName =
+              _crops
+                  .where(
+                    (c) =>
+                        '${c['cropId']}'.toLowerCase() == id.toLowerCase(),
+                  )
+                  .firstOrNull?['name']
+                  ?.toString() ??
+              '';
           if (_nameCtrl.text.isEmpty || _nameCtrl.text.startsWith('Vụ ')) {
             _nameCtrl.text = autoSeasonName(cropName, _start);
           }
@@ -423,7 +444,11 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
     // Tự sinh tên vụ nếu người dùng để trống (đồng bộ với khi tạo Zone)
     final cropName =
         _crops
-            .where((c) => c['cropId']?.toString() == _cropId)
+            .where(
+              (c) =>
+                  c['cropId']?.toString().toLowerCase() ==
+                  _cropId?.toLowerCase(),
+            )
             .firstOrNull?['name'] ??
         '—';
     final seasonName = _nameCtrl.text.trim().isNotEmpty
@@ -432,15 +457,24 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
 
     // Xác nhận trước khi tạo vụ cho Zone (một vụ riêng của Zone này; không tự đóng vụ khác).
     final varietyName = _varieties
-        .where((v) => '${v['varietyId']}' == _varietyId)
+        .where(
+          (v) =>
+              '${v['varietyId']}'.toLowerCase() == _varietyId?.toLowerCase(),
+        )
         .firstOrNull?['name'];
     final profileName =
         _matchingProfiles
-            .where((p) => '${p['profileId']}' == _profileId)
+            .where(
+              (p) =>
+                  '${p['profileId']}'.toLowerCase() ==
+                  _profileId?.toLowerCase(),
+            )
             .firstOrNull?['name'] ??
         '—';
     final farmingName = _farmingSeasons
-        .where((s) => _farmingId(s) == _farmingSeasonId)
+        .where(
+          (s) => _farmingId(s)?.toLowerCase() == _farmingSeasonId?.toLowerCase(),
+        )
         .firstOrNull?['name'];
     final ok = await showDialog<bool>(
       context: context,
@@ -673,7 +707,9 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String?>(
-                    key: ValueKey('farming-${_farmingSeasons.length}'),
+                    key: ValueKey(
+                      'farming-${_farmingSeasons.length}-$_farmingSeasonId',
+                    ),
                     initialValue: _farmingSeasonId,
                     isExpanded: true,
                     decoration: const InputDecoration(
@@ -686,21 +722,24 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
                         child: Text('Không gắn mùa vụ chung (vụ độc lập)'),
                       ),
                       for (final s in _farmingSeasons)
-                        DropdownMenuItem<String?>(
-                          value: _farmingId(s),
-                          child: Text(
-                            _farmingLabel(s),
-                            overflow: TextOverflow.ellipsis,
+                        if (_farmingId(s) != null)
+                          DropdownMenuItem<String?>(
+                            value: _farmingId(s),
+                            child: Text(
+                              _farmingLabel(s),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
                       const DropdownMenuItem<String?>(
                         value: _newFarmingValue,
                         child: Text('➕ Thêm mùa vụ chung mới…'),
                       ),
                     ],
-                    onChanged: (v) {
+                    onChanged: (v) async {
                       if (v == _newFarmingValue) {
-                        _addFarmingSeason();
+                        await _addFarmingSeason();
+                        // Dựng lại dropdown để không bị kẹt ở mục "Thêm mới" khi người dùng huỷ hộp thoại.
+                        if (mounted) setState(() {});
                       } else {
                         setState(() => _farmingSeasonId = v);
                       }

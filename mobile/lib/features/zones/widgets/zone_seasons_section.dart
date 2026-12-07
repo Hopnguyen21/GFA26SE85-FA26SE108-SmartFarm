@@ -147,15 +147,18 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
       _load();
   }
 
+  int _loadSeq = 0;
+
   Future<void> _load() async {
     final zoneId = widget.zone.zoneId;
+    final seq = ++_loadSeq;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final all = await CropApi.getPlantingSeasons(zoneId: zoneId);
-      if (!mounted || widget.zone.zoneId != zoneId) return;
+      if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
       // Phòng thủ: chỉ giữ vụ thuộc đúng Zone này.
       setState(() {
         _seasons = [
@@ -167,7 +170,7 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
         _loading = false;
       });
     } catch (e) {
-      if (!mounted || widget.zone.zoneId != zoneId) return;
+      if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
       setState(() {
         _error = userFacingError(e);
         _loading = false;

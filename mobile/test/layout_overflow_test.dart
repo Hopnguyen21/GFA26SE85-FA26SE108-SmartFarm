@@ -248,6 +248,11 @@ void main() {
           width: width,
         );
         expectNoLayoutErrors(tester, 'ZoneDetailScreen');
+        await tester.tap(find.widgetWithText(Tab, 'Thiết bị'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('ĐIỀU KHIỂN RƠ-LE BƠM/QUẠT'), findsOneWidget);
+        expect(tester.takeException(), isNull);
         p.dispose();
       });
 

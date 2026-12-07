@@ -1212,7 +1212,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
               Expanded(
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF119653),
+                    backgroundColor: const Color(0xFF047857),
                     foregroundColor: Colors.white,
                     minimumSize: const Size(0, 44),
                     shape: RoundedRectangleBorder(

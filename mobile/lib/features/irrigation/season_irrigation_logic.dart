@@ -139,7 +139,9 @@ class SeasonIrrigationCalendar {
         seasonName: '${jsonField(j, 'seasonName') ?? ''}',
         seasonStatus: '${jsonField(j, 'seasonStatus') ?? ''}',
         profileId: '${jsonField(j, 'growthProfileId') ?? ''}',
-        profileName: '${jsonField(j, 'growthProfileName') ?? ''}',
+        profileName: displayProfileName(
+          '${jsonField(j, 'growthProfileName') ?? ''}',
+        ),
         startDate: '${jsonField(j, 'startDate') ?? ''}',
         totalDays: jsonNumber(jsonField(j, 'totalDays'))?.toInt() ?? 0,
         todayDayNumber: jsonNumber(jsonField(j, 'todayDayNumber'))?.toInt(),

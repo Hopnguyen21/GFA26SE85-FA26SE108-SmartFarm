@@ -14,12 +14,19 @@ extension _HomeScreenWeatherCards on HomeScreen {
   }
 
   // Vùng nhiệt độ an toàn: ngưỡng lấy từ hồ sơ canh tác ở giai đoạn hiện tại (xem ZoneTemperatureGauge).
-  Widget _buildTemperatureRangeCard(BuildContext context, dynamic zone) =>
-      ZoneTemperatureGauge(
-        key: ValueKey('temp_gauge_${zone.zoneId}'),
-        zone: zone as ZoneModel,
-        onEditThresholds: () => _showThresholdSettingsModal(context, zone),
-      );
+  // Chỉ FarmOwner mới được chỉnh ngưỡng môi trường (PUT /api/v1/control/environmental-configs).
+  Widget _buildTemperatureRangeCard(BuildContext context, dynamic zone) {
+    final isOwner =
+        Provider.of<FarmProvider>(context, listen: false).currentRole ==
+        'OWNER';
+    return ZoneTemperatureGauge(
+      key: ValueKey('temp_gauge_${zone.zoneId}'),
+      zone: zone as ZoneModel,
+      onEditThresholds: isOwner
+          ? () => _showThresholdSettingsModal(context, zone)
+          : null,
+    );
+  }
 }
 
 /// Thẻ hiển thị thời tiết trạm địa phương OpenMeteo theo vị trí hiệu lực Farm/Field/Zone,
@@ -130,22 +137,22 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        const Expanded(
-                          child: Text(
-                            'THỜI TIẾT NGOÀI TRỜI (TRẠM ĐỊA PHƯƠNG)',
-                            style: TextStyle(
-                              color: Color(0xFF99F6E4),
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.2,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        const Text(
+                          'THỜI TIẾT NGOÀI TRỜI (TRẠM ĐỊA PHƯƠNG)',
+                          style: TextStyle(
+                            color: Color(0xFF99F6E4),
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.2,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(width: 4),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 4,
@@ -156,7 +163,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: const Text(
-                            'Live',
+                            'Trực tiếp',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 10,

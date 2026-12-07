@@ -140,7 +140,7 @@ extension _IrrigationCalendarScreenStateEditDay
                                               ),
                                               title: 'Chọn giờ bắt đầu',
                                             );
-                                        if (picked != null) {
+                                        if (picked != null && modalCtx.mounted) {
                                           final h = picked.hour
                                               .toString()
                                               .padLeft(2, '0');
@@ -263,17 +263,19 @@ extension _IrrigationCalendarScreenStateEditDay
                         Expanded(
                           child: ElevatedButton(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF10B981),
+                              backgroundColor: const Color(0xFF047857),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),
                             ),
-                            onPressed: () {
-                              // Lịch lưu theo GIAI ĐOẠN (mọi ngày của giai đoạn dùng chung); kết quả báo sau khi backend xác nhận.
-                              _updateDaySessions(day, sessions);
-                              Navigator.pop(modalCtx);
+                            onPressed: () async {
+                              // Lịch lưu theo GIAI ĐOẠN (mọi ngày của giai đoạn dùng chung); chỉ đóng sheet khi backend xác nhận thành công.
+                              final ok = await _updateDaySessions(day, sessions);
+                              if (ok && modalCtx.mounted) {
+                                Navigator.pop(modalCtx);
+                              }
                             },
                             child: const Text(
                               'Lưu Giai Đoạn',
@@ -295,9 +297,11 @@ extension _IrrigationCalendarScreenStateEditDay
                                 borderRadius: BorderRadius.circular(10),
                               ),
                             ),
-                            onPressed: () {
-                              _applyToAllDaysWith(day, sessions);
-                              Navigator.pop(modalCtx);
+                            onPressed: () async {
+                              final ok = await _applyToAllDaysWith(day, sessions);
+                              if (ok && modalCtx.mounted) {
+                                Navigator.pop(modalCtx);
+                              }
                             },
                             child: const Text(
                               'Lưu Mọi Giai Đoạn',

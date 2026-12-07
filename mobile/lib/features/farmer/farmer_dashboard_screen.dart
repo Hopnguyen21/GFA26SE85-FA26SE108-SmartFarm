@@ -37,7 +37,7 @@ class FarmerDashboardScreen extends StatefulWidget {
 
 enum _TaskFilter { todo, review, done, all }
 
-const Color _kGreen = Color(0xFF119653);
+const Color _kGreen = Color(0xFF047857);
 
 class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
   void _rebuild(VoidCallback fn) => setState(fn);

@@ -128,25 +128,25 @@ extension _IrrigationCalendarScreenStateLogic
     );
   }
 
-  /// Lưu ca của giai đoạn chứa [day] (hoặc của MỌI giai đoạn khi [allStages]) lên backend rồi tải lại. Báo kết quả thật.
-  Future<void> _saveSessions(
+  /// Lưu ca của giai đoạn chứa [day] (hoặc của MỌI giai đoạn khi [allStages]) lên backend rồi tải lại. Trả true khi lưu thành công.
+  Future<bool> _saveSessions(
     int day,
     List<DayIrrigationSession> sessions, {
     bool allStages = false,
   }) async {
     // Lần lưu sau dựng từ dữ liệu chưa tải lại sẽ ghi đè lần trước.
-    if (_saving) return;
+    if (_saving) return false;
     if (!_canEditSchedule) {
       _toast(
         'Hồ sơ hệ thống chỉ để xem. Tạo bản sao riêng của trang trại để chỉnh lịch tưới.',
         error: true,
       );
-      return;
+      return false;
     }
     final stage = _backendStageForDay(day);
     if (stage == null) {
       _toast('Hồ sơ chưa có giai đoạn nào để lưu lịch.', error: true);
-      return;
+      return false;
     }
     final mapped = [
       for (final s in sessions)
@@ -162,7 +162,7 @@ extension _IrrigationCalendarScreenStateLogic
     final invalid = validateStageSessions(mapped);
     if (invalid != null) {
       _toast(invalid, error: true);
-      return;
+      return false;
     }
     _rebuild(() => _saving = true);
     try {
@@ -173,27 +173,33 @@ extension _IrrigationCalendarScreenStateLogic
       final fresh = await CropApi.getProfileIrrigation(
         widget.profile.profileId,
       );
-      if (!mounted) return;
+      if (!mounted) return false;
       _rebuild(() => _schedule = ProfileSchedule.fromJson(fresh));
       _toast(
         allStages
             ? 'Đã lưu lịch tưới cho mọi giai đoạn của hồ sơ.'
             : 'Đã lưu lịch tưới của giai đoạn "${stage.name}".',
       );
+      return true;
     } catch (e) {
       if (mounted)
         _toast('Không lưu được lịch tưới: ${userFacingError(e)}', error: true);
+      return false;
     } finally {
       if (mounted) _rebuild(() => _saving = false);
     }
   }
 
-  void _updateDaySessions(int day, List<DayIrrigationSession> sessions) =>
-      _saveSessions(day, sessions);
+  Future<bool> _updateDaySessions(
+    int day,
+    List<DayIrrigationSession> sessions,
+  ) => _saveSessions(day, sessions);
 
-  void _applyToCurrentStage(int day) =>
+  Future<bool> _applyToCurrentStage(int day) =>
       _saveSessions(day, _getSessionsForDay(day));
 
-  void _applyToAllDaysWith(int day, List<DayIrrigationSession> sessions) =>
-      _saveSessions(day, sessions, allStages: true);
+  Future<bool> _applyToAllDaysWith(
+    int day,
+    List<DayIrrigationSession> sessions,
+  ) => _saveSessions(day, sessions, allStages: true);
 }

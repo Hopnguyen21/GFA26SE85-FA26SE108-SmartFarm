@@ -1,7 +1,22 @@
 part of '../api_service.dart';
 
+class _ManualCommandAttempt {
+  _ManualCommandAttempt(this.action, this.duration, this.overrideSchedules);
+
+  static final _random = Random.secure();
+  final String action;
+  final int duration;
+  final bool overrideSchedules;
+  final String key = 'mob_${base64UrlEncode(
+    List<int>.generate(16, (_) => _random.nextInt(256)),
+  )}';
+  Future<ActuatorCommandResult>? inFlight;
+  DateTime? retryUntil;
+}
+
 /// Điều khiển thiết bị chấp hành, dừng khẩn cấp, luật tự động, lịch tưới.
 abstract final class AutomationApi {
+  static final _manualAttempts = <(String, String?), _ManualCommandAttempt>{};
   // ─── AutoRule & ngưỡng môi trường ────────
   static Future<List<Map<String, dynamic>>> getAutoRules(String zoneId) async =>
       ApiService._asMapList(
@@ -59,7 +74,12 @@ abstract final class AutomationApi {
         ),
       ),
     );
-    return configs.isEmpty ? null : configs.first;
+    if (configs.isEmpty) return null;
+    final target = zoneId.toLowerCase();
+    return configs
+            .where((c) => '${c['zoneId'] ?? ''}'.toLowerCase() == target)
+            .firstOrNull ??
+        configs.first;
   }
 
   static Future<void> updateEnvironmentalThresholds(
@@ -67,17 +87,18 @@ abstract final class AutomationApi {
     required double minSoil,
     required double maxSoil,
     required double maxTemp,
+    double? targetHumidity,
+    double? targetLux,
   }) async {
-    final configs = ApiService._asMapList(
-      ApiService._decodeOrThrow(
-        await ApiService._getWithAuth(
-          '${ApiService.baseUrl}/api/v1/control/environmental-configs?zoneId=$zoneId',
-        ),
-      ),
-    );
-    final current = configs.isNotEmpty
-        ? configs.first
-        : const <String, dynamic>{};
+    final current =
+        await getEnvironmentalConfig(zoneId) ?? const <String, dynamic>{};
+    final curHum = (current['targetHumidity'] as num?)?.toDouble();
+    final curLux = (current['targetLux'] as num?)?.toDouble();
+    final curWatts = (current['powerWatts'] as num?)?.toDouble();
+    final effectiveHum =
+        targetHumidity ?? ((curHum != null && curHum > 0) ? curHum : 75);
+    final effectiveLux =
+        targetLux ?? ((curLux != null && curLux > 0) ? curLux : 25000);
     ApiService._decodeOrThrow(
       await ApiService._putWithAuth(
         '${ApiService.baseUrl}/api/v1/control/environmental-configs',
@@ -87,9 +108,9 @@ abstract final class AutomationApi {
           'minSoilMoisture': minSoil,
           'maxSoilMoisture': maxSoil,
           'maxTemperature': maxTemp,
-          'targetHumidity': current['targetHumidity'] ?? 0,
-          'targetLux': current['targetLux'] ?? 0,
-          'powerWatts': current['powerWatts'],
+          'targetHumidity': effectiveHum,
+          'targetLux': effectiveLux,
+          'powerWatts': (curWatts != null && curWatts > 0) ? curWatts : 750,
         },
       ),
     );
@@ -110,16 +131,56 @@ abstract final class AutomationApi {
     final safeDuration = durationSeconds <= 0
         ? 1
         : durationSeconds.clamp(1, 1800);
-    final resp = await ApiService._postWithAuth(
-      '${ApiService.baseUrl}/api/v1/zones/$zoneId/actuators/$actuatorId/command',
-      {
-        'action': action,
-        'durationSeconds': safeDuration,
-        'overrideActiveSchedules': overrideActiveSchedules,
-        'idempotencyKey': 'mob_${DateTime.now().microsecondsSinceEpoch}',
-        'notes': 'Điều khiển từ SmartFarm Mobile App',
-      },
+    final url =
+        '${ApiService.baseUrl}/api/v1/zones/$zoneId/actuators/$actuatorId/command';
+    final scope = (url, ApiService._userEmail);
+    final now = DateTime.now();
+    _manualAttempts.removeWhere(
+      (_, attempt) =>
+          attempt.inFlight == null && attempt.retryUntil?.isAfter(now) == false,
     );
+    var attempt = _manualAttempts[scope];
+    if (attempt == null ||
+        attempt.action != action ||
+        attempt.duration != safeDuration ||
+        attempt.overrideSchedules != overrideActiveSchedules) {
+      attempt = _ManualCommandAttempt(
+        action,
+        safeDuration,
+        overrideActiveSchedules,
+      );
+      _manualAttempts[scope] = attempt;
+    }
+    return attempt.inFlight ??= _sendManualAttempt(scope, attempt);
+  }
+
+  static Future<ActuatorCommandResult> _sendManualAttempt(
+    (String, String?) scope,
+    _ManualCommandAttempt attempt,
+  ) async {
+    attempt.retryUntil = null;
+    final http.Response? resp;
+    try {
+      resp = await ApiService._postWithAuth(scope.$1, {
+        'action': attempt.action,
+        'durationSeconds': attempt.duration,
+        'overrideActiveSchedules': attempt.overrideSchedules,
+        'idempotencyKey': attempt.key,
+        'notes': 'Điều khiển từ SmartFarm Mobile App',
+      });
+    } on TimeoutException {
+      attempt.retryUntil = DateTime.now().add(const Duration(minutes: 1));
+      rethrow;
+    } on http.ClientException {
+      attempt.retryUntil = DateTime.now().add(const Duration(minutes: 1));
+      rethrow;
+    } finally {
+      attempt.inFlight = null;
+      if (identical(_manualAttempts[scope], attempt) &&
+          attempt.retryUntil == null) {
+        _manualAttempts.remove(scope);
+      }
+    }
     if (resp == null || (resp.statusCode != 200 && resp.statusCode != 202)) {
       throw Exception(ApiService._apiErrorMessage(resp));
     }

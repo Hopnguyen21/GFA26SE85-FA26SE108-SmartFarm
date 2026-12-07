@@ -136,13 +136,18 @@ extension _DeploymentRequestDetailScreenStateActions
                         IconButton(
                           tooltip: 'Bỏ khỏi kế hoạch',
                           icon: const Icon(Icons.delete_outline),
-                          onPressed: () => setLocal(() {
-                            working.removeWhere(
-                              (x) => x.deviceModelId == i.deviceModelId,
-                            );
-                            notes.remove(i.deviceModelId)?.dispose();
-                            qty.remove(i.deviceModelId);
-                          }),
+                          onPressed: () {
+                            final removedNote = notes.remove(i.deviceModelId);
+                            setLocal(() {
+                              working.removeWhere(
+                                (x) => x.deviceModelId == i.deviceModelId,
+                              );
+                              qty.remove(i.deviceModelId);
+                            });
+                            if (removedNote != null) {
+                              disposeControllersLater([removedNote]);
+                            }
+                          },
                         ),
                     ],
                   ),
@@ -224,9 +229,7 @@ extension _DeploymentRequestDetailScreenStateActions
           installationNotes: notes[i.deviceModelId]!.text,
         ),
     ];
-    for (final c in notes.values) {
-      c.dispose();
-    }
+    disposeControllersLater(notes.values.toList());
     if (ok != true || !mounted) return;
     await _act(
       () async => technician
@@ -270,8 +273,7 @@ extension _DeploymentRequestDetailScreenStateActions
     );
     final codeText = code.text.trim();
     final descText = desc.text.trim();
-    code.dispose();
-    desc.dispose();
+    disposeControllersLater([code, desc]);
     if (ok != true || !mounted) return;
     if (codeText.isEmpty || descText.isEmpty) {
       _toast(context, 'Cần nhập mã lỗi và mô tả.');

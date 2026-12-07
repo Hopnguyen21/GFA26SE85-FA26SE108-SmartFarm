@@ -34,8 +34,10 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
           const SizedBox(height: 20),
 
           // Actuators
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               const Text(
                 'ĐIỀU KHIỂN RƠ-LE BƠM/QUẠT',
@@ -46,44 +48,38 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
                   letterSpacing: 0.8,
                 ),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFECFDF5),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFA7F3D0)),
-                    ),
-                    child: Text(
-                      relaySummary(actuators),
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF047857),
-                      ),
-                    ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2.5,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                ),
+                child: Text(
+                  relaySummary(actuators),
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF047857),
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    provider.canControlZone(widget.zone.zoneId)
-                        ? (provider.currentRole == 'OWNER'
-                              ? 'Toàn quyền'
-                              : 'Được điều khiển')
-                        : 'Chỉ xem',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: provider.canControlZone(widget.zone.zoneId)
-                          ? const Color(0xFF047857)
-                          : const Color(0xFF94A3B8),
-                    ),
-                  ),
-                ],
+                ),
+              ),
+              Text(
+                provider.canControlZone(widget.zone.zoneId)
+                    ? (provider.currentRole == 'OWNER'
+                          ? 'Toàn quyền'
+                          : 'Được điều khiển')
+                    : 'Chỉ xem',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: provider.canControlZone(widget.zone.zoneId)
+                      ? const Color(0xFF047857)
+                      : const Color(0xFF64748B),
+                ),
               ),
             ],
           ),
@@ -495,32 +491,50 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
   // ─── Tab 5: Hợp đồng & Hỗ trợ kỹ thuật (Owner/Technician) ───
   Widget _buildContractsSupportTab(ZoneModel zone, FarmProvider provider) {
     final isOwner = provider.canManageFarmStructure;
+    final contracts = ZoneContractsSection(
+      key: ValueKey('contracts_${zone.zoneId}'),
+      zone: zone,
+      canManage: isOwner,
+      showSupportAction: false,
+      onSupportRequestCreated: _refreshZoneSupport,
+    );
+    final support = ZoneSupportSection(
+      key: ValueKey('support_${zone.zoneId}'),
+      zone: zone,
+      canCreate: isOwner,
+      refreshVersion: _supportRefreshVersion,
+    );
+    final depreciation = isOwner
+        ? ZoneDepreciationSection(
+            key: ValueKey('depreciation_${zone.zoneId}'),
+            zone: zone,
+            onSupportRequestCreated: _refreshZoneSupport,
+          )
+        : null;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ZoneContractsSection(
-            key: ValueKey('contracts_${zone.zoneId}'),
-            zone: zone,
-            canManage: isOwner,
-            showSupportAction: false,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1120),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 780) {
+                return Column(children: [contracts, support, ?depreciation]);
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(children: [contracts, ?depreciation]),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(child: support),
+                ],
+              );
+            },
           ),
-          const SizedBox(height: 12),
-          ZoneSupportSection(
-            key: ValueKey('support_${zone.zoneId}'),
-            zone: zone,
-            canCreate: isOwner,
-          ),
-          if (isOwner) ...[
-            const SizedBox(height: 12),
-            ZoneDepreciationSection(
-              key: ValueKey('depreciation_${zone.zoneId}'),
-              zone: zone,
-            ),
-          ],
-          const SizedBox(height: 80),
-        ],
+        ),
       ),
     );
   }

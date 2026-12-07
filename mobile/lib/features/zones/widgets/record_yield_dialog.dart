@@ -247,7 +247,9 @@ Future<bool?> showHarvestYieldDialog(
                       firstDate: firstDate,
                       lastDate: today,
                     );
-                    if (picked != null) setLocal(() => date = picked);
+                    if (picked != null && ctx.mounted) {
+                      setLocal(() => date = picked);
+                    }
                   },
                 ),
               const SizedBox(height: 10),

@@ -225,6 +225,7 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
                       onPressed: _exporting ? null : _exportExcel,
                     ),
                   IconButton(
+                    tooltip: 'Đóng',
                     icon: const Icon(Icons.close, color: Color(0xFF64748B)),
                     onPressed: () => Navigator.pop(context),
                   ),
@@ -303,13 +304,14 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
         (d['acknowledgedIrrigationCommandCount'] as num?)?.toInt() ?? 0;
 
     final isDone = status == 'Completed';
-    final statusVi = isDone
-        ? 'Đã thu hoạch'
-        : status == 'InProgress'
-        ? 'Đang canh tác'
-        : status == 'Planned'
-        ? 'Kế hoạch'
-        : status;
+    final statusVi = switch (status.toLowerCase()) {
+      'completed' => 'Đã thu hoạch',
+      'inprogress' => 'Đang canh tác',
+      'planned' => 'Kế hoạch',
+      'cancelled' || 'canceled' => 'Đã hủy',
+      'failed' => 'Thất bại',
+      _ => status,
+    };
     final statusColor = isDone
         ? const Color(0xFF7C3AED)
         : status == 'InProgress'

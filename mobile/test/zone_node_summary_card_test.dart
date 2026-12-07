@@ -69,7 +69,7 @@ void main() {
       200,
     );
     await pumpCard(tester);
-    expect(find.text('● 1/2 online'), findsOneWidget);
+    expect(find.text('● 1/2 trực tuyến'), findsOneWidget);
     expect(find.text('🔋 thấp nhất 15%'), findsOneWidget);
     expect(find.text('📶 yếu nhất -98 dBm'), findsOneWidget);
     // Không còn số liệu giả lập cũ

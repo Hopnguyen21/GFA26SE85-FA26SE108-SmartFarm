@@ -195,7 +195,7 @@ class _ZoneNodeSummaryCardState extends State<ZoneNodeSummaryCard> {
                             const Color(0xFF334155),
                           ),
                           _chip(
-                            '● $online/${nodes.length} online',
+                            '● $online/${nodes.length} trực tuyến',
                             allOnline
                                 ? const Color(0xFFECFDF5)
                                 : const Color(0xFFFFFBEB),

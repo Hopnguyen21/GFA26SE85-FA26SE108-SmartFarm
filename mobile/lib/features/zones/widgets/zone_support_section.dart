@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/section_card.dart';
 import '../../../core/models/models.dart';
 import '../../../core/services/api_service.dart';
 import '../../support/support_requests_screen.dart' show OwnerRequestCard;
@@ -21,10 +22,12 @@ const zoneSupportFailureCodes = <String, String>{
 class ZoneSupportSection extends StatefulWidget {
   final ZoneModel zone;
   final bool canCreate;
+  final int refreshVersion;
   const ZoneSupportSection({
     super.key,
     required this.zone,
     required this.canCreate,
+    this.refreshVersion = 0,
   });
 
   @override
@@ -46,7 +49,10 @@ class _ZoneSupportSectionState extends State<ZoneSupportSection> {
   @override
   void didUpdateWidget(ZoneSupportSection old) {
     super.didUpdateWidget(old);
-    if (old.zone.zoneId != widget.zone.zoneId) _load();
+    if (old.zone.zoneId != widget.zone.zoneId ||
+        old.refreshVersion != widget.refreshVersion) {
+      _load();
+    }
   }
 
   Future<void> _load() async {
@@ -76,13 +82,14 @@ class _ZoneSupportSectionState extends State<ZoneSupportSection> {
     }
   }
 
-  static String _statusLabel(Object? raw) => switch ('${raw ?? ''}'.toLowerCase()) {
-    'open' || 'pending' => 'Chờ tiếp nhận',
-    'inprogress' || 'assigned' => 'Đang xử lý',
-    'completed' || 'resolved' || 'closed' => 'Đã hoàn tất',
-    'cancelled' => 'Đã hủy',
-    _ => 'Đã tiếp nhận',
-  };
+  static String _statusLabel(Object? raw) =>
+      switch ('${raw ?? ''}'.toLowerCase()) {
+        'open' || 'pending' => 'Chờ tiếp nhận',
+        'inprogress' || 'assigned' => 'Đang xử lý',
+        'completed' || 'resolved' || 'closed' => 'Đã hoàn tất',
+        'cancelled' => 'Đã hủy',
+        _ => 'Đã tiếp nhận',
+      };
 
   Future<void> _openForm() async {
     final created = await showDialog<Map<String, dynamic>>(
@@ -105,61 +112,28 @@ class _ZoneSupportSectionState extends State<ZoneSupportSection> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x080F172A),
-            blurRadius: 10,
-            offset: Offset(0, 3),
-          ),
-        ],
+    return SectionCard(
+      title: 'Hỗ trợ kỹ thuật của Zone',
+      icon: Icons.support_agent,
+      trailing: IconButton(
+        tooltip: 'Tải lại yêu cầu hỗ trợ',
+        onPressed: _loading ? null : _load,
+        icon: const Icon(Icons.refresh, size: 20),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.support_agent,
-                size: 16,
-                color: Color(0xFF0284C7),
-              ),
-              const SizedBox(width: 6),
-              const Expanded(
-                child: Text(
-                  'HỖ TRỢ KỸ THUẬT CỦA ZONE NÀY',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF0284C7),
-                    letterSpacing: 0.4,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Tải lại',
-                visualDensity: VisualDensity.compact,
-                onPressed: _loading ? null : _load,
-                icon: const Icon(Icons.refresh, size: 18),
-              ),
-            ],
-          ),
           const Text(
-            'Dành cho sự cố/bảo trì thiết bị đã lắp. Việc lắp đặt thiết bị mới là "Yêu cầu triển khai" ở tab Triển khai IoT.',
-            style: TextStyle(fontSize: 11, color: _muted, height: 1.35),
+            'Báo sự cố hoặc yêu cầu bảo trì thiết bị đã lắp. Để lắp thiết bị mới, mở tab Triển khai IoT.',
+            style: TextStyle(fontSize: 13, color: _muted, height: 1.45),
           ),
           if (widget.canCreate)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
               child: SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                   onPressed: _loading ? null : _openForm,
                   icon: const Icon(Icons.build_circle_outlined, size: 18),
                   label: const Text('Gửi yêu cầu hỗ trợ kỹ thuật'),
@@ -308,6 +282,9 @@ class _SupportRequestDialogState extends State<_SupportRequestDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
+      constraints: const BoxConstraints(maxWidth: 560),
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: const Text(
         'Gửi yêu cầu hỗ trợ kỹ thuật',
@@ -402,23 +379,22 @@ class _SupportRequestDialogState extends State<_SupportRequestDialog> {
                   for (var i = 0; i < _devices.length; i++)
                     DropdownMenuItem<String?>(
                       value: '${_devices[i]['deviceId']}',
-                      child: Text(
-                        () {
-                          final d = _devices[i];
-                          final typeVi = switch ('${d['deviceType'] ?? ''}'.toLowerCase()) {
-                            'sensornode' || 'sensor' => 'Cảm biến',
-                            'actuatornode' || 'actuator' => 'Điều khiển',
-                            'gateway' => 'Gateway',
-                            _ => 'Thiết bị',
-                          };
-                          final name = '${d['deviceName'] ?? d['name'] ?? ''}'.trim();
-                          final hw = '${d['hardwareAddress'] ?? ''}'.trim();
-                          if (name.isNotEmpty) return '$name · $typeVi';
-                          if (hw.isNotEmpty) return '$typeVi · $hw';
-                          return '$typeVi #${i + 1}';
-                        }(),
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      child: Text(() {
+                        final d = _devices[i];
+                        final typeVi = switch ('${d['deviceType'] ?? ''}'
+                            .toLowerCase()) {
+                          'sensornode' || 'sensor' => 'Cảm biến',
+                          'actuatornode' || 'actuator' => 'Điều khiển',
+                          'gateway' => 'Gateway',
+                          _ => 'Thiết bị',
+                        };
+                        final name = '${d['deviceName'] ?? d['name'] ?? ''}'
+                            .trim();
+                        final hw = '${d['hardwareAddress'] ?? ''}'.trim();
+                        if (name.isNotEmpty) return '$name · $typeVi';
+                        if (hw.isNotEmpty) return '$typeVi · $hw';
+                        return '$typeVi #${i + 1}';
+                      }(), overflow: TextOverflow.ellipsis),
                     ),
                 ],
                 onChanged: _busy ? null : (v) => setState(() => _deviceId = v),

@@ -231,9 +231,9 @@ ThemeData buildAppTheme() {
       ),
     ),
     tabBarTheme: const TabBarThemeData(
-      indicatorColor: AppColors.primary,
-      labelColor: AppColors.primary,
-      unselectedLabelColor: AppColors.textFaint,
+      indicatorColor: AppColors.ink,
+      labelColor: AppColors.ink,
+      unselectedLabelColor: AppColors.textMuted,
       labelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
       unselectedLabelStyle: TextStyle(fontSize: 12),
     ),

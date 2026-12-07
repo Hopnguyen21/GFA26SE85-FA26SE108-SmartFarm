@@ -144,7 +144,7 @@ extension _ZoneDetailScreenStateCultivation on _ZoneDetailScreenState {
 
   /// Sau khi gắn hồ sơ/tạo vụ/ghi sản lượng: tải lại dữ liệu Zone từ máy chủ rồi dựng lại thẻ canh tác (cùng zoneId).
   Future<void> _refreshCultivation(FarmProvider provider) async {
-    await provider.fetchFromApi();
+    await provider.fetchFromApi(force: true);
     if (mounted) _rebuild(() => _cultivationVersion++);
   }
 

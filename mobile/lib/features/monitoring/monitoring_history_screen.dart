@@ -265,7 +265,7 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
             ),
             Text(
               '6 thông số vi khí hậu & ngưỡng an toàn cây trồng',
-              style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+              style: TextStyle(fontSize: 11, color: Color(0xFFD5E5E7)),
             ),
           ],
         ),
@@ -733,7 +733,7 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                                       label,
                                       style: const TextStyle(
                                         fontSize: 10,
-                                        color: Color(0xFF94A3B8),
+                                        color: Color(0xFF64748B),
                                       ),
                                     );
                                   },
@@ -757,7 +757,7 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                                           currentLabels[idx],
                                           style: const TextStyle(
                                             fontSize: 11,
-                                            color: Color(0xFF94A3B8),
+                                            color: Color(0xFF64748B),
                                           ),
                                         ),
                                       );

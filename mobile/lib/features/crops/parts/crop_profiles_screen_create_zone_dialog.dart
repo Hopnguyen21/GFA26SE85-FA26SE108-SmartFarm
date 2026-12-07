@@ -39,7 +39,25 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
   var createSeason = false;
   final seasonNameController = TextEditingController();
   var seasonStart = DateUtils.dateOnly(DateTime.now());
-  var seasonEnd = seasonStart.add(const Duration(days: autoSeasonDays));
+  DateTime? chosenSeasonEnd;
+  DateTime endAfter(int days) =>
+      DateTime(seasonStart.year, seasonStart.month, seasonStart.day + days);
+  DateTime profileSeasonEnd() =>
+      minSeasonEnd(seasonStart, profileDays: cropPlan.selection.totalDays);
+  DateTime seasonEnd() =>
+      chosenSeasonEnd ??
+      (cropPlan.selection.totalDays > 0
+          ? profileSeasonEnd()
+          : endAfter(autoSeasonDays));
+  int seasonLength() {
+    final end = seasonEnd();
+    return DateTime.utc(end.year, end.month, end.day)
+        .difference(
+          DateTime.utc(seasonStart.year, seasonStart.month, seasonStart.day),
+        )
+        .inDays;
+  }
+
   // Bản sao hồ sơ đã tạo ở lần bấm trước (tạo Zone lỗi giữa chừng) để dùng lại khi thử lại, tránh tạo trùng.
   String? preparedCloneId;
   String? preparedKey;
@@ -148,8 +166,8 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
                           'Zone thuộc một thửa đất của trang trại đang chọn.',
                       children: [
                         DropdownButtonFormField<String>(
-                          key: ValueKey('field-$selectedFieldId'),
-                          initialValue: selectedFieldId,
+                          key: ValueKey('field-${selectedField?.fieldId}'),
+                          initialValue: selectedField?.fieldId,
                           isExpanded: true,
                           decoration: const InputDecoration(
                             labelText: 'Thửa đất (Field) *',
@@ -352,66 +370,97 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
                               prefixIcon: Icon(Icons.label_outline, size: 20),
                             ),
                           ),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  icon: const Icon(Icons.event, size: 18),
-                                  label: Text(
-                                    'Bắt đầu: ${autoSeasonDate(seasonStart)}',
-                                  ),
-                                  onPressed: () async {
-                                    final now = DateTime.now();
-                                    final d = await showDatePicker(
-                                      context: ctx,
-                                      initialDate: seasonStart,
-                                      firstDate: DateTime(now.year - 2),
-                                      // Backend tạo vụ ở trạng thái đang canh tác ngay nên không nhận ngày bắt đầu ở tương lai.
-                                      lastDate: now,
-                                    );
-                                    if (d == null) return;
-                                    setModalState(() {
-                                      seasonStart = d;
-                                      final minEnd = minSeasonEnd(d);
-                                      if (seasonEnd.isBefore(minEnd))
-                                        seasonEnd = d.add(
-                                          const Duration(days: autoSeasonDays),
-                                        );
-                                    });
-                                  },
+                          ListenableBuilder(
+                            listenable: cropPlan,
+                            builder: (context, _) => Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        icon: const Icon(Icons.event, size: 18),
+                                        label: Text(
+                                          'Bắt đầu: ${autoSeasonDate(seasonStart)}',
+                                        ),
+                                        onPressed: () async {
+                                          final now = DateTime.now();
+                                          final d = await showDatePicker(
+                                            context: ctx,
+                                            initialDate: seasonStart,
+                                            firstDate: DateTime(now.year - 2),
+                                            // Backend tạo vụ ở trạng thái đang canh tác ngay nên không nhận ngày bắt đầu ở tương lai.
+                                            lastDate: now,
+                                          );
+                                          if (d == null || !ctx.mounted) return;
+                                          setModalState(() {
+                                            seasonStart = d;
+                                          });
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        icon: const Icon(
+                                          Icons.event_available,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          'Dự kiến: ${autoSeasonDate(seasonEnd())}',
+                                        ),
+                                        onPressed: () async {
+                                          final minEnd = profileSeasonEnd();
+                                          final initial =
+                                              seasonEnd().isBefore(minEnd)
+                                              ? minEnd
+                                              : seasonEnd();
+                                          final limit = DateTime(
+                                            seasonStart.year + 3,
+                                          );
+                                          final d = await showDatePicker(
+                                            context: ctx,
+                                            initialDate: initial,
+                                            firstDate: minEnd,
+                                            lastDate: limit.isBefore(initial)
+                                                ? initial
+                                                : limit,
+                                          );
+                                          if (d != null && ctx.mounted) {
+                                            setModalState(
+                                              () => chosenSeasonEnd = d,
+                                            );
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  icon: const Icon(
-                                    Icons.event_available,
-                                    size: 18,
+                                if (cropPlan.selection.totalDays > 0) ...[
+                                  Text(
+                                    'Hồ sơ: ${cropPlan.selection.totalDays} ngày · Vụ dự kiến: ${seasonLength()} ngày',
                                   ),
-                                  label: Text(
-                                    'Dự kiến: ${autoSeasonDate(seasonEnd)}',
-                                  ),
-                                  onPressed: () async {
-                                    final minEnd = minSeasonEnd(seasonStart);
-                                    final d = await showDatePicker(
-                                      context: ctx,
-                                      initialDate: seasonEnd.isBefore(minEnd)
-                                          ? minEnd
-                                          : seasonEnd,
-                                      firstDate: minEnd,
-                                      lastDate: DateTime(seasonStart.year + 3),
-                                    );
-                                    if (d != null)
-                                      setModalState(() => seasonEnd = d);
-                                  },
-                                ),
-                              ),
-                            ],
+                                  if (seasonEnd().isBefore(profileSeasonEnd()))
+                                    const Text(
+                                      'Ngày kết thúc đang quá sớm so với hồ sơ canh tác.',
+                                      style: TextStyle(
+                                        color: Color(0xFFB45309),
+                                      ),
+                                    ),
+                                  if (chosenSeasonEnd != null)
+                                    TextButton(
+                                      onPressed: () => setModalState(
+                                        () => chosenSeasonEnd = null,
+                                      ),
+                                      child: const Text('Dùng ngày theo hồ sơ'),
+                                    ),
+                                ],
+                              ],
+                            ),
                           ),
                           const Padding(
                             padding: EdgeInsets.only(top: 6),
                             child: Text(
-                              'Vụ bắt đầu ở trạng thái đang canh tác. Ngày kết thúc dự kiến phải sau ngày bắt đầu ít nhất $minSeasonDays ngày.',
+                              'Ngày kết thúc dự kiến cần đủ thời lượng của hồ sơ và ít nhất $minSeasonDays ngày.',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: Color(0xFF64748B),
@@ -461,13 +510,13 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
                                   (selection.active &&
                                       selection.cropId != null &&
                                       selection.profileId != null &&
-                                      !seasonEnd.isBefore(
-                                        minSeasonEnd(seasonStart),
+                                      !seasonEnd().isBefore(
+                                        profileSeasonEnd(),
                                       ) &&
                                       cropPlan.validate() == null);
                               return ElevatedButton.icon(
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF10B981),
+                                  backgroundColor: const Color(0xFF047857),
                                   foregroundColor: Colors.white,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(10),
@@ -635,6 +684,8 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
                                             reuseCloneId: preparedKey == key
                                                 ? preparedCloneId
                                                 : null,
+                                            dropVariety: cropPlan
+                                                .genericProfileDropsVariety,
                                           );
                                           if (prep.cloned &&
                                               prep.profileId != null) {
@@ -717,7 +768,7 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
                                             growthProfileId: profileId,
                                             name: seasonNameController.text,
                                             startDate: seasonStart,
-                                            expectedEndDate: seasonEnd,
+                                            expectedEndDate: seasonEnd(),
                                           );
                                           if (season.created)
                                             await provider.fetchFromApi();
@@ -805,6 +856,9 @@ void _showCreateZoneDialogImpl(BuildContext context, FarmProvider provider) {
       areaController,
       seasonNameController,
     ]);
-    cropPlan.dispose();
+    Future<void>.delayed(
+      const Duration(milliseconds: 700),
+      cropPlan.dispose,
+    );
   });
 }

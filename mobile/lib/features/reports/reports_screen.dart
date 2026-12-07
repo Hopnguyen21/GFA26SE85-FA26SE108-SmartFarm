@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../core/providers/farm_provider.dart';
 import '../../core/services/api_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/user_error.dart';
+import 'farm_overview_pdf.dart';
 import 'parts/reports_farm_overview_tab.dart';
 import 'parts/reports_zones_tab.dart';
 import 'parts/reports_seasons_tab.dart';
@@ -33,6 +35,8 @@ class _ReportsScreenState extends State<ReportsScreen>
   int _days = 30;
   bool _loading = true;
   String? _error;
+  bool _exportingPdf = false;
+  ({String farmId, DateTime from, DateTime to})? _loadedRange;
   int _loadSeq =
       0; // chỉ lượt tải mới nhất được ghi kết quả (đổi trang trại/khoảng ngày liên tiếp không bị dữ liệu cũ đè)
 
@@ -63,10 +67,10 @@ class _ReportsScreenState extends State<ReportsScreen>
   }
 
   DateTime get _to => DateTime.now().toUtc();
-  DateTime get _from => _to.subtract(Duration(days: _days));
 
   Future<void> _load() async {
     if (!mounted) return;
+    final seq = ++_loadSeq;
     final provider = Provider.of<FarmProvider>(context, listen: false);
     if (provider.currentRole != 'OWNER') {
       setState(() {
@@ -85,7 +89,8 @@ class _ReportsScreenState extends State<ReportsScreen>
       return;
     }
 
-    final seq = ++_loadSeq;
+    final to = _to;
+    final from = to.subtract(Duration(days: _days));
     setState(() {
       _loading = true;
       _error = null;
@@ -94,10 +99,10 @@ class _ReportsScreenState extends State<ReportsScreen>
     try {
       final results = await Future.wait([
         ReportApi.getFarmReport(farmId, 'overview'),
-        ReportApi.getFarmReport(farmId, 'water-usage', from: _from, to: _to),
-        ReportApi.getFarmReport(farmId, 'electricity', from: _from, to: _to),
-        ReportApi.getFarmReport(farmId, 'tasks', from: _from, to: _to),
-        ReportApi.getFarmReport(farmId, 'inventory', from: _from, to: _to),
+        ReportApi.getFarmReport(farmId, 'water-usage', from: from, to: to),
+        ReportApi.getFarmReport(farmId, 'electricity', from: from, to: to),
+        ReportApi.getFarmReport(farmId, 'tasks', from: from, to: to),
+        ReportApi.getFarmReport(farmId, 'inventory', from: from, to: to),
         CropApi.getPlantingSeasons(farmId: farmId),
       ]);
 
@@ -109,6 +114,7 @@ class _ReportsScreenState extends State<ReportsScreen>
         _tasks = results[3] as Map<String, dynamic>;
         _inventory = results[4] as Map<String, dynamic>;
         _plantingSeasons = results[5] as List<Map<String, dynamic>>;
+        _loadedRange = (farmId: farmId, from: from, to: to);
       });
     } catch (e) {
       if (mounted && seq == _loadSeq) {
@@ -133,6 +139,46 @@ class _ReportsScreenState extends State<ReportsScreen>
     final provider = Provider.of<FarmProvider>(context, listen: false);
     provider.selectFarm(farmId);
     _load();
+  }
+
+  Future<void> _exportPdf(String farmName, Rect? shareOrigin) async {
+    final range = _loadedRange;
+    if (range == null || _exportingPdf) return;
+    final loadSeq = _loadSeq;
+    setState(() => _exportingPdf = true);
+    try {
+      final bytes = await buildFarmOverviewPdf(
+        farmName: farmName,
+        from: range.from,
+        to: range.to,
+        overview: _overview!,
+        water: _water!,
+        power: _power!,
+        tasks: _tasks!,
+      );
+      if (!mounted ||
+          loadSeq != _loadSeq ||
+          context.read<FarmProvider>().selectedFarmId != range.farmId) {
+        return;
+      }
+      final date = range.to.toLocal().toIso8601String().split('T').first;
+      final fileName = 'bao-cao-tong-quan-$date.pdf';
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile.fromData(bytes, mimeType: 'application/pdf')],
+          fileNameOverrides: [fileName],
+          sharePositionOrigin: shareOrigin,
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Xuất PDF thất bại. ${userFacingError(e)}')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exportingPdf = false);
+    }
   }
 
   @override
@@ -171,18 +217,58 @@ class _ReportsScreenState extends State<ReportsScreen>
           ],
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.table_chart_rounded, color: Colors.white),
-            tooltip: 'Xuất Báo Cáo Excel (.xlsx)',
-            onPressed: _loading || _error != null
-                ? null
-                : () => showReportExportSheet(
+          Builder(
+            builder: (buttonContext) => PopupMenuButton<String>(
+              tooltip: _exportingPdf ? 'Đang xuất PDF' : 'Xuất báo cáo',
+              icon: _exportingPdf
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.file_download_outlined,
+                      color: Colors.white,
+                    ),
+              enabled:
+                  !_loading &&
+                  _error == null &&
+                  !_exportingPdf &&
+                  _loadedRange?.farmId == farmProvider.selectedFarmId,
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 'pdf',
+                  child: Text('Báo cáo tổng quan PDF'),
+                ),
+                PopupMenuItem(value: 'excel', child: Text('Báo cáo Excel')),
+              ],
+              onSelected: (format) {
+                final range = _loadedRange;
+                if (range == null ||
+                    _loading ||
+                    _error != null ||
+                    range.farmId != farmProvider.selectedFarmId) {
+                  return;
+                }
+                if (format == 'pdf') {
+                  final box = buttonContext.findRenderObject() as RenderBox;
+                  _exportPdf(
+                    farmProvider.currentFarm.name,
+                    box.localToGlobal(Offset.zero) & box.size,
+                  );
+                } else {
+                  showReportExportSheet(
                     context,
-                    farmId: farmProvider.selectedFarmId,
-                    farmName: farmName,
-                    from: _from,
-                    to: _to,
-                  ),
+                    farmId: range.farmId,
+                    farmName: farmProvider.currentFarm.name,
+                    from: range.from,
+                    to: range.to,
+                  );
+                }
+              },
+            ),
           ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded, color: Colors.white),
@@ -400,6 +486,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             ),
     );
   }
+
   static Widget _reportTab(IconData icon, String label) => Tab(
     height: 44,
     child: Padding(
