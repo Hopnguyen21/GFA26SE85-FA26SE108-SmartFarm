@@ -26,6 +26,7 @@ export interface CF3ControlSectionProps {
   subtitle?: string;
   defaultTab?: 'ALERTS' | 'ACTUATORS' | 'SCHEDULES' | 'ENV_PARAMS' | null;
   nodes?: any[];
+  gatewayOnline?: boolean;
 }
 
 export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
@@ -37,26 +38,17 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
   subtitle,
   defaultTab = null,
   nodes,
+  gatewayOnline = false,
 }) => {
   const { zones: authZones } = useAuth();
-  const [activeSubTab, setActiveSubTab] = useState<'ALERTS' | 'ACTUATORS' | 'SCHEDULES' | 'ENV_PARAMS' | null>(defaultTab);
+  const [activeSubTab, setActiveSubTab] = useState<'ALERTS' | 'ACTUATORS' | 'SCHEDULES' | 'ENV_PARAMS'>(defaultTab || 'ACTUATORS');
   const [showWeatherModal, setShowWeatherModal] = useState<boolean>(false);
 
   useEffect(() => {
-    if (defaultTab !== undefined) {
+    if (defaultTab) {
       setActiveSubTab(defaultTab);
     }
   }, [defaultTab]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && activeSubTab !== null) {
-        setActiveSubTab(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeSubTab]);
 
   const [actuators, setActuators] = useState<Actuator[]>([]);
   const [configs, setConfigs] = useState<EnvironmentalTargetConfig[]>([]);
@@ -69,7 +61,7 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
 
   // Never present a decorative "online" state.  The control surface may only
   // claim a live gateway when the API has supplied an explicit MQTT heartbeat.
-  const hasLiveGateway = (nodes || []).some((node: any) =>
+  const hasLiveGateway = gatewayOnline || (nodes || []).some((node: any) =>
     node?.mqttConnected === true ||
     node?.gatewayConnected === true ||
     String(node?.gatewayStatus || '').toUpperCase() === 'ONLINE'
@@ -157,27 +149,70 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
     loadScopedData();
   }, [farmId, fieldId, zoneId, scopeLevel]);
 
+  // Reconcile hardware-driven transitions (failsafe timeout, local relay
+  // change, or gateway feedback) without requiring a page refresh.
+  useEffect(() => {
+    if (!zoneId || actuators.length === 0) return;
+    let cancelled = false;
+    const syncActuatorStatuses = async () => {
+      const results = await Promise.all(actuators.map(async actuator => {
+        try {
+          const status = await controlService.getActuatorStatus(zoneId, actuator.actuatorId);
+          return { actuatorId: actuator.actuatorId, state: String(status?.currentState || '').toUpperCase() };
+        } catch {
+          return null;
+        }
+      }));
+      if (cancelled) return;
+      setActuators(current => current.map(actuator => {
+        const result = results.find(item => item?.actuatorId === actuator.actuatorId);
+        if (!result) return actuator;
+        if (result.state === 'RUNNING' || result.state === 'ON') return { ...actuator, status: 'ON' };
+        if (result.state === 'OFF') return { ...actuator, status: 'OFF' };
+        return actuator;
+      }));
+    };
+    const timer = window.setInterval(() => { void syncActuatorStatuses(); }, 2000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [zoneId, actuators.length]);
+
   const handleToggleActuator = async (actuatorId: string, targetState: 'ON' | 'OFF', durationMinutes?: number) => {
     try {
-      const updated = await controlService.toggleActuator(actuatorId, targetState);
+      if (!zoneId) throw new Error('Zone chưa được xác định để điều khiển actuator.');
+      const updated = await controlService.toggleActuator(zoneId, actuatorId, targetState, durationMinutes ?? 15);
+      // Reflect the accepted/acknowledged command immediately.  A background
+      // reload can otherwise briefly re-read the device projection (which is
+      // intentionally OFF by default) and overwrite the live command state.
+      const acknowledged = String(updated?.status || '').toUpperCase() === 'ACKNOWLEDGED'
+        || String(updated?.observedState || '').toUpperCase() === 'RUNNING';
+      setActuators(current => current.map(actuator => actuator.actuatorId === actuatorId
+        ? {
+            ...actuator,
+            status: targetState === 'ON' && acknowledged ? 'ON' : targetState,
+            lastStateChangeAt: new Date().toISOString(),
+          }
+        : actuator));
       setNotification({
         type: 'success',
         message: `Đã phát lệnh ${targetState === 'ON' ? 'BẬT' : 'TẮT'} thiết bị [${updated?.name}] qua LoRa Gateway!`
       });
-      loadScopedData();
-    } catch (err) {
+      // Do not immediately reload the device projection here.  That projection
+      // can lag behind the acknowledged LoRa command and would overwrite the
+      // live ON state after a short delay while the ESP32 is still running it.
+    } catch (err: any) {
+      console.error('Actuator command failed:', err);
       setNotification({
         type: 'error',
-        message: 'Lỗi phát lệnh điều khiển rơ-le qua LoRa!'
+        message: err?.response?.data?.detail || err?.response?.data?.message || err?.message || 'Lỗi phát lệnh điều khiển rơ-le qua LoRa!'
       });
     }
   };
 
   const handleEmergencyStop = async () => {
-    const res = await controlService.emergencyStopAll();
+    const res = await controlService.emergencyStopAll(zoneId);
     setNotification({
       type: 'error',
-      message: `HỦY LỆNH KHẨN CẤP (BR-CANCEL-01): Tắt toàn bộ ${res.stoppedCount} rơ-le!`
+      message: `ĐÃ DỪNG KHẨN CẤP ZONE: Ngắt an toàn ${res.stoppedCount} rơ-le trong Zone hiện tại!`
     });
     loadScopedData();
   };
@@ -247,7 +282,7 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
       )}
 
       {/* Modern High-End Executive Control Section Header */}
-      <div className="relative bg-gradient-to-r from-[#119653] via-[#0f874a] to-[#0b6f3c] p-6 rounded-3xl border border-emerald-400/30 text-white shadow-lg overflow-hidden">
+      <div className="relative bg-gradient-to-r from-[#119653] via-[#0f874a] to-[#0b6f3c] p-5 md:p-6 rounded-3xl border border-emerald-400/30 text-white shadow-lg overflow-hidden">
         {/* Subtle decorative glow */}
         <div className="absolute -top-24 -right-24 w-64 h-64 bg-white/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -left-24 w-64 h-64 bg-emerald-300/10 rounded-full blur-3xl pointer-events-none" />
@@ -257,7 +292,7 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="bg-white/20 text-white font-mono text-[10px] font-bold px-2.5 py-1 rounded-full border border-white/30 flex items-center gap-1.5 tracking-wider uppercase">
-                <Sparkles size={11} className="text-white" /> TIÊU CHUẨN CF3 ({scopeLabel})
+                <Sparkles size={11} className="text-white" /> HỆ THỐNG ĐIỀU KHIỂN TỰ ĐỘNG ({scopeLabel})
               </span>
               <span className="text-[11px] text-emerald-100 font-mono hidden sm:inline-block">
                 • IOT SMART CONTROL HUB
@@ -279,7 +314,7 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
           {/* Main Title & Action Buttons Row */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pt-1">
             <div className="space-y-1">
-              <h2 className="text-xl md:text-2xl font-black text-white tracking-tight flex items-center gap-2">
+              <h2 className="text-lg md:text-2xl font-black text-white tracking-tight flex items-center gap-2">
                 {title || `Điều khiển & Lịch tưới Vi khí hậu cho ${scopeLabel}`}
               </h2>
               <p className="text-xs md:text-sm text-emerald-100 max-w-2xl leading-relaxed">
@@ -322,22 +357,22 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
         </div>
       </div>
 
-      {/* 4 Interactive Feature Cards Arranged Vertically ("để dọc") */}
-      <div className="flex flex-col gap-3">
+      {/* Four feature cards: compact dashboard grid for faster scanning. */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         {/* 1. Cảnh báo Zone */}
         <div
           role="button"
           tabIndex={0}
           onClick={() => setActiveSubTab('ALERTS')}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setActiveSubTab('ALERTS'); }}
-          className={`group flex flex-col sm:flex-row sm:items-center justify-between p-4.5 rounded-2xl border transition-all cursor-pointer ${
+          className={`group relative flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer min-h-[122px] overflow-hidden ${
             activeSubTab === 'ALERTS'
               ? 'bg-rose-50/90 border-rose-400 ring-2 ring-rose-300 shadow-md'
               : 'bg-white hover:bg-rose-50/30 border-slate-200/90 hover:border-rose-300 shadow-xs hover:shadow-sm'
           }`}
         >
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-500 to-red-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-rose-500/20 group-hover:scale-105 transition-transform">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-rose-500/20 group-hover:scale-105 transition-transform">
               <ShieldAlert size={22} />
             </div>
             <div>
@@ -349,7 +384,7 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
                   Giám sát 24/7
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-1 line-clamp-1">
+              <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
                 Theo dõi các vi phạm ngưỡng nhiệt độ, độ ẩm đất, rủi ro ngập úng và kích hoạt quy trình ứng phó.
               </p>
             </div>
@@ -370,14 +405,14 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
           tabIndex={0}
           onClick={() => setActiveSubTab('ACTUATORS')}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setActiveSubTab('ACTUATORS'); }}
-          className={`group flex flex-col sm:flex-row sm:items-center justify-between p-4.5 rounded-2xl border transition-all cursor-pointer ${
+          className={`group relative flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer min-h-[122px] overflow-hidden ${
             activeSubTab === 'ACTUATORS'
               ? 'bg-emerald-50/90 border-[#119653] ring-2 ring-emerald-300 shadow-md'
               : 'bg-white hover:bg-emerald-50/30 border-slate-200/90 hover:border-emerald-300 shadow-xs hover:shadow-sm'
           }`}
         >
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-[#119653] text-white flex items-center justify-center shrink-0 shadow-sm shadow-emerald-500/20 group-hover:scale-105 transition-transform">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-[#119653] text-white flex items-center justify-center shrink-0 shadow-sm shadow-emerald-500/20 group-hover:scale-105 transition-transform">
               <Power size={22} />
             </div>
             <div>
@@ -389,7 +424,7 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
                   {actuators.length} Thiết bị
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-1 line-clamp-1">
+              <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
                 Bật/tắt thủ công Bơm, Quạt làm mát, Đèn quang hợp và Van tưới LoRa kèm bảo vệ Hardware Failsafe.
               </p>
             </div>
@@ -398,8 +433,24 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
             <span className="text-xs font-semibold text-emerald-700">
               Bảng Rơ-le LoRa
             </span>
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-[#119653] group-hover:bg-[#0e8046] shadow-xs transition-all">
-              Mở thẻ <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
+          </button>
+
+          {/* Tab 2: Rơ-le */}
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('ACTUATORS')}
+            className={`group px-3.5 sm:px-4 py-2.5 rounded-t-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap border-t-2 border-x ${
+              activeSubTab === 'ACTUATORS'
+                ? 'bg-white text-emerald-950 border-t-[#119653] border-slate-300/80 shadow-xs z-10 -mb-[1px]'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-300/60 border-t-transparent border-transparent'
+            }`}
+          >
+            <Power size={15} className={activeSubTab === 'ACTUATORS' ? 'text-[#119653]' : 'text-slate-500'} />
+            <span>Điều khiển Rơ-le Chấp hành</span>
+            <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md ${
+              activeSubTab === 'ACTUATORS' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-300/70 text-slate-600'
+            }`}>
+              {actuators.length} Thiết bị
             </span>
           </div>
         </div>
@@ -410,14 +461,14 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
           tabIndex={0}
           onClick={() => setActiveSubTab('ENV_PARAMS')}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setActiveSubTab('ENV_PARAMS'); }}
-          className={`group flex flex-col sm:flex-row sm:items-center justify-between p-4.5 rounded-2xl border transition-all cursor-pointer ${
+          className={`group relative flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer min-h-[122px] overflow-hidden ${
             activeSubTab === 'ENV_PARAMS'
               ? 'bg-sky-50/90 border-sky-400 ring-2 ring-sky-300 shadow-md'
               : 'bg-white hover:bg-sky-50/30 border-slate-200/90 hover:border-sky-300 shadow-xs hover:shadow-sm'
           }`}
         >
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-sky-500/20 group-hover:scale-105 transition-transform">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-sky-500/20 group-hover:scale-105 transition-transform">
               <Sliders size={22} />
             </div>
             <div>
@@ -429,19 +480,35 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
                   Ngưỡng Canh tác
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-1 line-clamp-1">
+              <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
                 Thiết lập dải độ ẩm đất, nhiệt độ, độ ẩm không khí và cường độ ánh sáng tối ưu cho cây trồng.
               </p>
             </div>
           </div>
           <div className="mt-3 sm:mt-0 flex items-center justify-between sm:justify-end gap-3 pl-16 sm:pl-0">
             <span className="text-xs font-semibold text-sky-700">
-              4 Chỉ số Mục tiêu
+              Theo dữ liệu Node
             </span>
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-sky-600 group-hover:bg-sky-700 shadow-xs transition-all">
-              Mở thẻ <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
+          </button>
+
+          {/* Tab 4: Lịch tưới */}
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('SCHEDULES')}
+            className={`group px-3.5 sm:px-4 py-2.5 rounded-t-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap border-t-2 border-x ${
+              activeSubTab === 'SCHEDULES'
+                ? 'bg-white text-amber-950 border-t-amber-500 border-slate-300/80 shadow-xs z-10 -mb-[1px]'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-300/60 border-t-transparent border-transparent'
+            }`}
+          >
+            <Calendar size={15} className={activeSubTab === 'SCHEDULES' ? 'text-amber-600' : 'text-slate-500'} />
+            <span>Lịch tưới 3 Ca & Quy tắc Tự động</span>
+            <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md ${
+              activeSubTab === 'SCHEDULES' ? 'bg-amber-100 text-amber-800' : 'bg-slate-300/70 text-slate-600'
+            }`}>
+              {schedules.length + autoRules.length} Lịch & Luật
             </span>
-          </div>
+          </button>
         </div>
 
         {/* 4. Lịch tưới & Auto */}
@@ -450,14 +517,14 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
           tabIndex={0}
           onClick={() => setActiveSubTab('SCHEDULES')}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setActiveSubTab('SCHEDULES'); }}
-          className={`group flex flex-col sm:flex-row sm:items-center justify-between p-4.5 rounded-2xl border transition-all cursor-pointer ${
+          className={`group relative flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer min-h-[122px] overflow-hidden ${
             activeSubTab === 'SCHEDULES'
               ? 'bg-amber-50/90 border-amber-400 ring-2 ring-amber-300 shadow-md'
               : 'bg-white hover:bg-amber-50/30 border-slate-200/90 hover:border-amber-300 shadow-xs hover:shadow-sm'
           }`}
         >
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-amber-500/20 group-hover:scale-105 transition-transform">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-amber-500/20 group-hover:scale-105 transition-transform">
               <Calendar size={22} />
             </div>
             <div>
@@ -469,7 +536,7 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
                   {schedules.length + autoRules.length} Lịch & Luật
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-1 line-clamp-1">
+              <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
                 Lịch tưới Sáng-Trưa-Chiều đồng bộ VietGAP kèm các bộ luật kích hoạt rơ-le theo cảm biến thực tế.
               </p>
             </div>
@@ -485,104 +552,8 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
         </div>
       </div>
 
-      {/* MODAL / FLOATING CARD OVERLAY (Bấm ra ngoài thẻ thì thẻ sẽ tắt) */}
-      {activeSubTab !== null && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
-          onClick={() => setActiveSubTab(null)}
-        >
-          <div
-            className="bg-white rounded-3xl shadow-2xl max-w-5xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 animate-in zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Card Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 border-b border-slate-200 bg-slate-50/90">
-              <div className="flex items-center gap-3">
-                <div className={`p-2.5 rounded-2xl text-white shadow-xs ${
-                  activeSubTab === 'ALERTS' ? 'bg-rose-600' :
-                  activeSubTab === 'ACTUATORS' ? 'bg-[#119653]' :
-                  activeSubTab === 'ENV_PARAMS' ? 'bg-sky-600' : 'bg-amber-600'
-                }`}>
-                  {activeSubTab === 'ALERTS' && <ShieldAlert size={20} />}
-                  {activeSubTab === 'ACTUATORS' && <Power size={20} />}
-                  {activeSubTab === 'ENV_PARAMS' && <Sliders size={20} />}
-                  {activeSubTab === 'SCHEDULES' && <Calendar size={20} />}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-bold text-slate-900">
-                      {activeSubTab === 'ALERTS' && 'Trung tâm Cảnh báo Zone & An toàn Vi khí hậu'}
-                      {activeSubTab === 'ACTUATORS' && 'Bảng Điều khiển Rơ-le Chấp hành Trực tiếp'}
-                      {activeSubTab === 'ENV_PARAMS' && 'Cấu hình Dải Vi khí hậu Mục tiêu (Set Parameters)'}
-                      {activeSubTab === 'SCHEDULES' && 'Lịch Tưới 3 Ca & Bộ luật Tự động hóa'}
-                    </h3>
-                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
-                      {scopeLabel}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {activeSubTab === 'ALERTS' && 'Quản lý ngưỡng và lịch sử cảnh báo an toàn.'}
-                    {activeSubTab === 'ACTUATORS' && 'Bật/tắt thủ công thiết bị chấp hành LoRa có Failsafe.'}
-                    {activeSubTab === 'ENV_PARAMS' && 'Thiết lập chỉ số môi trường mục tiêu cho vụ trồng.'}
-                    {activeSubTab === 'SCHEDULES' && 'Đồng bộ lịch tưới và quy tắc kích hoạt cảm biến.'}
-                  </p>
-                </div>
-              </div>
-
-              {/* Quick Tab Switcher & Close Button */}
-              <div className="flex items-center gap-2 self-end sm:self-center">
-                <div className="hidden md:flex items-center bg-white border border-slate-200 rounded-xl p-1 gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setActiveSubTab('ALERTS')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                      activeSubTab === 'ALERTS' ? 'bg-rose-600 text-white' : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    Cảnh báo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSubTab('ACTUATORS')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                      activeSubTab === 'ACTUATORS' ? 'bg-[#119653] text-white' : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    Rơ-le ({actuators.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSubTab('ENV_PARAMS')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                      activeSubTab === 'ENV_PARAMS' ? 'bg-sky-600 text-white' : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    Vi khí hậu
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSubTab('SCHEDULES')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                      activeSubTab === 'SCHEDULES' ? 'bg-amber-600 text-white' : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    Lịch tưới
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveSubTab(null)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
-                  title="Đóng thẻ (hoặc bấm ra ngoài)"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-            </div>
-
-            {/* Modal Card Content Body */}
-            <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4">
+      {/* Browser Tab Viewport Content Container */}
+      <div className="bg-white border-x border-b border-slate-300/80 rounded-b-2xl p-4 sm:p-6 shadow-sm min-h-[440px] space-y-4">
               {activeSubTab === 'ALERTS' && (
                 <ZoneAlertCenter
                   scopeLevel={scopeLevel}
@@ -668,11 +639,45 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
                         seasonStartDate="2026-10-15"
                         seasonDurationDays={45}
                         readOnly={false}
-                        onSaveZoneSchedule={(saved) => {
-                          setNotification({
-                            type: 'success',
-                            message: `Đã lưu thành công lịch tưới ${saved.seasonDurationDays} ngày riêng cho Zone "${saved.zoneName}"! Cấu hình này độc lập và không làm thay đổi thư viện chuẩn của hệ thống.`
-                          });
+                        onSaveZoneSchedule={async (saved) => {
+                          const targetZoneId = saved.zoneId || zoneId;
+                          const defaultActuator = actuators.find(actuator => (actuator.relayChannel ?? 1) === 1) || actuators[0];
+                          if (!targetZoneId || !defaultActuator) {
+                            setNotification({ type: 'error', message: 'Zone chưa có actuator kênh 1 để gắn lịch.' });
+                            return;
+                          }
+
+                          const overriddenSessions = Object.values(saved.dayOverrides || {}).flat();
+                          const sourceSessions = overriddenSessions.length > 0
+                            ? overriddenSessions
+                            : (saved.sessions?.length ? saved.sessions : (activePlan?.sessions || []));
+                          const sessions = Array.from(new Map(sourceSessions
+                            .filter(session => session.enabled && /^\d{1,2}:\d{2}$/.test(session.startTime))
+                            .map(session => [`${session.title}|${session.startTime}`, session]))
+                            .values());
+                          // Calendar sessions are the source of truth.  Matching by
+                          // display name left stale Cron rows behind when a title
+                          // changed (e.g. "Hạ nhiệt" vs "Giảm nhiệt"). Replace the
+                          // zone's calendar rows atomically from the user's point
+                          // of view so time, title and duration stay in sync.
+                          const existingZoneSchedules = schedules.filter(schedule => schedule.zoneId === targetZoneId);
+                          await Promise.all(existingZoneSchedules.map(schedule =>
+                            controlService.archiveSchedule(targetZoneId, schedule.scheduleId)
+                          ));
+                          await Promise.all(sessions.map(session => {
+                            const [hour, minute] = session.startTime.split(':').map(Number);
+                            return controlService.createSeasonSchedule(targetZoneId, {
+                              name: session.title,
+                              actuatorId: defaultActuator.actuatorId,
+                              cronExpression: `${minute} ${hour} * * *`,
+                              durationSeconds: Math.max(1, Math.round(session.durationMinutes * 60)),
+                              enableRainDelay: true,
+                              rainThresholdPercent: 70,
+                              isActive: true,
+                            });
+                          }));
+                          await loadScopedData();
+                          setNotification({ type: 'success', message: `Đã lưu ${sessions.length} ca tưới vào backend, mặc định actuator kênh 1.` });
                         }}
                         onResetToTemplate={() => {
                           setNotification({
@@ -757,20 +762,7 @@ export const CF3ControlSection: React.FC<CF3ControlSectionProps> = ({
                   </div>
                 </div>
               )}
-            </div>
-
-            {/* Modal Card Footer */}
-            <div className="flex items-center justify-between px-6 py-3 border-t border-slate-200 bg-slate-50/90 text-xs text-slate-500">
-              <span className="italic flex items-center gap-1.5">
-                <Info size={14} className="text-slate-400" /> Nhấp vào vùng tối bên ngoài hoặc phím ESC để đóng thẻ
-              </span>
-              <Button variant="outline" size="sm" onClick={() => setActiveSubTab(null)}>
-                Đóng thẻ
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      </div>
 
 
       {/* MODAL: Sync Schedule from Crop Library */}

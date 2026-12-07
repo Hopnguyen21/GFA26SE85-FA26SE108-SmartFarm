@@ -36,6 +36,8 @@ public sealed class DeploymentRequest : AuditableEntity
     public DeploymentRequestStatus Status { get; set; }
     public string RequiredParametersCsv { get; set; } = string.Empty;
     public string? OwnerNotes { get; set; }
+    /// <summary>Immutable JSON snapshot of the owner-side IoT estimation inputs and result.</summary>
+    public string? EstimateSnapshotJson { get; set; }
     public string? FailureCode { get; set; }
     public string? FailureDescription { get; set; }
     public DateTime? SubmittedAtUtc { get; set; }
@@ -108,8 +110,8 @@ public sealed class Gateway : AuditableEntity
 {
     public Guid FarmId { get; set; }
     public Farm Farm { get; set; } = null!;
-    public Guid DeploymentRequestId { get; set; }
-    public DeploymentRequest DeploymentRequest { get; set; } = null!;
+    public Guid? DeploymentRequestId { get; set; }
+    public DeploymentRequest? DeploymentRequest { get; set; }
     public string MacAddress { get; set; } = string.Empty;
     public string GatewaySerial { get; set; } = string.Empty;
     public string FrequencyBand { get; set; } = string.Empty;
@@ -164,6 +166,13 @@ public sealed class FirmwareJob : AuditableEntity
     public string? ArtifactSha256 { get; set; }
     public DateTime ScheduledAtUtc { get; set; }
     public FirmwareJobStatus Status { get; set; } = FirmwareJobStatus.Scheduled;
+    public string? CommandId { get; set; }
+    public int AttemptCount { get; set; }
+    public DateTime? CommandSentAtUtc { get; set; }
+    public DateTime? StartedAtUtc { get; set; }
+    public DateTime? FinishedAtUtc { get; set; }
+    public string? ErrorCode { get; set; }
+    public string? ErrorMessage { get; set; }
 }
 
 public sealed class FirmwareRelease : AuditableEntity
@@ -228,6 +237,7 @@ public sealed class Device : AuditableEntity
     public Farm Farm { get; set; } = null!;
     public Guid GatewayId { get; set; }
     public Gateway Gateway { get; set; } = null!;
+    public int? LoRaAddress { get; set; }
     public Guid DeploymentRequestId { get; set; }
     public DeploymentRequest DeploymentRequest { get; set; } = null!;
     public Guid? ZoneId { get; set; }
