@@ -140,10 +140,17 @@ class FarmerModel {
     }
 
     final permissionsList = <String>['CAN_LOG_DIARY'];
-    final zoneAccess = json['zoneAccess'] as List<dynamic>?;
-    final rawPerms = json['permissions'] as List<dynamic>?;
-    if ((zoneAccess != null &&
-            zoneAccess.any((z) => z['canControl'] == true)) ||
+    final rawZoneAccess = json['zoneAccess'];
+    final zoneAccess = rawZoneAccess is List
+        ? rawZoneAccess
+              .whereType<Map>()
+              .map((z) => Map<String, dynamic>.from(z))
+              .toList(growable: false)
+        : const <Map<String, dynamic>>[];
+    final rawPerms = json['permissions'] is List
+        ? json['permissions'] as List
+        : null;
+    if (zoneAccess.any((z) => z['canControl'] == true) ||
         (rawPerms != null && rawPerms.contains('CAN_CONTROL_PUMP')) ||
         json['canControl'] == true) {
       permissionsList.add('CAN_CONTROL_PUMP');
@@ -173,7 +180,7 @@ class FarmerModel {
       }(),
       assignedZoneNames: const [],
       zoneAccess: [
-        for (final z in zoneAccess ?? const [])
+        for (final z in zoneAccess)
           ZoneAccessItem(
             zoneId: z['zoneId']?.toString() ?? '',
             canControl: z['canControl'] == true,
@@ -216,6 +223,8 @@ class FieldModel {
     final geo = parseGeoJsonPolygon(
       json['BoundaryGeoJson'] ?? json['boundaryGeoJson'],
     );
+    final soil =
+        (json['SoilType'] ?? json['soilType'])?.toString().trim() ?? '';
 
     return FieldModel(
       fieldId: json['FieldId']?.toString() ?? json['fieldId']?.toString() ?? '',
@@ -224,10 +233,7 @@ class FieldModel {
           json['farmId']?.toString() ??
           defaultFarmId,
       name: json['Name']?.toString() ?? json['name']?.toString() ?? 'Lô đất',
-      description:
-          json['SoilType']?.toString() ??
-          json['soilType']?.toString() ??
-          'Đất đỏ bazan màu mỡ',
+      description: soil.isEmpty ? 'Chưa ghi nhận loại đất' : soil,
       areaM2: ((json['AreaM2'] ?? json['areaM2']) as num?)?.toDouble() ?? 0.0,
       polygon: geo.points,
       boundaryProblem: geo.problem,

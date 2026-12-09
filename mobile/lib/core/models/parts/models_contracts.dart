@@ -452,6 +452,10 @@ class BusinessParameters {
 /// Hóa đơn thu phí theo hợp đồng Zone.
 class BillModel {
   static final _renewalCode = RegExp(r'^GH-[0-9]{6}-[0-9A-F]{6}$');
+  static final _renewalMetadata = RegExp(
+    r'\s*\[RENEW_PACKAGE:\{.*\}\](?:\s*\[RENEWED_APPLIED\])?\s*$',
+    dotAll: true,
+  );
   final bool isRenewal;
   final String id;
   final String billCode;
@@ -502,6 +506,7 @@ class BillModel {
   factory BillModel.fromJson(Map<String, dynamic> j) {
     double d(dynamic v) => (v as num?)?.toDouble() ?? 0;
     final billCode = j['billCode']?.toString() ?? '';
+    final notes = j['notes']?.toString();
     final rawStatus = j['status'];
     final status = rawStatus is int
         ? (rawStatus >= 0 && rawStatus < _statusByIndex.length
@@ -509,7 +514,10 @@ class BillModel {
               : 'Draft')
         : (rawStatus?.toString() ?? 'Draft');
     return BillModel(
-      isRenewal: _renewalCode.hasMatch(billCode),
+      isRenewal:
+          j['isRenewal'] == true ||
+          _renewalCode.hasMatch(billCode) ||
+          _renewalMetadata.hasMatch(notes ?? ''),
       id: j['id']?.toString() ?? '',
       billCode: billCode,
       contractId: j['contractId']?.toString() ?? '',
@@ -523,12 +531,15 @@ class BillModel {
       dueDate: DateTime.tryParse(j['dueDate']?.toString() ?? ''),
       paidDate: DateTime.tryParse(j['paidDate']?.toString() ?? '')?.toLocal(),
       paymentMethod: j['paymentMethod']?.toString(),
-      notes: j['notes']?.toString(),
+      notes: notes,
       createdByName: j['createdByName']?.toString() ?? '',
     );
   }
 
   bool get isCancelled => status == 'Cancelled';
+
+  String get displayNotes =>
+      (notes ?? '').replaceFirst(_renewalMetadata, '').trim();
 
   /// Còn nợ và chưa hủy: kỹ thuật viên có thể thu tiền.
   bool get canCollect =>

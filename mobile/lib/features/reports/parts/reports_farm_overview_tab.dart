@@ -680,14 +680,19 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Tỷ lệ hoàn thành: ${taskCompletion.toStringAsFixed(0)}%',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                    Expanded(
+                      child: Text(
+                        'Tỷ lệ hoàn thành: ${taskCompletion.toStringAsFixed(0)}%',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF0F172A),
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       '$taskApproved / $taskTotal công việc',
                       style: const TextStyle(

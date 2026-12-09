@@ -460,4 +460,23 @@ void main() {
     expect(payOSStatusLabel('expired'), 'Hết hạn');
     expect(payOSStatusLabel('LA_LUNG'), 'Không rõ trạng thái');
   });
+
+  test('hóa đơn gia hạn BILL nhận diện metadata và giữ ghi chú nghiệp vụ', () {
+    const notes =
+        'Gia hạn gói dịch vụ. [RENEW_PACKAGE:{"DurationMonths":12}] [RENEWED_APPLIED]';
+    final bill = BillModel.fromJson({
+      'billCode': 'BILL-202612-123',
+      'notes': notes,
+    });
+    expect(bill.isRenewal, isTrue);
+    expect(bill.notes, notes);
+    expect(bill.displayNotes, 'Gia hạn gói dịch vụ.');
+    expect(
+      BillModel.fromJson({
+        'billCode': 'BILL-202612-456',
+        'notes': 'Hóa đơn đặt cọc',
+      }).isRenewal,
+      isFalse,
+    );
+  });
 }

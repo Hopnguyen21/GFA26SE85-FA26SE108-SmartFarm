@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -87,10 +88,7 @@ class SmartFarmApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       locale: const Locale('vi', 'VN'),
-      supportedLocales: const [
-        Locale('vi', 'VN'),
-        Locale('en', 'US'),
-      ],
+      supportedLocales: const [Locale('vi', 'VN'), Locale('en', 'US')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
@@ -186,7 +184,8 @@ class _AppEntryPointState extends State<AppEntryPoint> {
   Future<void> _restoreSession() async {
     final restored = await ApiService.loadSavedTokens();
     if (!mounted) return;
-    if (restored) _startSession(); // đặt vai trò trước khi dựng thanh điều hướng
+    if (restored)
+      _startSession(); // đặt vai trò trước khi dựng thanh điều hướng
     setState(() => _isCheckingAuth = false);
   }
 
@@ -210,12 +209,7 @@ class _AppEntryPointState extends State<AppEntryPoint> {
   @override
   Widget build(BuildContext context) {
     if (_isCheckingAuth) {
-      return const Scaffold(
-        backgroundColor: Color(0xFF0B5E56),
-        body: Center(
-          child: CircularProgressIndicator(color: Color(0xFF10B981)),
-        ),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (!ApiService.isAuthenticated) {
       return LoginScreen(onLoginSuccess: _onLoginSuccess);
@@ -235,20 +229,29 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   int _currentIndex = 0;
 
   ValueNotifier<String?>? _commandAlert;
+  bool _notificationInboxOpen = false;
 
   @override
   void initState() {
     super.initState();
     PushNotificationService.syncBackgroundMonitor();
     PushNotificationService.incomingPushTick.addListener(_onIncomingPush);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onIncomingPush());
   }
 
   void _onIncomingPush() {
-    if (!mounted) return;
+    if (!mounted || !PushNotificationService.consumeNotificationTap()) return;
     final p = Provider.of<FarmProvider>(context, listen: false);
-    if (p.isApiConnected && !p.isLoadingApi) {
-      p.fetchFromApi();
-    }
+    unawaited(p.fetchNotifications());
+    if (_notificationInboxOpen) return;
+    _notificationInboxOpen = true;
+    unawaited(
+      Navigator.of(context)
+          .push<void>(
+            MaterialPageRoute(builder: (_) => const AlertsTasksScreen()),
+          )
+          .whenComplete(() => _notificationInboxOpen = false),
+    );
   }
 
   @override
@@ -312,7 +315,11 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   // Trang chủ Nông dân chuyển tab qua callback để các lối tắt (GIS, cảnh báo) dùng đúng thanh điều hướng.
   List<Widget> get _farmerScreens => [
     FarmerDashboardScreen(
-      onSelectTab: (i) => setState(() => _currentIndex = i),
+      onSelectTab: (i) {
+        setState(() => _currentIndex = i);
+        GISMapScreen.isTabActive.value = i == 2;
+        if (i == 2) GISMapScreen.refreshSignal.value++;
+      },
     ),
     const CropProfilesScreen(),
     const GISMapScreen(),
@@ -339,7 +346,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     return PopScope(
       canPop: safeIndex == 0,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _currentIndex = 0);
+        if (!didPop) {
+          setState(() => _currentIndex = 0);
+          GISMapScreen.isTabActive.value = false;
+        }
       },
       child: Scaffold(
         body: Column(
@@ -412,6 +422,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           onDestinationSelected: (index) {
             AppHaptics.selection();
             setState(() => _currentIndex = index);
+            // Owner & Farmer đều đặt tab Bản Đồ ở vị trí 2: bật đồng bộ sống 5s và làm mới ngay khi chuyển vào.
+            final mapActive = !isTech && index == 2;
+            GISMapScreen.isTabActive.value = mapActive;
+            if (mapActive) {
+              GISMapScreen.refreshSignal.value++;
+            }
           },
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           destinations: isTech
@@ -436,14 +452,18 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                     icon: Badge(
                       isLabelVisible: unreadNotifications > 0,
                       label: Text(
-                        unreadNotifications > 99 ? '99+' : '$unreadNotifications',
+                        unreadNotifications > 99
+                            ? '99+'
+                            : '$unreadNotifications',
                       ),
                       child: const Icon(Icons.notifications_outlined),
                     ),
                     selectedIcon: Badge(
                       isLabelVisible: unreadNotifications > 0,
                       label: Text(
-                        unreadNotifications > 99 ? '99+' : '$unreadNotifications',
+                        unreadNotifications > 99
+                            ? '99+'
+                            : '$unreadNotifications',
                       ),
                       child: const Icon(
                         Icons.notifications,
@@ -499,7 +519,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                   ),
                   const NavigationDestination(
                     icon: Icon(Icons.map_outlined),
-                    selectedIcon: Icon(Icons .map, color: Color(0xFF0B5E56)),
+                    selectedIcon: Icon(Icons.map, color: Color(0xFF0B5E56)),
                     label: 'Bản Đồ',
                   ),
                   NavigationDestination(

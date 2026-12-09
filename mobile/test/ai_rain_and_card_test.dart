@@ -243,7 +243,7 @@ void main() {
     }
 
     Future<void> openSensors(WidgetTester t) async {
-      await t.tap(find.textContaining('thông số vi khí hậu'));
+      await t.tap(find.textContaining('thông số có số đo mới'));
       await settle(t);
     }
 

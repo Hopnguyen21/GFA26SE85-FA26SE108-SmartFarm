@@ -19,9 +19,15 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF0B5E56), Color(0xFF0B4637), Color(0xFF047857)],
+          colors: [AppColors.farmCanvas, Color(0xFFCFF4E2)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
+        ),
+        image: const DecorationImage(
+          image: AssetImage('assets/images/farm-header.jpg'),
+          fit: BoxFit.cover,
+          alignment: Alignment.bottomCenter,
+          colorFilter: ColorFilter.mode(Color(0xDAEBFAF2), BlendMode.srcOver),
         ),
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
@@ -42,7 +48,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
               const Icon(
                 Icons.place_outlined,
                 size: 14,
-                color: Color(0xFF6EE7B7),
+                color: AppColors.primaryDark,
               ),
               const SizedBox(width: 4),
               Expanded(
@@ -52,7 +58,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
-                    color: Color(0xFFD1FAE5),
+                    color: Color(0xFF315951),
                   ),
                 ),
               ),
@@ -62,9 +68,9 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
           OutlinedButton.icon(
             onPressed: provider.isLoadingApi ? null : () => _sync(provider),
             style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
-              backgroundColor: Colors.white.withValues(alpha: 0.12),
+              foregroundColor: AppColors.ink,
+              side: BorderSide(color: const Color(0xFFAFDBC9)),
+              backgroundColor: const Color(0xFFF3FCF7),
               minimumSize: const Size(0, 44),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -76,7 +82,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                     height: 14,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Colors.white,
+                      color: AppColors.ink,
                     ),
                   )
                 : const Icon(Icons.sync_rounded, size: 16),
@@ -91,7 +97,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
             style: const TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w900,
-              color: Colors.white,
+              color: AppColors.ink,
             ),
           ),
           const SizedBox(height: 4),
@@ -102,7 +108,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
             style: const TextStyle(
               fontSize: 12.5,
               height: 1.45,
-              color: Color(0xFFD1FAE5),
+              color: Color(0xFF315951),
             ),
           ),
           const SizedBox(height: 14),
@@ -115,7 +121,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                   'Việc cần làm',
                   '$todoCount',
                   Icons.assignment_outlined,
-                  Colors.white,
+                  AppColors.ink,
                   suffix: overdueCount > 0 ? '$overdueCount quá hạn' : null,
                   onTap: () => _rebuild(() => _filter = _TaskFilter.todo),
                 ),
@@ -126,7 +132,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                   'Chờ chủ duyệt',
                   '$reviewCount',
                   Icons.schedule,
-                  const Color(0xFFFDE68A),
+                  const Color(0xFF8C450E),
                   onTap: () => _rebuild(() => _filter = _TaskFilter.review),
                 ),
               ),
@@ -140,7 +146,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                   'Cảnh báo mở',
                   '$alertCount',
                   Icons.shield_outlined,
-                  alertCount > 0 ? const Color(0xFFFDA4AF) : Colors.white,
+                  alertCount > 0 ? const Color(0xFF9F1239) : AppColors.ink,
                   onTap: () => _openAlertsTasks(1),
                 ),
               ),
@@ -150,7 +156,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                   'Zone phụ trách',
                   '$zoneCount',
                   Icons.eco_outlined,
-                  Colors.white,
+                  AppColors.ink,
                   onTap: () {
                     // Cuộn tới danh sách khu vực ngay trên trang này.
                     final ctx = _zonesKey.currentContext;
@@ -188,15 +194,15 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
     if (zones.isEmpty) {
       return const Text(
         'Bạn chưa được giao khu vực nào. Liên hệ chủ trang trại để được phân công.',
-        style: TextStyle(fontSize: 12, color: Colors.white70),
+        style: TextStyle(fontSize: 12, color: AppColors.ink),
       );
     }
     final open = _heroZonesOpen;
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.14),
+        color: const Color(0xFFF3FCF7),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+        border: Border.all(color: const Color(0xFFAFDBC9)),
       ),
       child: Column(
         children: [
@@ -208,7 +214,11 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               child: Row(
                 children: [
-                  const Icon(Icons.eco_outlined, size: 18, color: Colors.white),
+                  const Icon(
+                    Icons.eco_outlined,
+                    size: 18,
+                    color: AppColors.ink,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -216,13 +226,13 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                        color: AppColors.ink,
                       ),
                     ),
                   ),
                   Icon(
                     open ? Icons.expand_less : Icons.expand_more,
-                    color: Colors.white,
+                    color: AppColors.ink,
                   ),
                 ],
               ),
@@ -255,7 +265,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                                 style: const TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
-                                  color: Colors.white,
+                                  color: AppColors.ink,
                                 ),
                               ),
                             ),
@@ -268,7 +278,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontSize: 12,
-                                    color: Colors.white70,
+                                    color: AppColors.ink,
                                   ),
                                 ),
                               ),
@@ -290,16 +300,16 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.2),
+        color: const Color(0xFFAFDBC9),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+        border: Border.all(color: const Color(0xFFAFDBC9)),
       ),
       child: Text(
         text,
         style: const TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.bold,
-          color: Colors.white,
+          color: AppColors.ink,
           letterSpacing: 0.4,
         ),
       ),
@@ -320,9 +330,9 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.12),
+          color: const Color(0xFFF3FCF7),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+          border: Border.all(color: const Color(0xFFAFDBC9)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -337,11 +347,11 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFFD1FAE5),
+                      color: Color(0xFF315951),
                     ),
                   ),
                 ),
-                Icon(icon, size: 15, color: Colors.white),
+                Icon(icon, size: 15, color: AppColors.ink),
               ],
             ),
             const SizedBox(height: 2),
@@ -413,9 +423,9 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.15),
+        color: const Color(0xFFF3FCF7),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+        border: Border.all(color: const Color(0xFFAFDBC9)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -434,7 +444,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFFA7F3D0),
+                    color: Color(0xFF315951),
                   ),
                 ),
               ),
@@ -442,7 +452,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                 child: Text(
                   condition,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: Colors.white),
+                  style: const TextStyle(fontSize: 12, color: AppColors.ink),
                 ),
               ),
             ],
@@ -460,7 +470,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                     style: const TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w900,
-                      color: Colors.white,
+                      color: AppColors.ink,
                     ),
                   ),
                 ),
@@ -538,18 +548,18 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 12, color: const Color(0xFF7DD3FC)),
+        Icon(icon, size: 12, color: const Color(0xFF036996)),
         const SizedBox(width: 4),
         Text(
           '$label: ',
-          style: const TextStyle(fontSize: 12, color: Color(0xFFD1FAE5)),
+          style: const TextStyle(fontSize: 12, color: Color(0xFF315951)),
         ),
         Text(
           value,
           style: const TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
       ],
@@ -1091,13 +1101,20 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
               ),
             ),
           ),
-          InkWell(
-            onTap: () => _rebuild(() => _feedback = null),
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-              alignment: Alignment.center,
-              child: Icon(Icons.close, size: 16, color: fg),
+          Semantics(
+            button: true,
+            label: 'Đóng thông báo',
+            child: Tooltip(
+              message: 'Đóng thông báo',
+              child: InkWell(
+                onTap: () => _rebuild(() => _feedback = null),
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                  alignment: Alignment.center,
+                  child: Icon(Icons.close, size: 16, color: fg),
+                ),
+              ),
             ),
           ),
         ],

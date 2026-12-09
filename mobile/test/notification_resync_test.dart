@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -130,5 +131,28 @@ void main() {
     expect(provider.notifications.length, 101);
     expect(provider.notifications.last.notificationId, 'older-unread');
     expect(provider.unreadNotificationCount, 1);
+  });
+
+  test('lỗi tải cũ không ghi đè sau khi xóa thông báo thành công', () async {
+    final provider = await loaded(deleteFails: false);
+    addTearDown(provider.dispose);
+    final oldLoad = Completer<http.Response>();
+    final started = Completer<void>();
+    handler = (request) async {
+      if (request.method == 'GET') {
+        started.complete();
+        return oldLoad.future;
+      }
+      return json({'deletedCount': 2});
+    };
+    final refresh = provider.fetchNotifications();
+    await started.future;
+    expect(await provider.deleteAllReadNotifications(), 2);
+    oldLoad.complete(json({'message': 'mất kết nối'}, 500));
+    await refresh;
+    expect(provider.notifications.map((notice) => notice.notificationId), [
+      'a',
+    ]);
+    expect(provider.notificationsError, isNull);
   });
 }

@@ -113,20 +113,21 @@ extension _IrrigationCalendarScreenStateDayDetail
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Đóng'),
             ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0284C7),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+            if (_canEditSchedule)
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0284C7),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _showEditDayBottomSheet(context, day, stage);
+                },
+                child: const Text('Chỉnh Sửa Ca'),
               ),
-              onPressed: () {
-                Navigator.pop(ctx);
-                _showEditDayBottomSheet(context, day, stage);
-              },
-              child: const Text('Chỉnh Sửa Ca'),
-            ),
           ],
         );
       },

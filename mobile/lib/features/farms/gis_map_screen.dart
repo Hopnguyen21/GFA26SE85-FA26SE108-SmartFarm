@@ -1,3 +1,5 @@
+import '../../core/theme/app_theme.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
@@ -15,11 +17,18 @@ import '../zones/zone_detail_screen.dart';
 class GISMapScreen extends StatefulWidget {
   const GISMapScreen({super.key});
 
+  /// Tăng khi người dùng chuyển sang tab Bản Đồ để đồng bộ lại ranh giới, Node và telemetry tức thì.
+  static final ValueNotifier<int> refreshSignal = ValueNotifier<int>(0);
+
+  /// `true` khi tab Bản Đồ đang hiển thị trên màn hình (chỉ chạy vòng đồng bộ sống khi tab đang mở).
+  static final ValueNotifier<bool> isTabActive = ValueNotifier<bool>(false);
+
   @override
   State<GISMapScreen> createState() => _GISMapScreenState();
 }
 
-class _GISMapScreenState extends State<GISMapScreen> {
+class _GISMapScreenState extends State<GISMapScreen>
+    with WidgetsBindingObserver {
   final MapController _mapController = MapController();
   String _mapType = 'osm';
   String? _selectedZoneId;
@@ -30,27 +39,158 @@ class _GISMapScreenState extends State<GISMapScreen> {
   // Node thiết bị đã chấm toạ độ (GET /zones/{id}/devices/map-locations) của mọi Zone có ranh giới.
   List<MapNodeMarker> _nodes = const [];
   String _nodesKey = '';
+  int _nodesSeq = 0;
   bool _nodesFailed = false;
+  bool _manualRefreshing = false;
+  List<ZoneModel> _lastZones = const [];
+  Timer? _livePollTimer;
+  int _livePollTick = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    GISMapScreen.refreshSignal.addListener(_onTabActivated);
+    GISMapScreen.isTabActive.addListener(_syncLivePollTimer);
+    _syncLivePollTimer();
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    GISMapScreen.refreshSignal.removeListener(_onTabActivated);
+    GISMapScreen.isTabActive.removeListener(_syncLivePollTimer);
+    _livePollTimer?.cancel();
     _mapController.dispose();
     super.dispose();
   }
 
-  /// Tải node khi danh sách Zone có ranh giới đổi; lỗi/không có quyền thì bản đồ vẫn hiện ranh giới, chỉ báo "chưa tải được node".
-  void _syncNodes(List<ZoneModel> zones) {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _syncLivePollTimer();
+      if (GISMapScreen.isTabActive.value && mounted) {
+        _forceRefreshMap(context.read<FarmProvider>(), _lastZones);
+      }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _livePollTimer?.cancel();
+      _livePollTimer = null;
+    }
+  }
+
+  void _syncLivePollTimer() {
+    if (!mounted) return;
+    if (GISMapScreen.isTabActive.value) {
+      if (_livePollTimer != null && _livePollTimer!.isActive) return;
+      _livePollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+        if (!mounted || !GISMapScreen.isTabActive.value) return;
+        final provider = context.read<FarmProvider>();
+        if (!provider.isApiConnected) return;
+        _livePollTick++;
+        // Mỗi 5 giây: cập nhật ngay vị trí/trạng thái Node và số đo mới nhất của các Zone.
+        if (_lastZones.isNotEmpty) {
+          _syncNodes(_lastZones, force: true);
+        }
+        unawaited(provider.refreshAllZonesTelemetry());
+        // Mỗi 10 giây (2 nhịp): đồng bộ lại danh sách/ranh giới Thửa đất & Zone từ backend (khi sửa trên Web).
+        if (_livePollTick % 2 == 0) {
+          unawaited(provider.fetchFromApi(force: true));
+        }
+      });
+    } else {
+      _livePollTimer?.cancel();
+      _livePollTimer = null;
+    }
+  }
+
+  void _onTabActivated() {
+    if (!mounted) return;
+    _syncLivePollTimer();
+    final provider = context.read<FarmProvider>();
+    _forceRefreshMap(provider, _lastZones);
+  }
+
+  Future<void> _forceRefreshMap(
+    FarmProvider provider,
+    List<ZoneModel> zones, {
+    bool showSpinner = false,
+  }) async {
+    if (showSpinner && mounted) {
+      setState(() => _manualRefreshing = true);
+    }
+    try {
+      final futures = <Future<void>>[];
+      if (provider.isApiConnected) {
+        futures.add(provider.fetchFromApi(force: true));
+        futures.add(provider.refreshAllZonesTelemetry());
+      }
+      if (zones.isNotEmpty) {
+        _syncNodes(zones, force: true);
+      }
+      if (futures.isNotEmpty) {
+        await Future.wait(futures);
+      }
+      // Nếu vừa tải được thêm Zone mới từ Web thì đồng bộ luôn Node cho danh sách Zone mới nhất.
+      if (mounted) {
+        final latestZones = provider.zones
+            .where((z) => z.polygon != null && z.polygon!.length >= 3)
+            .toList(growable: false);
+        if (latestZones.isNotEmpty) {
+          _syncNodes(latestZones, force: true);
+        }
+      }
+    } finally {
+      if (showSpinner && mounted) {
+        setState(() => _manualRefreshing = false);
+      }
+    }
+  }
+
+  /// Tải node nhanh theo cơ chế cache-first: nếu chưa có node trên màn hình thì vẽ ngay bản lưu đệm (<10ms),
+  /// sau đó tải song song dữ liệu sống từ backend và cập nhật mượt bằng sequence guard.
+  void _syncNodes(List<ZoneModel> zones, {bool force = false}) {
+    _lastZones = zones;
     final key = zones.map((z) => z.zoneId).join(',');
-    if (key == _nodesKey) return;
+    if (!force && key == _nodesKey) return;
     _nodesKey = key;
+    final seq = ++_nodesSeq;
     () async {
+      // 1. Vẽ tức thì từ cache khi mới mở bản đồ để không bị cảm giác chậm/trễ.
+      if (_nodes.isEmpty && zones.isNotEmpty) {
+        final cachedRows = await Future.wait(
+          zones.map((z) => OfflineGisCacheService.getCachedZoneNodes(z.zoneId)),
+        );
+        if (mounted && seq == _nodesSeq && _nodes.isEmpty) {
+          final cachedMarkers = <MapNodeMarker>[];
+          for (var i = 0; i < cachedRows.length; i++) {
+            final rows = cachedRows[i];
+            if (rows == null) continue;
+            final z = zones[i];
+            for (final r in rows) {
+              final m = MapNodeMarker.fromJson(
+                r,
+                zoneId: z.zoneId,
+                zoneName: z.name,
+              );
+              if (m != null) cachedMarkers.add(m);
+            }
+          }
+          if (cachedMarkers.isNotEmpty) {
+            setState(() => _nodes = cachedMarkers);
+          }
+        }
+      }
+
+      // 2. Tải mới song song từ máy chủ cho mọi Zone.
       var failed = false;
       final results = await Future.wait(
         zones.map((z) async {
           try {
             final locs = await FarmApi.getDeviceMapLocations(z.zoneId);
-            if (locs.isNotEmpty) {
-              await OfflineGisCacheService.cacheZoneNodes(z.zoneId, locs);
+            if (mounted && seq == _nodesSeq) {
+              unawaited(OfflineGisCacheService.cacheZoneNodes(z.zoneId, locs));
             }
             return locs;
           } catch (_) {
@@ -66,13 +206,18 @@ class _GISMapScreenState extends State<GISMapScreen> {
         }),
       );
       final all = <MapNodeMarker>[];
-      for (final rows in results) {
-        for (final r in rows) {
-          final m = MapNodeMarker.fromJson(r);
+      for (var i = 0; i < results.length; i++) {
+        final z = zones[i];
+        for (final r in results[i]) {
+          final m = MapNodeMarker.fromJson(
+            r,
+            zoneId: z.zoneId,
+            zoneName: z.name,
+          );
           if (m != null) all.add(m);
         }
       }
-      if (mounted && key == _nodesKey) {
+      if (mounted && seq == _nodesSeq) {
         setState(() {
           _nodes = all;
           _nodesFailed = failed;
@@ -187,18 +332,37 @@ class _GISMapScreenState extends State<GISMapScreen> {
     // Nếu đang chọn Zone: Ưu tiên đặt nhãn Zone được chọn trước với kích thước nổi bật
     if (_selectedZoneId != null) {
       final selected = zones.where((z) => z.zoneId == _selectedZoneId).toList();
-      if (selected.isNotEmpty && selected.first.polygon != null && selected.first.polygon!.isNotEmpty) {
-        place('z:${selected.first.zoneId}', [_centroid(selected.first.polygon!)], 96, 20);
+      if (selected.isNotEmpty &&
+          selected.first.polygon != null &&
+          selected.first.polygon!.isNotEmpty) {
+        place(
+          'z:${selected.first.zoneId}',
+          [_centroid(selected.first.polygon!)],
+          96,
+          20,
+        );
       }
       // Khi chọn: vẫn cho phép các zone khác hiển thị nhãn nếu không bị đè/trùng toạ độ
       for (final z in zones) {
-        if (z.zoneId == _selectedZoneId || z.polygon == null || z.polygon!.isEmpty) continue;
+        if (z.zoneId == _selectedZoneId ||
+            z.polygon == null ||
+            z.polygon!.isEmpty)
+          continue;
         place('z:${z.zoneId}', [_centroid(z.polygon!)], 68, 16);
       }
     } else if (_selectedFieldId != null) {
-      final selected = fields.where((f) => f.fieldId == _selectedFieldId).toList();
-      if (selected.isNotEmpty && selected.first.polygon != null && selected.first.polygon!.isNotEmpty) {
-        place('f:${selected.first.fieldId}', [_centroid(selected.first.polygon!)], 110, 30);
+      final selected = fields
+          .where((f) => f.fieldId == _selectedFieldId)
+          .toList();
+      if (selected.isNotEmpty &&
+          selected.first.polygon != null &&
+          selected.first.polygon!.isNotEmpty) {
+        place(
+          'f:${selected.first.fieldId}',
+          [_centroid(selected.first.polygon!)],
+          110,
+          30,
+        );
       }
     } else {
       // Khi chưa chọn: Đặt nhãn Zone với khoảng cách an toàn, tránh chồng chéo
@@ -384,146 +548,61 @@ class _GISMapScreenState extends State<GISMapScreen> {
     );
   }
 
-  void _showNodeDetailSheet(BuildContext context, MapNodeMarker node) {
-    showModalBottomSheet(
+  void _showNodeDetailSheet(
+    BuildContext context,
+    MapNodeMarker node,
+    List<ZoneModel> zones,
+    FarmProvider provider,
+  ) {
+    ZoneModel? targetZone;
+    if (node.zoneId.isNotEmpty) {
+      for (final z in zones) {
+        if (z.zoneId.toLowerCase() == node.zoneId.toLowerCase()) {
+          targetZone = z;
+          break;
+        }
+      }
+    }
+    if (targetZone == null) {
+      for (final z in zones) {
+        if (z.polygon != null && _inPolygon(node.point, z.polygon!)) {
+          targetZone = z;
+          break;
+        }
+      }
+    }
+
+    if (targetZone != null) {
+      setState(() {
+        _selectedZoneId = targetZone!.zoneId;
+        _selectedFieldId = null;
+      });
+      unawaited(provider.refreshZoneTelemetry(targetZone.zoneId));
+    }
+
+    showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: EdgeInsets.fromLTRB(
-          18,
-          16,
-          18,
-          16 + MediaQuery.of(ctx).padding.bottom,
-        ),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color:
-                        (node.status.toLowerCase() == 'online'
-                                ? const Color(0xFF059669)
-                                : const Color(0xFF64748B))
-                            .withValues(alpha: 0.15),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    node.type == 'ActuatorNode'
-                        ? Icons.water_drop
-                        : Icons.sensors,
-                    color: node.status.toLowerCase() == 'online'
-                        ? const Color(0xFF059669)
-                        : const Color(0xFF64748B),
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        node.label,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        node.type == 'ActuatorNode'
-                            ? 'Trạm điều khiển rơ-le / van'
-                            : 'Trạm cảm biến vi khí hậu',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: node.status.toLowerCase() == 'online'
-                        ? const Color(0xFFD1FAE5)
-                        : const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    switch (node.status.toLowerCase()) {
-                      'online' => 'Trực tuyến',
-                      'offline' => 'Mất kết nối',
-                      'provisioned' => 'Đã cấp phát',
-                      'decommissioned' => 'Đã ngừng dùng',
-                      '' => 'Chưa rõ',
-                      _ => node.status,
-                    },
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: node.status.toLowerCase() == 'online'
-                          ? const Color(0xFF065F46)
-                          : const Color(0xFF64748B),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Toạ độ định vị trên bản đồ:',
-                    style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${node.point.latitude.toStringAsFixed(6)}, ${node.point.longitude.toStringAsFixed(6)}',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontFamily: 'monospace',
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF334155),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+      builder: (ctx) => _GisNodeDetailSheet(
+        node: node,
+        zone: targetZone,
+        onOpenZone: targetZone == null
+            ? null
+            : () {
+                final z = targetZone!;
+                Navigator.of(ctx).pop();
+                final idx = provider.zones.indexWhere(
+                  (e) => e.zoneId == z.zoneId,
+                );
+                if (idx >= 0) provider.selectZone(idx);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => ZoneDetailScreen(zone: z)),
+                ).then((_) {
+                  if (mounted) _forceRefreshMap(provider, _lastZones);
+                });
+              },
       ),
     );
   }
@@ -708,8 +787,8 @@ class _GISMapScreenState extends State<GISMapScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        iconTheme: const IconThemeData(color: Colors.white),
+        backgroundColor: AppColors.farmCanvas,
+        iconTheme: const IconThemeData(color: AppColors.ink),
         title: provider.farms.length > 1
             ? InkWell(
                 onTap: () => _showFarmSelector(context, provider),
@@ -727,13 +806,13 @@ class _GISMapScreenState extends State<GISMapScreen> {
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                            color: AppColors.ink,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       const SizedBox(width: 4),
-                      const Icon(Icons.arrow_drop_down, color: Colors.white70),
+                      const Icon(Icons.arrow_drop_down, color: AppColors.ink),
                     ],
                   ),
                 ),
@@ -745,18 +824,37 @@ class _GISMapScreenState extends State<GISMapScreen> {
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: AppColors.ink,
                 ),
                 overflow: TextOverflow.ellipsis,
               ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.my_location, color: Colors.white),
+            icon: _manualRefreshing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.ink,
+                    ),
+                  )
+                : const Icon(Icons.refresh, color: AppColors.ink),
+            tooltip: 'Đồng bộ bản đồ ngay',
+            onPressed: _manualRefreshing
+                ? null
+                : () {
+                    AppHaptics.light();
+                    _forceRefreshMap(provider, zones, showSpinner: true);
+                  },
+          ),
+          IconButton(
+            icon: const Icon(Icons.my_location, color: AppColors.ink),
             tooltip: 'Căn giữa trang trại',
             onPressed: () => _fitAll(allPoints, center),
           ),
           PopupMenuButton<String>(
-            icon: const Icon(Icons.layers, color: Colors.white),
+            icon: const Icon(Icons.layers, color: AppColors.ink),
             tooltip: 'Loại bản đồ',
             onSelected: (v) {
               AppHaptics.selection();
@@ -798,6 +896,7 @@ class _GISMapScreenState extends State<GISMapScreen> {
                         _selectedZoneId = z.zoneId;
                         _selectedFieldId = null;
                       });
+                      unawaited(provider.refreshZoneTelemetry(z.zoneId));
                       return;
                     }
                   }
@@ -907,21 +1006,34 @@ class _GISMapScreenState extends State<GISMapScreen> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: f.fieldId == _selectedFieldId
-                                        ? const Color(0xFF0F172A).withValues(alpha: 0.95)
-                                        : const Color(0xFF0F172A).withValues(alpha: 0.85),
+                                        ? const Color(
+                                            0xFF0F172A,
+                                          ).withValues(alpha: 0.95)
+                                        : const Color(
+                                            0xFF0F172A,
+                                          ).withValues(alpha: 0.85),
                                     borderRadius: BorderRadius.circular(5),
                                     border: Border.all(
                                       color: f.fieldId == _selectedFieldId
                                           ? const Color(0xFF38BDF8)
                                           : Colors.white.withValues(alpha: 0.9),
-                                      width: f.fieldId == _selectedFieldId ? 1.6 : 0.8,
+                                      width: f.fieldId == _selectedFieldId
+                                          ? 1.6
+                                          : 0.8,
                                     ),
                                     boxShadow: [
                                       BoxShadow(
                                         color: f.fieldId == _selectedFieldId
-                                            ? const Color(0xFF0284C7).withValues(alpha: 0.45)
-                                            : Colors.black.withValues(alpha: 0.2),
-                                        blurRadius: f.fieldId == _selectedFieldId ? 8 : 4,
+                                            ? const Color(
+                                                0xFF0284C7,
+                                              ).withValues(alpha: 0.45)
+                                            : Colors.black.withValues(
+                                                alpha: 0.2,
+                                              ),
+                                        blurRadius:
+                                            f.fieldId == _selectedFieldId
+                                            ? 8
+                                            : 4,
                                         offset: const Offset(0, 1.5),
                                       ),
                                     ],
@@ -976,6 +1088,9 @@ class _GISMapScreenState extends State<GISMapScreen> {
                                     _selectedZoneId = z.zoneId;
                                     _selectedFieldId = null;
                                   });
+                                  unawaited(
+                                    provider.refreshZoneTelemetry(z.zoneId),
+                                  );
                                 },
                                 child: Container(
                                   padding: EdgeInsets.symmetric(
@@ -1004,8 +1119,12 @@ class _GISMapScreenState extends State<GISMapScreen> {
                                     boxShadow: [
                                       BoxShadow(
                                         color: z.zoneId == _selectedZoneId
-                                            ? const Color(0xFF059669).withValues(alpha: 0.25)
-                                            : Colors.black.withValues(alpha: 0.10),
+                                            ? const Color(
+                                                0xFF059669,
+                                              ).withValues(alpha: 0.25)
+                                            : Colors.black.withValues(
+                                                alpha: 0.10,
+                                              ),
                                         blurRadius: z.zoneId == _selectedZoneId
                                             ? 5
                                             : 2.5,
@@ -1044,41 +1163,47 @@ class _GISMapScreenState extends State<GISMapScreen> {
                     for (final n in _nodes)
                       Marker(
                         point: n.point,
-                        width: 32,
-                        height: 32,
+                        width: 40,
+                        height: 40,
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: () {
                             AppHaptics.light();
-                            _showNodeDetailSheet(context, n);
+                            _showNodeDetailSheet(context, n, zones, provider);
                           },
-                          child: Tooltip(
-                            message:
-                                '${n.label}${n.status.isEmpty ? '' : ' · ${displayDeviceStatus(n.status)}'}',
-                            child: Container(
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: n.status.toLowerCase() == 'online'
-                                    ? const Color(0xFF059669)
-                                    : const Color(0xFF64748B),
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 2,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.25),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
+                          child: Center(
+                            child: Tooltip(
+                              message:
+                                  '${n.label}${n.status.isEmpty ? '' : ' · ${displayDeviceStatus(n.status)}'}',
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: n.status.toLowerCase() == 'online'
+                                      ? const Color(0xFF059669)
+                                      : const Color(0xFF64748B),
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 2,
                                   ),
-                                ],
-                              ),
-                              child: Icon(
-                                n.type == 'ActuatorNode'
-                                    ? Icons.water_drop
-                                    : Icons.sensors,
-                                size: 16,
-                                color: Colors.white,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.28,
+                                      ),
+                                      blurRadius: 4,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: Icon(
+                                  n.type == 'ActuatorNode'
+                                      ? Icons.water_drop
+                                      : Icons.sensors,
+                                  size: 16,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
                           ),
@@ -1111,7 +1236,9 @@ class _GISMapScreenState extends State<GISMapScreen> {
           ),
 
           // ── Chú giải node ─────────────────────────────────────────────────
-          if (hasGeometry && !hasSelection && (_nodes.isNotEmpty || _nodesFailed))
+          if (hasGeometry &&
+              !hasSelection &&
+              (_nodes.isNotEmpty || _nodesFailed))
             Positioned(
               left: 14,
               right: 72,
@@ -1139,9 +1266,7 @@ class _GISMapScreenState extends State<GISMapScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        _nodesFailed
-                            ? Icons.cloud_off_outlined
-                            : Icons.sensors,
+                        _nodesFailed ? Icons.cloud_off_outlined : Icons.sensors,
                         size: 14,
                         color: _nodesFailed
                             ? const Color(0xFFDC2626)
@@ -1196,9 +1321,7 @@ class _GISMapScreenState extends State<GISMapScreen> {
                     ? 'Lỗi tải dữ liệu, bản đồ có thể chưa đầy đủ: $loadError'
                     : 'Lỗi tải dữ liệu bản đồ: $loadError',
                 onRetry: () {
-                  // Xoá khoá để lần build sau tải lại cả toạ độ node (cùng danh sách Zone thì _syncNodes bỏ qua).
-                  _nodesKey = '';
-                  provider.fetchFromApi();
+                  _forceRefreshMap(provider, zones);
                 },
               ),
             ),
@@ -1487,14 +1610,15 @@ class _GISMapScreenState extends State<GISMapScreen> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        onPressed: () {
+                        onPressed: () async {
                           AppHaptics.light();
-                          Navigator.push(
+                          await Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (_) => ZoneDetailScreen(zone: selected!),
                             ),
                           );
+                          if (mounted) _forceRefreshMap(provider, zones);
                         },
                         icon: const Icon(Icons.arrow_forward, size: 16),
                         label: const Text(
@@ -1816,7 +1940,8 @@ class _GisMapBoundaryPainter extends CustomPainter {
     for (int idx = 0; idx < fieldPolygons.length; idx++) {
       final poly = fieldPolygons[idx];
       if (poly.length < 3) continue;
-      final isSelected = idx < fieldIds.length && fieldIds[idx] == selectedFieldId;
+      final isSelected =
+          idx < fieldIds.length && fieldIds[idx] == selectedFieldId;
 
       final path = Path()..moveTo(poly.first.dx, poly.first.dy);
       for (int i = 1; i < poly.length; i++) {
@@ -1827,7 +1952,9 @@ class _GisMapBoundaryPainter extends CustomPainter {
       // Tô nền Thửa đất
       final fillPaint = Paint()
         ..style = PaintingStyle.fill
-        ..color = const Color(0xFF0284C7).withValues(alpha: isSelected ? 0.24 : 0.14);
+        ..color = const Color(
+          0xFF0284C7,
+        ).withValues(alpha: isSelected ? 0.24 : 0.14);
       canvas.drawPath(path, fillPaint);
 
       // Viền bóng lót ngoài màu đen mờ giúp nổi bật trên mọi địa hình vệ tinh
@@ -1865,7 +1992,9 @@ class _GisMapBoundaryPainter extends CustomPainter {
       // Tô nền Zone
       final fillPaint = Paint()
         ..style = PaintingStyle.fill
-        ..color = const Color(0xFF10B981).withValues(alpha: isSelected ? 0.45 : 0.28);
+        ..color = const Color(
+          0xFF10B981,
+        ).withValues(alpha: isSelected ? 0.45 : 0.28);
       canvas.drawPath(path, fillPaint);
 
       // Viền bóng lót ngoài màu đen
@@ -1888,7 +2017,13 @@ class _GisMapBoundaryPainter extends CustomPainter {
     }
   }
 
-  void _drawDashedPath(Canvas canvas, Path path, Paint paint, double dashWidth, double dashSpace) {
+  void _drawDashedPath(
+    Canvas canvas,
+    Path path,
+    Paint paint,
+    double dashWidth,
+    double dashSpace,
+  ) {
     for (final metric in path.computeMetrics()) {
       var distance = 0.0;
       while (distance < metric.length) {
@@ -1902,4 +2037,513 @@ class _GisMapBoundaryPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GisMapBoundaryPainter oldDelegate) => true;
+}
+
+/// Bottom sheet hiển thị đầy đủ thông tin Node trên bản đồ GIS (đồng bộ theo Web):
+/// tên, mã phần cứng/MAC, loại node, trạng thái, tên Zone, tọa độ GPS, Pin %, Tín hiệu RSSI dBm,
+/// số đo cảm biến mới nhất của chính node đó và nút mở nhanh chi tiết Zone.
+class _GisNodeDetailSheet extends StatefulWidget {
+  final MapNodeMarker node;
+  final ZoneModel? zone;
+  final VoidCallback? onOpenZone;
+
+  const _GisNodeDetailSheet({required this.node, this.zone, this.onOpenZone});
+
+  @override
+  State<_GisNodeDetailSheet> createState() => _GisNodeDetailSheetState();
+}
+
+class _GisNodeDetailSheetState extends State<_GisNodeDetailSheet> {
+  static const _paramVi = {
+    'SoilMoisture': 'Độ ẩm đất',
+    'Temperature': 'Nhiệt độ',
+    'AirHumidity': 'Độ ẩm KK',
+    'LightIntensity': 'Ánh sáng',
+    'Ph': 'pH',
+    'Ec': 'EC',
+  };
+
+  bool _loadingLive = false;
+  String? _liveStatus;
+  int? _liveBattery;
+  int? _liveRssi;
+  List<Map<String, dynamic>> _metrics = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLiveNodeTelemetry();
+  }
+
+  Future<void> _loadLiveNodeTelemetry() async {
+    final zId = widget.zone?.zoneId.isNotEmpty == true
+        ? widget.zone!.zoneId
+        : widget.node.zoneId;
+    if (zId.isEmpty) return;
+
+    setState(() => _loadingLive = true);
+    try {
+      final devices = await FarmApi.getLatestTelemetryByDevice(zId);
+      if (!mounted) return;
+      final targetId = widget.node.deviceId.trim().toLowerCase();
+      final targetAddr = widget.node.hardwareAddress.trim().toLowerCase();
+
+      Map<String, dynamic>? match;
+      for (final d in devices) {
+        final dId = '${d['deviceId'] ?? ''}'.trim().toLowerCase();
+        final dAddr = '${d['hardwareAddress'] ?? ''}'.trim().toLowerCase();
+        if ((targetId.isNotEmpty && dId == targetId) ||
+            (targetAddr.isNotEmpty && dAddr == targetAddr)) {
+          match = d;
+          break;
+        }
+      }
+
+      if (match != null) {
+        final rawStatus = '${match['status'] ?? ''}'.trim();
+        final rawBat =
+            (match['batteryLevel'] ?? match['batteryPercent']) as num?;
+        final rawRssi = (match['rssi'] ?? match['rssiDbm']) as num?;
+        final rawMetrics = (match['metrics'] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList(growable: false);
+        setState(() {
+          if (rawStatus.isNotEmpty) _liveStatus = rawStatus;
+          if (rawBat != null) _liveBattery = rawBat.round();
+          if (rawRssi != null) _liveRssi = rawRssi.round();
+          _metrics = rawMetrics;
+          _loadingLive = false;
+        });
+      } else {
+        setState(() => _loadingLive = false);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingLive = false);
+    }
+  }
+
+  String _formatMetricValue(dynamic value) {
+    if (value is num) {
+      return value == value.roundToDouble()
+          ? value.toInt().toString()
+          : value.toStringAsFixed(1);
+    }
+    return '$value';
+  }
+
+  String _rssiQuality(int rssi) {
+    if (rssi >= -80) return 'Mạnh';
+    if (rssi >= -100) return 'Khá';
+    return 'Yếu';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final node = widget.node;
+    final status = (_liveStatus ?? node.status).trim();
+    final statusLower = status.toLowerCase();
+    final isOnline = statusLower == 'online';
+    final isActuator = node.type == 'ActuatorNode';
+    final battery = _liveBattery ?? node.batteryPercent;
+    final rssi = _liveRssi ?? node.rssiDbm;
+    final zoneName = (widget.zone?.name ?? node.zoneName).trim();
+
+    final accent = isOnline ? const Color(0xFF059669) : const Color(0xFF64748B);
+
+    final (statusLabel, statusBg, statusFg) = switch (statusLower) {
+      'online' => (
+        'Trực tuyến',
+        const Color(0xFFD1FAE5),
+        const Color(0xFF065F46),
+      ),
+      'offline' => (
+        'Mất kết nối',
+        const Color(0xFFFEE2E2),
+        const Color(0xFF991B1B),
+      ),
+      'maintenancerequired' => (
+        'Cần bảo trì',
+        const Color(0xFFFEF3C7),
+        const Color(0xFF92400E),
+      ),
+      'provisioned' => (
+        'Đã cấp phát',
+        const Color(0xFFE0F2FE),
+        const Color(0xFF0369A1),
+      ),
+      'decommissioned' => (
+        'Đã ngừng dùng',
+        const Color(0xFFF1F5F9),
+        const Color(0xFF475569),
+      ),
+      '' => ('Chưa rõ', const Color(0xFFF1F5F9), const Color(0xFF64748B)),
+      _ => (status, const Color(0xFFF1F5F9), const Color(0xFF64748B)),
+    };
+
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.78,
+      ),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFCBD5E1),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              // Header: Icon + Tên Node + Loại + Badge trạng thái
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      isActuator ? Icons.water_drop : Icons.sensors,
+                      color: accent,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          node.label,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          isActuator
+                              ? 'Node điều khiển rơ-le / van'
+                              : 'Node cảm biến vi khí hậu',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: statusBg,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      statusLabel,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: statusFg,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              // Pin & Tín hiệu LoRa (giống popup trên Web)
+              Row(
+                children: [
+                  Expanded(
+                    child: _infoTile(
+                      icon: Icons.battery_std_rounded,
+                      iconColor: battery == null
+                          ? const Color(0xFF94A3B8)
+                          : (battery < 30
+                                ? const Color(0xFFD97706)
+                                : const Color(0xFF059669)),
+                      label: 'Pin thiết bị',
+                      value: battery != null ? '$battery%' : 'Không báo',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _infoTile(
+                      icon: Icons.wifi_tethering_rounded,
+                      iconColor: rssi == null
+                          ? const Color(0xFF94A3B8)
+                          : const Color(0xFF0284C7),
+                      label: 'Tín hiệu LoRa',
+                      value: rssi != null
+                          ? '$rssi dBm · ${_rssiQuality(rssi)}'
+                          : 'Không báo',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              // Thông tin định danh & Vị trí GIS
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (node.hardwareAddress.isNotEmpty)
+                      _detailRow(
+                        icon: Icons.memory_rounded,
+                        label: 'Mã phần cứng / MAC',
+                        value: node.hardwareAddress,
+                        mono: true,
+                      ),
+                    if (zoneName.isNotEmpty) ...[
+                      if (node.hardwareAddress.isNotEmpty)
+                        const SizedBox(height: 8),
+                      _detailRow(
+                        icon: Icons.grid_view_rounded,
+                        label: 'Khu vực canh tác',
+                        value: zoneName,
+                      ),
+                    ],
+                    if (node.hardwareAddress.isNotEmpty || zoneName.isNotEmpty)
+                      const SizedBox(height: 8),
+                    _detailRow(
+                      icon: Icons.location_on_outlined,
+                      label: 'Tọa độ GIS',
+                      value:
+                          '${node.point.latitude.toStringAsFixed(6)}, ${node.point.longitude.toStringAsFixed(6)}',
+                      mono: true,
+                    ),
+                    if (node.installationNotes.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _detailRow(
+                        icon: Icons.notes_rounded,
+                        label: 'Ghi chú lắp đặt',
+                        value: node.installationNotes,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              // Cảm biến gắn trên Node / Số đo mới nhất
+              if (!isActuator) ...[
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.analytics_outlined,
+                      size: 16,
+                      color: Color(0xFF0B5E56),
+                    ),
+                    const SizedBox(width: 6),
+                    const Text(
+                      'Số đo cảm biến mới nhất của Node',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    if (_loadingLive) ...[
+                      const SizedBox(width: 8),
+                      const SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.8,
+                          color: Color(0xFF059669),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (_metrics.isNotEmpty)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final m in _metrics)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: m['isFresh'] == true
+                                ? const Color(0xFFECFDF5)
+                                : const Color(0xFFFFFBEB),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: m['isFresh'] == true
+                                  ? const Color(0xFFA7F3D0)
+                                  : const Color(0xFFFDE68A),
+                            ),
+                          ),
+                          child: Text(
+                            '${_paramVi['${m['parameterCode']}'] ?? m['parameterCode']}: '
+                            '${_formatMetricValue(m['value'])} ${m['unit'] ?? ''}'
+                            '${m['isFresh'] == false ? ' · Cũ' : ''}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: m['isFresh'] == true
+                                  ? const Color(0xFF065F46)
+                                  : const Color(0xFF92400E),
+                            ),
+                          ),
+                        ),
+                    ],
+                  )
+                else if (!_loadingLive)
+                  const Text(
+                    'Chưa có số đo mới gửi về từ node này.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  ),
+              ],
+              if (widget.onOpenZone != null && zoneName.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: widget.onOpenZone,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF0B5E56),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    label: Text(
+                      'Xem chi tiết khu vực · $zoneName',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _infoTile({
+    required IconData icon,
+    required Color iconColor,
+    required String label,
+    required String value,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: iconColor),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _detailRow({
+    required IconData icon,
+    required String label,
+    required String value,
+    bool mono = false,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(icon, size: 15, color: const Color(0xFF64748B)),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  color: Color(0xFF64748B),
+                ),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontFamily: mono ? 'monospace' : null,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF1E293B),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartfarm_mobile/core/providers/farm_provider.dart';
 import 'package:smartfarm_mobile/core/services/api_service.dart';
 import 'package:smartfarm_mobile/features/auth/login_screen.dart';
+import 'package:smartfarm_mobile/features/devices/technician_devices_screen.dart';
+import 'package:smartfarm_mobile/features/profile/profile_screen.dart';
+import 'package:smartfarm_mobile/features/support/technician_work_screen.dart';
+import 'package:smartfarm_mobile/features/tasks/technician_notifications_screen.dart';
 import 'package:smartfarm_mobile/main.dart';
 
 void main() {
@@ -33,6 +38,55 @@ void main() {
     ApiService.setClientForTesting(null);
     ApiService.setTokens();
     ApiService.baseUrl = ApiService.defaultBaseUrl;
+  });
+
+  test(
+    '401 trả về từ máy chủ cũ không làm mới phiên trên máy chủ mới',
+    () async {
+      final pending = Completer<http.Response>();
+      final started = Completer<http.Request>();
+      ApiService.baseUrl = 'http://localhost:5144';
+      ApiService.setTokens(
+        accessToken: 'old',
+        refreshToken: 'old-refresh',
+        role: 'FarmOwner',
+      );
+      ApiService.setClientForTesting(
+        MockClient((request) {
+          calls.add(request);
+          if (!started.isCompleted) started.complete(request);
+          return pending.future;
+        }),
+      );
+      final request = expectLater(FarmApi.getFarms(), throwsException);
+      expect((await started.future).url.port, 5144);
+      ApiService.baseUrl = 'http://localhost:5244';
+      ApiService.setTokens(
+        accessToken: 'new',
+        refreshToken: 'new-refresh',
+        role: 'FarmOwner',
+      );
+      pending.complete(http.Response('{}', 401));
+      await request;
+      expect(calls, hasLength(1));
+      expect(ApiService.currentAccessToken, 'new');
+    },
+  );
+
+  test('đổi máy chủ khi chờ đăng nhập thì bỏ phản hồi từ máy chủ cũ', () async {
+    final pending = Completer<http.Response>();
+    ApiService.baseUrl = 'http://localhost:5144';
+    ApiService.setClientForTesting(MockClient((request) => pending.future));
+    final login = ApiService.login('demo@example.test', 'demo');
+    ApiService.baseUrl = 'http://localhost:5244';
+    pending.complete(
+      http.Response(
+        '{"accessToken":"old","refreshToken":"old-refresh","role":"FarmOwner"}',
+        200,
+      ),
+    );
+    expect((await login)?['error'], 'server_changed');
+    expect(ApiService.isAuthenticated, isFalse);
   });
 
   /// Phiên đã lưu từ lần mở app trước.
@@ -84,6 +138,29 @@ void main() {
     );
     const secure = FlutterSecureStorage();
     expect(await secure.read(key: 'refresh_token'), 'refresh');
+  });
+
+  testWidgets('phiên Technician mở đúng bốn tab của vai trò', (tester) async {
+    savedSession(role: 'PlatformTechnician');
+    final provider = await launch(tester);
+    expect(provider.currentRole, 'TECHNICIAN');
+    expect(find.byType(TechnicianWorkScreen), findsOneWidget);
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    for (final (label, screen) in [
+      ('Thiết Bị', TechnicianDevicesScreen),
+      ('Thông Báo', TechnicianNotificationsScreen),
+      ('Hồ Sơ', ProfileScreen),
+    ]) {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(label),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(screen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('mất mạng lúc mở app: vẫn giữ đăng nhập', (tester) async {

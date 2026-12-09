@@ -71,6 +71,7 @@ class DefaultCropProfile {
   final String profileId;
   final String profileName;
   final bool isSystemDefined;
+  final bool isAutoClone;
   final String realCropId;
   final String? varietyId;
 
@@ -78,6 +79,7 @@ class DefaultCropProfile {
     this.profileId = '',
     this.profileName = '',
     this.isSystemDefined = false,
+    this.isAutoClone = false,
     this.realCropId = '',
     this.varietyId,
     required this.cropId,
@@ -196,6 +198,7 @@ DefaultCropProfile defaultCropProfileFromApi(
     profileId: '${p['profileId'] ?? ''}',
     profileName: rawProfileName.isNotEmpty ? rawProfileName : cropName,
     isSystemDefined: isSystem,
+    isAutoClone: p['isAutoClone'] == true,
     realCropId: '${p['cropId'] ?? ''}',
     varietyId: p['varietyId']?.toString(),
     cropId:

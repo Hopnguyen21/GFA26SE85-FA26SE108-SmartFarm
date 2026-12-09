@@ -13,18 +13,18 @@ class TechnicianWorkScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surfaceMuted,
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
         title: const Text(
           'Công Việc Kỹ Thuật',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
       ),
       body: const TechnicianMaintenanceScreen(embedded: true),

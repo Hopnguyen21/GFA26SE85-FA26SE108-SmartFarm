@@ -673,6 +673,8 @@ extension _HomeScreenQuickAdd on HomeScreen {
                                             setModalState(
                                               () => submitting = false,
                                             );
+                                          }
+                                          if (context.mounted) {
                                             showAppSnack(
                                               context,
                                               err,
@@ -683,10 +685,12 @@ extension _HomeScreenQuickAdd on HomeScreen {
                                         }
                                         if (!ctx.mounted) return;
                                         Navigator.pop(ctx);
-                                        showAppSnack(
-                                          context,
-                                          '🎉 Đã tạo thành công thửa đất: "$name"!',
-                                        );
+                                        if (context.mounted) {
+                                          showAppSnack(
+                                            context,
+                                            '🎉 Đã tạo thành công thửa đất: "$name"!',
+                                          );
+                                        }
                                       },
                                 icon: submitting
                                     ? const SizedBox(

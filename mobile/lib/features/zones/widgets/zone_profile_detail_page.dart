@@ -1,3 +1,4 @@
+import '../../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import '../profile_irrigation_logic.dart';
 import '../zone_crop_plan_logic.dart';
@@ -106,17 +107,17 @@ class _ZoneProfileDetailPageState extends State<ZoneProfileDetailPage> {
     final total = stages.fold<int>(0, (a, s) => a + s.durationDays);
     final desc = '${p['description'] ?? ''}'.trim();
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         title: const Text(
           'Chi tiết hồ sơ canh tác',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
       ),

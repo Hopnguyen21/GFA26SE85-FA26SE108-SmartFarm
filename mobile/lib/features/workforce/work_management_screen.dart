@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import '../../core/theme/app_theme.dart';
 import '../tasks/alerts_tasks_screen.dart';
 import 'workforce_screen.dart';
@@ -12,25 +13,27 @@ class WorkManagementScreen extends StatelessWidget {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: AppColors.farmCanvas,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF0B5E56),
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.farmCanvas,
+          foregroundColor: AppColors.ink,
+          surfaceTintColor: Colors.transparent,
+          systemOverlayStyle: SystemUiOverlayStyle.dark,
           elevation: 0,
           title: const Text(
             'Công Việc & Nhân Công',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Colors.white,
+              color: AppColors.ink,
             ),
           ),
           bottom: TabBar(
-            indicatorColor: const Color(0xFF6EE7B7),
+            indicatorColor: AppColors.primaryDark,
             indicatorWeight: 3,
-            dividerColor: Colors.white.withValues(alpha: 0.14),
-            labelColor: Colors.white,
-            unselectedLabelColor: AppColors.textOnDarkMuted,
+            dividerColor: const Color(0xFFCAE5D6),
+            labelColor: AppColors.ink,
+            unselectedLabelColor: const Color(0xFF42635A),
             labelStyle: const TextStyle(
               fontWeight: FontWeight.w700,
               fontSize: 13,

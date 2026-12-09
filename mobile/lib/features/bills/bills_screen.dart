@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/models/models.dart';
@@ -321,10 +322,10 @@ class _BillsScreenState extends State<BillsScreen> {
         .fold<double>(0, (s, b) => s + b.remainingAmount);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         title: Text(
           manager ? 'Hóa đơn & Thu phí' : 'Giao dịch & Hóa đơn',
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
@@ -684,7 +685,6 @@ class _BillsScreenState extends State<BillsScreen> {
                             horizontal: 10,
                             vertical: 6,
                           ),
-                          visualDensity: VisualDensity.compact,
                         ),
                         icon: const Icon(Icons.qr_code_rounded, size: 15),
                         label: const Text(
@@ -706,7 +706,6 @@ class _BillsScreenState extends State<BillsScreen> {
                             horizontal: 8,
                             vertical: 6,
                           ),
-                          visualDensity: VisualDensity.compact,
                         ),
                         icon: const Icon(Icons.payments_outlined, size: 15),
                         label: const Text(
@@ -840,7 +839,7 @@ class _BillDetailSheet extends StatelessWidget {
               row('Phương thức', bill.paymentMethod!),
             if (bill.createdByName.isNotEmpty)
               row('Người lập', bill.createdByName),
-            if ((bill.notes ?? '').isNotEmpty) row('Ghi chú', bill.notes!),
+            if (bill.displayNotes.isNotEmpty) row('Ghi chú', bill.displayNotes),
             _PayOSTransactionsSection(billId: bill.id),
             if (bill.canPayOnline) ...[
               const SizedBox(height: 12),

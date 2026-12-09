@@ -27,86 +27,98 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Audit fixes — Logic & Crash prevention', () {
-    test('validateZoneContractInput cho phép Technician/Admin tạo hợp đồng', () {
-      final errOk = validateZoneContractInput(
-        canCreateContract: true,
-        zoneInSelectedFarm: true,
-        lesseeName: 'Nguyễn Văn A',
-        lesseePhone: '0912345678',
-        monthlyRent: 2500000,
-        start: DateTime(2026, 1, 1),
-        end: DateTime(2026, 7, 1),
-      );
-      expect(errOk, isNull);
+    test(
+      'validateZoneContractInput cho phép Technician/Admin tạo hợp đồng',
+      () {
+        final errOk = validateZoneContractInput(
+          canCreateContract: true,
+          zoneInSelectedFarm: true,
+          lesseeName: 'Nguyễn Văn A',
+          lesseePhone: '0912345678',
+          monthlyRent: 2500000,
+          start: DateTime(2026, 1, 1),
+          end: DateTime(2026, 7, 1),
+        );
+        expect(errOk, isNull);
 
-      final errDenied = validateZoneContractInput(
-        canCreateContract: false,
-        zoneInSelectedFarm: true,
-        lesseeName: 'Nguyễn Văn A',
-        monthlyRent: 2500000,
-        start: DateTime(2026, 1, 1),
-        end: DateTime(2026, 7, 1),
-      );
-      expect(errDenied, isNotNull);
-    });
+        final errDenied = validateZoneContractInput(
+          canCreateContract: false,
+          zoneInSelectedFarm: true,
+          lesseeName: 'Nguyễn Văn A',
+          monthlyRent: 2500000,
+          start: DateTime(2026, 1, 1),
+          end: DateTime(2026, 7, 1),
+        );
+        expect(errDenied, isNotNull);
+      },
+    );
 
-    test('AlertModel.fromJson Việt hóa parameterCode thay vì lộ mã kỹ thuật', () {
-      final alert = AlertModel.fromJson({
-        'alertId': '3fa85f64-5717-4562-b3fc-2c963f66afa6',
-        'zoneId': '11111111-1111-1111-1111-111111111111',
-        'severity': 'Warning',
-        'parameterCode': 'SoilMoisture',
-        'observedValue': 28.0,
-        'unit': '%',
-      });
-      expect(alert.title, contains('Độ ẩm đất'));
-      expect(alert.title, isNot(contains('SoilMoisture')));
-    });
+    test(
+      'AlertModel.fromJson Việt hóa parameterCode thay vì lộ mã kỹ thuật',
+      () {
+        final alert = AlertModel.fromJson({
+          'alertId': '3fa85f64-5717-4562-b3fc-2c963f66afa6',
+          'zoneId': '11111111-1111-1111-1111-111111111111',
+          'severity': 'Warning',
+          'parameterCode': 'SoilMoisture',
+          'observedValue': 28.0,
+          'unit': '%',
+        });
+        expect(alert.title, contains('Độ ẩm đất'));
+        expect(alert.title, isNot(contains('SoilMoisture')));
+      },
+    );
 
-    test('FarmerModel.fromJson không crash RangeError khi createdAtUtc ngắn', () {
-      final f1 = FarmerModel.fromJson({
-        'userId': 'u1',
-        'fullName': 'Anh Ba',
-        'createdAtUtc': '',
-      });
-      final f2 = FarmerModel.fromJson({
-        'userId': 'u2',
-        'fullName': 'Chị Tư',
-        'createdAtUtc': '2026',
-      });
-      expect(f1.joinedDate, isNotEmpty);
-      expect(f2.joinedDate, '2026');
-    });
+    test(
+      'FarmerModel.fromJson không crash RangeError khi createdAtUtc ngắn',
+      () {
+        final f1 = FarmerModel.fromJson({
+          'userId': 'u1',
+          'fullName': 'Anh Ba',
+          'createdAtUtc': '',
+        });
+        final f2 = FarmerModel.fromJson({
+          'userId': 'u2',
+          'fullName': 'Chị Tư',
+          'createdAtUtc': '2026',
+        });
+        expect(f1.joinedDate, isNotEmpty);
+        expect(f2.joinedDate, '2026');
+      },
+    );
 
-    test('conflictingScheduleIds so khớp zoneId không phân biệt hoa/thường', () {
-      final s1 = ScheduleModel(
-        scheduleId: 's1',
-        zoneId: 'AABBCCDD-1111-2222-3333-444455556666',
-        zoneName: 'Nhà màng 1',
-        actuatorId: 'a1',
-        actuatorName: 'Bơm 1',
-        name: 'Ca sáng 1',
-        cronExpression: '0 6 * * *',
-        startTime: '06:00',
-        durationMinutes: 15,
-        daysOfWeek: const ['T2'],
-        isActive: true,
-      );
-      final s2 = ScheduleModel(
-        scheduleId: 's2',
-        zoneId: 'aabbccdd-1111-2222-3333-444455556666',
-        zoneName: 'Nhà màng 1',
-        actuatorId: 'a2',
-        actuatorName: 'Bơm 2',
-        name: 'Ca sáng 2',
-        cronExpression: '10 6 * * *',
-        startTime: '06:10',
-        durationMinutes: 10,
-        daysOfWeek: const ['T2'],
-        isActive: true,
-      );
-      expect(conflictingScheduleIds([s1, s2]), containsAll(['s1', 's2']));
-    });
+    test(
+      'conflictingScheduleIds so khớp zoneId không phân biệt hoa/thường',
+      () {
+        final s1 = ScheduleModel(
+          scheduleId: 's1',
+          zoneId: 'AABBCCDD-1111-2222-3333-444455556666',
+          zoneName: 'Nhà màng 1',
+          actuatorId: 'a1',
+          actuatorName: 'Bơm 1',
+          name: 'Ca sáng 1',
+          cronExpression: '0 6 * * *',
+          startTime: '06:00',
+          durationMinutes: 15,
+          daysOfWeek: const ['T2'],
+          isActive: true,
+        );
+        final s2 = ScheduleModel(
+          scheduleId: 's2',
+          zoneId: 'aabbccdd-1111-2222-3333-444455556666',
+          zoneName: 'Nhà màng 1',
+          actuatorId: 'a2',
+          actuatorName: 'Bơm 2',
+          name: 'Ca sáng 2',
+          cronExpression: '10 6 * * *',
+          startTime: '06:10',
+          durationMinutes: 10,
+          daysOfWeek: const ['T2'],
+          isActive: true,
+        );
+        expect(conflictingScheduleIds([s1, s2]), containsAll(['s1', 's2']));
+      },
+    );
 
     testWidgets(
       'ZoneCropPlanSection dựng trong ListenableBuilder không gây setState during build',
@@ -178,7 +190,8 @@ void main() {
           },
         ]);
       }
-      if (p == '/api/v1/zones/$rawZoneGuid/devices/map-locations') {
+      if (p == '/api/v1/zones/$rawZoneGuid/devices' ||
+          p == '/api/v1/zones/$rawZoneGuid/devices/map-locations') {
         return _json([
           {
             'deviceId': rawDeviceGuid,
@@ -215,7 +228,9 @@ void main() {
       );
     });
 
-    testWidgets('ProfileScreen không hiển thị Mã Tenant (UUID)', (tester) async {
+    testWidgets('ProfileScreen không hiển thị Mã Tenant (UUID)', (
+      tester,
+    ) async {
       final provider = FarmProvider();
       provider.switchRole('OWNER');
       await provider.fetchFromApi();

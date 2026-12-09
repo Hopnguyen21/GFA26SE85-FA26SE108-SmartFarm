@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/models/models.dart';
@@ -92,12 +93,36 @@ class _WorkforceScreenState extends State<WorkforceScreen> {
 
   Widget _invitationStatusBadge(String status) {
     final (label, bg, fg) = switch (status) {
-      'Pending' => ('Chờ xác nhận', const Color(0xFFFEF3C7), const Color(0xFFB45309)),
-      'Accepted' => ('Đã nhận việc', const Color(0xFFD1FAE5), const Color(0xFF047857)),
-      'Cancelled' => ('Đã hủy', const Color(0xFFF1F5F9), const Color(0xFF64748B)),
-      'Declined' => ('Đã từ chối', const Color(0xFFFFE4E6), const Color(0xFFBE123C)),
-      'Expired' => ('Hết hạn', const Color(0xFFFFE4E6), const Color(0xFFBE123C)),
-      _ => (status.isEmpty ? 'Không rõ' : status, const Color(0xFFF1F5F9), const Color(0xFF475569)),
+      'Pending' => (
+        'Chờ xác nhận',
+        const Color(0xFFFEF3C7),
+        const Color(0xFFB45309),
+      ),
+      'Accepted' => (
+        'Đã nhận việc',
+        const Color(0xFFD1FAE5),
+        const Color(0xFF047857),
+      ),
+      'Cancelled' => (
+        'Đã hủy',
+        const Color(0xFFF1F5F9),
+        const Color(0xFF64748B),
+      ),
+      'Declined' => (
+        'Đã từ chối',
+        const Color(0xFFFFE4E6),
+        const Color(0xFFBE123C),
+      ),
+      'Expired' => (
+        'Hết hạn',
+        const Color(0xFFFFE4E6),
+        const Color(0xFFBE123C),
+      ),
+      _ => (
+        status.isEmpty ? 'Không rõ' : status,
+        const Color(0xFFF1F5F9),
+        const Color(0xFF475569),
+      ),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
@@ -153,7 +178,9 @@ class _WorkforceScreenState extends State<WorkforceScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF047857),
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             child: const Text('Gửi lời mời'),
           ),
@@ -337,12 +364,10 @@ class _WorkforceScreenState extends State<WorkforceScreen> {
     final provider = context.watch<FarmProvider>();
     if (provider.currentRole != 'OWNER') {
       return Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: AppColors.farmCanvas,
         appBar: widget.embedded
             ? null
             : AppBar(
-                backgroundColor: const Color(0xFF0B5E56),
-                foregroundColor: Colors.white,
                 title: const Text(
                   'Quản lý Nhân công',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -367,12 +392,10 @@ class _WorkforceScreenState extends State<WorkforceScreen> {
         .toList();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: widget.embedded
           ? null
           : AppBar(
-              backgroundColor: const Color(0xFF0B5E56),
-              foregroundColor: Colors.white,
               title: const Text(
                 'Quản lý Nhân công',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -721,11 +744,7 @@ class _WorkforceScreenState extends State<WorkforceScreen> {
               ),
               child: const Row(
                 children: [
-                  Icon(
-                    Icons.info_outline,
-                    size: 15,
-                    color: Color(0xFFB45309),
-                  ),
+                  Icon(Icons.info_outline, size: 15, color: Color(0xFFB45309)),
                   SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -967,11 +986,7 @@ class _WorkforceScreenState extends State<WorkforceScreen> {
             ),
             IconButton(
               tooltip: 'Hủy',
-              icon: const Icon(
-                Icons.close,
-                size: 20,
-                color: Color(0xFFDC2626),
-              ),
+              icon: const Icon(Icons.close, size: 20, color: Color(0xFFDC2626)),
               onPressed: _busy
                   ? null
                   : () => _run(() async {

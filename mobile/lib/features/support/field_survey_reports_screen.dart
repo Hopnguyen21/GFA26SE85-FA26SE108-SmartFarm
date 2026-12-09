@@ -237,10 +237,10 @@ class _FieldSurveyReportsScreenState extends State<FieldSurveyReportsScreen> {
   Widget build(BuildContext context) {
     final shown = _shown;
     return Scaffold(
-      backgroundColor: AppColors.surfaceMuted,
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         title: const Text(
           'Báo cáo khảo sát thực địa',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),

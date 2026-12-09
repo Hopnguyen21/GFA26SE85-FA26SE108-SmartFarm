@@ -316,7 +316,7 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                   '${t.createdAtUtc!.toLocal().year}',
                   style: const TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF94A3B8),
+                    color: Color(0xFF64748B),
                   ),
                 ),
             ],
@@ -454,30 +454,34 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                 separatorBuilder: (_, _) => const SizedBox(width: 6),
                 itemBuilder: (ctx, idx) {
                   final url = mine.imageUrls[idx];
-                  return GestureDetector(
-                    onTap: () => showPhotoGallery(
-                      context,
-                      mine.imageUrls,
-                      initialIndex: idx,
-                      title: 'Ảnh minh chứng thực địa',
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.network(
-                        url,
-                        width: 52,
-                        height: 52,
-                        // Chỉ giới hạn một chiều khi giải mã để ảnh không bị méo.
-                        cacheWidth: 256,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => Container(
+                  return Semantics(
+                    button: true,
+                    label: 'Xem ảnh minh chứng ${idx + 1}',
+                    child: GestureDetector(
+                      onTap: () => showPhotoGallery(
+                        context,
+                        mine.imageUrls,
+                        initialIndex: idx,
+                        title: 'Ảnh minh chứng thực địa',
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.network(
+                          url,
                           width: 52,
                           height: 52,
-                          color: const Color(0xFFE2E8F0),
-                          child: const Icon(
-                            Icons.broken_image_rounded,
-                            size: 20,
-                            color: Color(0xFF94A3B8),
+                          // Chỉ giới hạn một chiều khi giải mã để ảnh không bị méo.
+                          cacheWidth: 256,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            width: 52,
+                            height: 52,
+                            color: const Color(0xFFE2E8F0),
+                            child: const Icon(
+                              Icons.broken_image_rounded,
+                              size: 20,
+                              color: Color(0xFF64748B),
+                            ),
                           ),
                         ),
                       ),

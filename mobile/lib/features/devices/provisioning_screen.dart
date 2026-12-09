@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/farm_provider.dart';
@@ -25,10 +26,10 @@ class ProvisioningScreen extends StatelessWidget {
       return const TechnicianDeploymentsScreen();
     if (role == AppRole.farmOwner) return const OwnerDeploymentRequestsScreen();
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         title: const Text(
           'Lắp đặt thiết bị IoT',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),

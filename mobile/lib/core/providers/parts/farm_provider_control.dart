@@ -41,9 +41,11 @@ extension FarmProviderControl on FarmProvider {
     final act = _actuators[actIndex];
     // Chưa xác minh được trạng thái thì mặc định là TẮT (hướng an toàn).
     final targetRunning = turnOn ?? !act.mayBeRunning;
-    final minutes = (durationMinutes ?? 15).clamp(1, 30);
+    final maxMins = act.maxDurationMinutes.clamp(1, 30);
+    final defaultMins = maxMins < 15 ? maxMins : 15;
+    final minutes = (durationMinutes ?? defaultMins).clamp(1, maxMins);
     final action = targetRunning ? 'TurnOn' : 'TurnOff';
-    _actuatorWatchers.remove(actuatorId)?.cancel();
+    _actuatorWatchers.remove(actuatorId)?.call();
     if (_actuatorProblems.remove(actuatorId) != null) _notify();
     try {
       final result = await AutomationApi.sendActuatorCommand(
@@ -108,10 +110,11 @@ extension FarmProviderControl on FarmProvider {
   }
 
   void _cancelActuatorWatchers() {
-    for (final t in _actuatorWatchers.values) {
-      t.cancel();
-    }
+    final cancels = _actuatorWatchers.values.toList();
     _actuatorWatchers.clear();
+    for (final cancel in cancels) {
+      cancel();
+    }
   }
 
   /// Hỏi lại trạng thái thật của rơ-le (lượt đầu sau 400ms, sau đó mỗi 1 giây) tới khi khớp với lệnh vừa gửi.
@@ -123,10 +126,10 @@ extension FarmProviderControl on FarmProvider {
     String commandId = '',
     bool awaitingFeedback = true,
   }) {
-    const maxTicks = 50;
+    const maxTicks = 100;
     final id = act.actuatorId;
     final verb = expectRunning ? 'BẬT' : 'TẮT';
-    _actuatorWatchers.remove(id)?.cancel();
+    _actuatorWatchers.remove(id)?.call();
     if (_actuatorProblems.remove(id) != null) _notify();
     var ticks = 0;
     var busy = false;
@@ -134,11 +137,13 @@ extension FarmProviderControl on FarmProvider {
 
     late final Timer periodic;
     Timer? firstPoll;
+    late final VoidCallback cancelBoth;
     void stop() {
       firstPoll?.cancel();
       periodic.cancel();
-      if (_actuatorWatchers[id] == periodic) _actuatorWatchers.remove(id);
+      if (_actuatorWatchers[id] == cancelBoth) _actuatorWatchers.remove(id);
     }
+    cancelBoth = stop;
 
     Future<void> poll({bool countTick = true}) async {
       if (countTick) ticks++;
@@ -186,6 +191,8 @@ extension FarmProviderControl on FarmProvider {
             }
             waiting = false;
             stop();
+            // Đồng bộ lại các trường động từ danh sách (automationHoldUntilUtc, activeSource, pendingAction).
+            unawaited(_refreshActuatorsForZones([act.zoneId]));
           }
           if (changed) _notify();
         } else if (live.state == 'UNKNOWN') {
@@ -206,12 +213,12 @@ extension FarmProviderControl on FarmProvider {
     }
 
     periodic = Timer.periodic(
-      const Duration(seconds: 1),
+      const Duration(milliseconds: 500),
       (_) => poll(countTick: true),
     );
-    _actuatorWatchers[id] = periodic;
-    // Lượt hỏi nhanh đầu tiên sau 400ms để UI cập nhật ngay khi gateway/mô phỏng phản hồi sớm.
-    firstPoll = Timer(const Duration(milliseconds: 400), () {
+    _actuatorWatchers[id] = cancelBoth;
+    // Lượt hỏi nhanh đầu tiên sau 150ms, sau đó mỗi 500ms để UI bật/tắt cập nhật gần như tức thì khi gateway ACK.
+    firstPoll = Timer(const Duration(milliseconds: 150), () {
       if (!_isDisposed && periodic.isActive) poll(countTick: false);
     });
   }
@@ -267,18 +274,58 @@ extension FarmProviderControl on FarmProvider {
       if (result.success) {
         for (final a in _actuators) {
           if (zoneId == null || a.zoneId == zoneId) {
-            _actuatorWatchers.remove(a.actuatorId)?.cancel();
+            _actuatorWatchers.remove(a.actuatorId)?.call();
             _actuatorProblems.remove(a.actuatorId);
           }
         }
       }
-      await _refreshActuatorsForZones(
-        zoneId != null ? [zoneId] : _zones.map((z) => z.zoneId).toList(),
-      );
+      final targetZoneIds = zoneId != null
+          ? [zoneId]
+          : _zones.map((z) => z.zoneId).toList();
+      await _refreshActuatorsForZones(targetZoneIds);
+      // Theo dõi xác nhận dừng của mọi rơ-le vẫn đang chờ gateway phản hồi sau E-Stop (kể cả Zone khác).
+      for (final a in _actuators) {
+        if (zoneId != null &&
+            a.zoneId.toLowerCase() != zoneId.toLowerCase()) {
+          continue;
+        }
+        final stopPending =
+            a.emergencyStopStatus == 'Sent' ||
+            a.emergencyStopStatus == 'Pending';
+        if (a.awaitingAck || a.mayBeRunning || stopPending) {
+          watchCommand(a, expectRunning: false, awaitingFeedback: true);
+        }
+      }
       return result;
     } finally {
       _isEmergencyStopping = false;
       _notify();
+    }
+  }
+
+  /// Gỡ khóa Dừng khẩn cấp (chỉ FarmOwner) và làm mới lại danh sách thiết bị.
+  Future<EmergencyStopResult> resumeOperations({String? zoneId}) async {
+    if (!_isApiConnected) {
+      throw Exception('Chưa kết nối máy chủ, không thể mở khóa vận hành.');
+    }
+    final result = await AutomationApi.resumeOperations(zoneId: zoneId);
+    await _refreshActuatorsForZones(
+      zoneId != null ? [zoneId] : _zones.map((z) => z.zoneId).toList(),
+    );
+    return result;
+  }
+
+  /// Hủy thời gian tạm giữ tự động (15 phút sau tắt thủ công) để lịch & luật tự động chạy lại ngay.
+  Future<String?> resumeAutomation(String zoneId, String actuatorId) async {
+    if (!_isApiConnected) {
+      return 'Chưa kết nối máy chủ, không thể khôi phục tự động.';
+    }
+    try {
+      await AutomationApi.resumeAutomation(zoneId, actuatorId);
+      await _refreshActuatorsForZones([zoneId]);
+      return null;
+    } catch (e) {
+      return userFacingError(e);
     }
   }
 

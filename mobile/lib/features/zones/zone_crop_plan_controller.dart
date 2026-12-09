@@ -72,10 +72,21 @@ class ZoneCropPlanController extends ChangeNotifier {
   ///  - hồ sơ CHUNG (varietyId == null) dùng được cho mọi giống của cây (và khi chưa chọn giống);
   ///  - hồ sơ RIÊNG giống chỉ dùng khi đúng giống đó được chọn.
   List<Map<String, dynamic>> get profiles {
-    final v = selection.varietyId;
-    return [
+    final v = selection.varietyId?.toLowerCase();
+    final selPid = selection.profileId?.toLowerCase();
+    final matched = [
       for (final p in allProfiles)
-        if (p['varietyId'] == null || (v != null && '${p['varietyId']}' == v))
+        if (p['varietyId'] == null ||
+            (v != null && '${p['varietyId']}'.toLowerCase() == v))
+          p,
+    ];
+    final hasNonClone = matched.any((p) => p['isAutoClone'] != true);
+    if (!hasNonClone) return matched;
+    return [
+      for (final p in matched)
+        if (p['isAutoClone'] != true ||
+            (selPid != null &&
+                '${p['profileId'] ?? ''}'.toLowerCase() == selPid))
           p,
     ];
   }

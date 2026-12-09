@@ -104,6 +104,10 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
               zoneId: widget.zone.zoneId,
               zoneName: widget.zone.name,
             ),
+            if (actuators.any((a) => a.emergencyLocked)) ...[
+              const SizedBox(height: 8),
+              _buildEmergencyLockBanner(context, provider, actuators),
+            ],
             const SizedBox(height: 8),
           ],
 
@@ -409,24 +413,17 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
                       const SizedBox(width: 5),
                       Expanded(
                         child: Text(
-                          notReady ??
-                              (act.awaitingAck
-                                  ? 'Đã gửi lệnh — chờ gateway xác nhận'
-                                  : act.statusUnverified
-                                  ? 'Chưa xác minh được — có thể đang bật'
-                                  : problem != null
-                                  ? 'Lệnh chưa được xác nhận — kiểm tra thiết bị'
-                                  : act.isRunning
-                                  ? 'Đang bật — còn ${act.remainingMinutes} phút'
-                                  : 'Đang tắt'),
+                          notReady ?? _actuatorStatusText(act, problem),
                           style: TextStyle(
                             fontSize: 11,
-                            color: attention && !act.awaitingAck
-                                ? const Color(0xFFD97706)
-                                : (act.isRunning
-                                      ? const Color(0xFF047857)
-                                      : const Color(0xFF64748B)),
-                            fontWeight: act.isRunning
+                            color: act.emergencyLocked
+                                ? const Color(0xFFB91C1C)
+                                : (attention && !act.awaitingAck
+                                      ? const Color(0xFFD97706)
+                                      : (act.isRunning
+                                            ? const Color(0xFF047857)
+                                            : const Color(0xFF64748B))),
+                            fontWeight: act.isRunning || act.emergencyLocked
                                 ? FontWeight.w700
                                 : FontWeight.w500,
                             height: 1.2,
@@ -438,16 +435,84 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
                     ],
                   ),
                 ),
+                if (act.hasActiveAutomationHold && !act.emergencyLocked)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Tạm giữ tự động đến ${_formatLocalHm(act.automationHoldUntilUtc!)}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFFB45309),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (provider.canControlZone(act.zoneId) &&
+                            act.pendingAction?.toLowerCase() != 'turnoff')
+                          InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              final err = await provider.resumeAutomation(
+                                act.zoneId,
+                                act.actuatorId,
+                              );
+                              if (!context.mounted) return;
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    err ??
+                                        'Đã khôi phục tự động hóa cho ${act.name}.',
+                                  ),
+                                  backgroundColor: err == null
+                                      ? const Color(0xFF047857)
+                                      : const Color(0xFFDC2626),
+                                ),
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFECFDF5),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: const Color(0xFF6EE7B7),
+                                ),
+                              ),
+                              child: const Text(
+                                'Quay lại tự động',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF047857),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          // Không có quyền: vô hiệu hóa công tắc (giải thích ở dòng quyền phía trên) thay vì cho bấm rồi báo lỗi.
+          // Không có quyền / đang chờ tắt / đang khóa E-Stop khi OFF: vô hiệu hóa công tắc để tránh 409.
           Switch.adaptive(
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             value: act.isRunning,
             activeThumbColor: const Color(0xFF0B5E56),
-            onChanged: provider.canControlZone(act.zoneId) && notReady == null
+            onChanged:
+                provider.canControlZone(act.zoneId) &&
+                    notReady == null &&
+                    act.pendingAction?.toLowerCase() != 'turnoff' &&
+                    !(act.emergencyLocked && !act.mayBeRunning)
                 ? (_) {
                     HapticFeedback.mediumImpact();
                     toggleActuatorWithFeedback(
@@ -458,6 +523,149 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
                   }
                 : null,
           ),
+        ],
+      ),
+    );
+  }
+
+  String _actuatorStatusText(ActuatorModel act, String? problem) {
+    final pending = act.pendingAction?.toLowerCase();
+    if (act.emergencyLocked) {
+      final stopStatus = act.emergencyStopStatus?.toLowerCase() ?? '';
+      if (stopStatus == 'sent' ||
+          stopStatus == 'pending' ||
+          pending == 'turnoff') {
+        return 'Khóa dừng khẩn cấp — đang chờ xác nhận dừng';
+      }
+      if (stopStatus == 'acknowledged' || stopStatus == 'cancelled') {
+        return 'Khóa dừng khẩn cấp — đã xác nhận dừng';
+      }
+      return 'Đang khóa dừng khẩn cấp';
+    }
+    if (pending == 'turnon') return 'Đã gửi lệnh — chờ xác nhận bật';
+    if (pending == 'turnoff') return 'Đã gửi lệnh — chờ xác nhận tắt';
+    if (act.awaitingAck) return 'Đã gửi lệnh — chờ gateway xác nhận';
+    if (act.statusUnverified) return 'Chưa xác minh được — có thể đang bật';
+    if (problem != null) return 'Lệnh chưa được xác nhận — kiểm tra thiết bị';
+    if (act.isRunning) {
+      final sourceLabel = switch (act.activeSource?.toLowerCase()) {
+        'manual' => 'Thủ công',
+        'schedule' => 'Theo lịch',
+        'autorule' => 'Tự động',
+        'airecommendation' => 'AI',
+        _ => null,
+      };
+      final suffix = sourceLabel == null ? '' : ' ($sourceLabel)';
+      return 'Đang bật$suffix — còn ${act.remainingMinutes} phút';
+    }
+    return 'Đang tắt';
+  }
+
+  String _formatLocalHm(DateTime utc) {
+    final local = utc.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
+
+  Widget _buildEmergencyLockBanner(
+    BuildContext context,
+    FarmProvider provider,
+    List<ActuatorModel> actuators,
+  ) {
+    final locked = actuators.where((a) => a.emergencyLocked).toList();
+    final confirmed = locked
+        .where(
+          (a) => const {
+            'cancelled',
+            'acknowledged',
+          }.contains(a.emergencyStopStatus?.toLowerCase()),
+        )
+        .length;
+    final isOwner = provider.currentRole == 'OWNER';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEF2F2),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFFECACA)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.lock_outline_rounded,
+                color: Color(0xFFDC2626),
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Đang khóa dừng khẩn cấp · Đã xác nhận dừng $confirmed/${locked.length} thiết bị',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF991B1B),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isOwner
+                ? 'Tất cả lệnh bật, lịch tưới và quy tắc tự động đang tạm khóa cho đến khi bạn cho phép vận hành lại.'
+                : 'Tất cả thiết bị và tự động hóa đang tạm khóa. Liên hệ Chủ trang trại để mở khóa vận hành.',
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: Color(0xFF7F1D1D),
+              height: 1.35,
+            ),
+          ),
+          if (isOwner) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF047857),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.lock_open_rounded, size: 17),
+                label: const Text(
+                  'Cho phép vận hành lại',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  try {
+                    await provider.resumeOperations(zoneId: widget.zone.zoneId);
+                    if (!context.mounted) return;
+                    messenger.showSnackBar(
+                      const SnackBar(
+                        content: Text('Đã mở khóa vận hành lại cho khu vực.'),
+                        backgroundColor: Color(0xFF047857),
+                      ),
+                    );
+                  } catch (e) {
+                    if (!context.mounted) return;
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(userFacingError(e)),
+                        backgroundColor: const Color(0xFFDC2626),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/widgets/auto_refresh.dart';
 import '../zone_operations_screens.dart';
 import '../actuator_labels.dart';
 
@@ -27,6 +30,45 @@ class ZoneNodeSummaryCard extends StatefulWidget {
 class _ZoneNodeSummaryCardState extends State<ZoneNodeSummaryCard> {
   late Future<List<Map<String, dynamic>>> _future =
       FarmApi.getLatestTelemetryByDevice(widget.zoneId);
+  Timer? _timer;
+  bool _polling = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _refreshInBackground(),
+    );
+  }
+
+  Future<void> _refreshInBackground() async {
+    if (_polling ||
+        !isAppOnScreen() ||
+        ModalRoute.isCurrentOf(context) == false ||
+        !TickerMode.of(context))
+      return;
+    final previous = _future;
+    _polling = true;
+    try {
+      final nodes = await FarmApi.getLatestTelemetryByDevice(widget.zoneId);
+      if (mounted && identical(previous, _future)) {
+        setState(() {
+          _future = Future.value(nodes);
+        });
+      }
+    } catch (_) {
+      // Keep the last known status until the next successful refresh.
+    } finally {
+      _polling = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant ZoneNodeSummaryCard oldWidget) {
@@ -36,9 +78,9 @@ class _ZoneNodeSummaryCardState extends State<ZoneNodeSummaryCard> {
     }
   }
 
-  void _reload() => setState(
-    () => _future = FarmApi.getLatestTelemetryByDevice(widget.zoneId),
-  );
+  void _reload() => setState(() {
+    _future = FarmApi.getLatestTelemetryByDevice(widget.zoneId);
+  });
 
   Widget _chip(String label, Color bg, Color fg, {Color? border}) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
@@ -114,7 +156,8 @@ class _ZoneNodeSummaryCardState extends State<ZoneNodeSummaryCard> {
                       color: Color(0xFF0F172A),
                     ),
                   );
-                  if (snap.connectionState != ConnectionState.done) {
+                  if (snap.connectionState != ConnectionState.done &&
+                      !snap.hasData) {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

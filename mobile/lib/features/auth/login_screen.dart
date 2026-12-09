@@ -158,7 +158,8 @@ class _LoginScreenState extends State<LoginScreen> {
         final prefs = await SharedPreferences.getInstance();
         savedLocal = prefs.getString(_savedLocalUrlKey);
       } catch (_) {}
-      url = (savedLocal != null &&
+      url =
+          (savedLocal != null &&
               savedLocal.isNotEmpty &&
               savedLocal != _deploymentUrl)
           ? savedLocal
@@ -174,6 +175,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _login() async {
+    if (_isLoading) return;
     final email = _emailCtrl.text.trim();
     final password = _passwordCtrl.text;
     if (email.isEmpty || password.isEmpty) {
@@ -286,7 +288,6 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F7FA),
       body: SafeArea(
         child: Center(
           child: LayoutBuilder(
@@ -660,9 +661,11 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: _isLoading ? null : _openRegister,
               style: TextButton.styleFrom(
                 foregroundColor: _green,
-                minimumSize: Size.zero,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
               ),
               child: const Text(
                 'Đăng ký ngay',
@@ -741,40 +744,56 @@ class _LoginScreenState extends State<LoginScreen> {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              InkWell(
-                onTap: _isLoading
-                    ? null
-                    : () => setState(() => _remember = !_remember),
-                borderRadius: BorderRadius.circular(6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: Checkbox(
-                        value: _remember,
-                        activeColor: _green,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(4),
+              Semantics(
+                checked: _remember,
+                child: InkWell(
+                  onTap: _isLoading
+                      ? null
+                      : () => setState(() => _remember = !_remember),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 13,
+                      horizontal: 4,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: ExcludeSemantics(
+                            child: IgnorePointer(
+                              child: Checkbox(
+                                value: _remember,
+                                activeColor: _green,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                visualDensity: VisualDensity.compact,
+                                onChanged: _isLoading
+                                    ? null
+                                    : (v) => setState(
+                                        () => _remember = v ?? false,
+                                      ),
+                              ),
+                            ),
+                          ),
                         ),
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        visualDensity: VisualDensity.compact,
-                        onChanged: _isLoading
-                            ? null
-                            : (v) => setState(() => _remember = v ?? false),
-                      ),
+                        const SizedBox(width: 6),
+                        const Text(
+                          'Ghi nhớ',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFF475569),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 6),
-                    const Text(
-                      'Ghi nhớ',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: Color(0xFF475569),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
               Padding(
@@ -790,7 +809,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: const Padding(
                           padding: EdgeInsets.symmetric(
                             horizontal: 4,
-                            vertical: 12,
+                            vertical: 15,
                           ),
                           child: Text(
                             'Quên mật khẩu?',
@@ -818,7 +837,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: const Padding(
                           padding: EdgeInsets.symmetric(
                             horizontal: 4,
-                            vertical: 12,
+                            vertical: 15,
                           ),
                           child: Text(
                             'Đăng ký?',
@@ -900,7 +919,7 @@ class _LoginScreenState extends State<LoginScreen> {
               borderRadius: BorderRadius.circular(8),
               onTap: () => setState(() => _showServerConfig = true),
               child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                padding: EdgeInsets.symmetric(vertical: 15, horizontal: 4),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

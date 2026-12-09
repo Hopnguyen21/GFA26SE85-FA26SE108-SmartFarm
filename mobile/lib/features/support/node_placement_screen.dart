@@ -955,7 +955,10 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
     try {
       parts = await DeploymentApi.getTechnicianSpareParts();
     } catch (e) {
-      _snack('Không tải được kho kỹ thuật viên: ${friendlyError(e)}', error: true);
+      _snack(
+        'Không tải được kho kỹ thuật viên: ${friendlyError(e)}',
+        error: true,
+      );
       return;
     }
     final re = RegExp(r'SENSOR|CẢM BIẾN|DHT|SHT|CO2|RS485|NHIỆT|ẨM|VI KHÍ HẬU');
@@ -1198,7 +1201,11 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
               ),
             ),
             _mqtt == true
-                ? _pill('MQTT TRỰC TUYẾN', const Color(0xFF047857), Colors.white)
+                ? _pill(
+                    'MQTT TRỰC TUYẾN',
+                    const Color(0xFF047857),
+                    Colors.white,
+                  )
                 : _pill(
                     'CHƯA KẾT NỐI',
                     const Color(0xFFE2E8F0),
@@ -2099,60 +2106,60 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
         children: [
           RepaintBoundary(
             child: FlutterMap(
-            mapController: _map,
-            options: MapOptions(
-              initialCenter: center,
-              initialZoom: 18,
-              initialCameraFit: hasPoly
-                  ? CameraFit.bounds(
-                      bounds: LatLngBounds.fromPoints(poly),
-                      padding: const EdgeInsets.all(48),
-                      maxZoom: 19,
-                    )
-                  : null,
-              minZoom: 3,
-              maxZoom: 22,
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-              ),
-              onTap: (_, p) => _placeAt(
-                double.parse(p.latitude.toStringAsFixed(6)),
-                double.parse(p.longitude.toStringAsFixed(6)),
-                'MobileMap',
-              ),
-            ),
-            children: [
-              TileLayer(
-                key: ValueKey(_mapType),
-                urlTemplate: _tileUrls[_mapType]!,
-                fallbackUrl: _mapType == 'osm' ? _tileFallback : null,
-                userAgentPackageName: 'com.smartfarm.mobile',
+              mapController: _map,
+              options: MapOptions(
+                initialCenter: center,
+                initialZoom: 18,
+                initialCameraFit: hasPoly
+                    ? CameraFit.bounds(
+                        bounds: LatLngBounds.fromPoints(poly),
+                        padding: const EdgeInsets.all(48),
+                        maxZoom: 19,
+                      )
+                    : null,
+                minZoom: 3,
                 maxZoom: 22,
-                maxNativeZoom: 19,
-                errorTileCallback: (tile, error, stack) {
-                  if (_tileFailed) return;
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted && !_tileFailed)
-                      setState(() => _tileFailed = true);
-                  });
-                },
-              ),
-              if (hasPoly)
-                PolygonLayer(
-                  polygons: [
-                    Polygon(
-                      points: poly,
-                      color: const Color(0xFF10B981).withValues(alpha: 0.35),
-                      borderColor: const Color(0xFF10B981),
-                      borderStrokeWidth: 3,
-                    ),
-                  ],
+                interactionOptions: const InteractionOptions(
+                  flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                 ),
-              MarkerLayer(markers: markers),
-            ],
+                onTap: (_, p) => _placeAt(
+                  double.parse(p.latitude.toStringAsFixed(6)),
+                  double.parse(p.longitude.toStringAsFixed(6)),
+                  'MobileMap',
+                ),
+              ),
+              children: [
+                TileLayer(
+                  key: ValueKey(_mapType),
+                  urlTemplate: _tileUrls[_mapType]!,
+                  fallbackUrl: _mapType == 'osm' ? _tileFallback : null,
+                  userAgentPackageName: 'com.smartfarm.mobile',
+                  maxZoom: 22,
+                  maxNativeZoom: 19,
+                  errorTileCallback: (tile, error, stack) {
+                    if (_tileFailed) return;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted && !_tileFailed)
+                        setState(() => _tileFailed = true);
+                    });
+                  },
+                ),
+                if (hasPoly)
+                  PolygonLayer(
+                    polygons: [
+                      Polygon(
+                        points: poly,
+                        color: const Color(0xFF10B981).withValues(alpha: 0.35),
+                        borderColor: const Color(0xFF10B981),
+                        borderStrokeWidth: 3,
+                      ),
+                    ],
+                  ),
+                MarkerLayer(markers: markers),
+              ],
+            ),
           ),
-        ),
-        Positioned(
+          Positioned(
             left: 8,
             top: 8,
             right: 8,
@@ -2673,17 +2680,17 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         title: Text(
           'Gắn Node · ${_zone?.name ?? 'Zone'}',
           style: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
         actions: [
@@ -2691,7 +2698,7 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
           if (_saved.isNotEmpty)
             IconButton(
               tooltip: 'Xem Node đã chấm và tình trạng',
-              icon: const Icon(Icons.visibility_outlined, color: Colors.white),
+              icon: const Icon(Icons.visibility_outlined, color: AppColors.ink),
               onPressed: () => Navigator.push<void>(
                 context,
                 MaterialPageRoute(
@@ -2705,7 +2712,7 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
             ),
           IconButton(
             tooltip: 'Tải lại',
-            icon: const Icon(Icons.refresh, color: Colors.white),
+            icon: const Icon(Icons.refresh, color: AppColors.ink),
             onPressed: _loading ? null : _load,
           ),
         ],

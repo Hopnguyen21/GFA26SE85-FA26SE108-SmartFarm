@@ -9,7 +9,6 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
-import '../models/agriculture_document.dart';
 import '../models/iot_deployment.dart';
 import '../models/field_survey_report.dart';
 import '../models/payos_payment_model.dart';
@@ -30,7 +29,6 @@ part 'api/account_api.dart';
 part 'api/crop_api.dart';
 part 'api/ai_api.dart';
 part 'api/contract_api.dart';
-part 'api/document_api.dart';
 part 'api/report_api.dart';
 part 'api/bill_api.dart';
 part 'api/alert_api.dart';
@@ -104,6 +102,7 @@ class ApiService {
   static String? _userEmail;
   static String? _userRole;
   static Completer<bool>? _refreshCompleter;
+  static Future<void>? _refreshSave;
 
   /// Kiểm tra và chuẩn hoá Base URL:
   /// - Bản Release: bắt buộc scheme là HTTPS, từ chối HTTP, chỉ cho phép host tin cậy.
@@ -318,7 +317,7 @@ class ApiService {
       }
       if (!await prefs.setBool('session_invalidated', false))
         throw StateError('Không lưu được phiên đăng nhập.');
-      onTokensSaved?.call();
+      if (_accessToken == accessToken) onTokensSaved?.call();
     } catch (_) {
       _accessToken = null;
       _refreshToken = null;
@@ -331,10 +330,18 @@ class ApiService {
 
   /// Xóa sạch token trong kho an toàn và toàn bộ thông tin phiên khi đăng xuất
   static Future<void> clearTokens() async {
+    _refreshCompleter = null;
+    final refreshSave = _refreshSave;
     _accessToken = null;
     _refreshToken = null;
     _userEmail = null;
     _userRole = null;
+    // Finish any refresh write already in progress before deleting its keys.
+    if (refreshSave != null) {
+      try {
+        await refreshSave;
+      } catch (_) {}
+    }
     var invalidatedOnDisk = false;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -380,10 +387,14 @@ class ApiService {
     if (RegExp(r'/(zones|farms|fields)//').hasMatch(url)) return null;
     final uri = Uri.parse(url);
     _assertSecureRequest(uri);
+    final server = baseUrl;
+    final session = sessionVersion.value;
     var resp = await _client.get(uri, headers: _headers).timeout(timeout);
-    if (resp.statusCode == 401) {
+    if (resp.statusCode == 401 &&
+        server == baseUrl &&
+        session == sessionVersion.value) {
       final ok = await refreshToken();
-      if (ok) {
+      if (ok && server == baseUrl && session == sessionVersion.value) {
         resp = await _client.get(uri, headers: _headers).timeout(timeout);
       }
     }
@@ -397,12 +408,16 @@ class ApiService {
   }) async {
     final uri = Uri.parse(url);
     _assertSecureRequest(uri);
+    final server = baseUrl;
+    final session = sessionVersion.value;
     var resp = await _client
         .post(uri, headers: _headers, body: jsonEncode(body))
         .timeout(timeout);
-    if (resp.statusCode == 401) {
+    if (resp.statusCode == 401 &&
+        server == baseUrl &&
+        session == sessionVersion.value) {
       final ok = await refreshToken();
-      if (ok) {
+      if (ok && server == baseUrl && session == sessionVersion.value) {
         resp = await _client
             .post(uri, headers: _headers, body: jsonEncode(body))
             .timeout(timeout);
@@ -417,10 +432,14 @@ class ApiService {
   }) async {
     final uri = Uri.parse(url);
     _assertSecureRequest(uri);
+    final server = baseUrl;
+    final session = sessionVersion.value;
     var resp = await _client.delete(uri, headers: _headers).timeout(timeout);
-    if (resp.statusCode == 401) {
+    if (resp.statusCode == 401 &&
+        server == baseUrl &&
+        session == sessionVersion.value) {
       final ok = await refreshToken();
-      if (ok) {
+      if (ok && server == baseUrl && session == sessionVersion.value) {
         resp = await _client.delete(uri, headers: _headers).timeout(timeout);
       }
     }
@@ -434,12 +453,16 @@ class ApiService {
   }) async {
     final uri = Uri.parse(url);
     _assertSecureRequest(uri);
+    final server = baseUrl;
+    final session = sessionVersion.value;
     var resp = await _client
         .put(uri, headers: _headers, body: jsonEncode(body))
         .timeout(timeout);
-    if (resp.statusCode == 401) {
+    if (resp.statusCode == 401 &&
+        server == baseUrl &&
+        session == sessionVersion.value) {
       final ok = await refreshToken();
-      if (ok) {
+      if (ok && server == baseUrl && session == sessionVersion.value) {
         resp = await _client
             .put(uri, headers: _headers, body: jsonEncode(body))
             .timeout(timeout);
@@ -454,7 +477,8 @@ class ApiService {
     String password,
   ) async {
     try {
-      final loginUri = Uri.parse('$baseUrl/api/v1/auth/login');
+      final server = baseUrl;
+      final loginUri = Uri.parse('$server/api/v1/auth/login');
       _assertSecureRequest(loginUri);
       final response = await _client
           .post(
@@ -464,6 +488,13 @@ class ApiService {
           )
           .timeout(const Duration(seconds: 8));
 
+      if (server != baseUrl) {
+        return {
+          'error': 'server_changed',
+          'detail': 'Địa chỉ máy chủ đã thay đổi. Vui lòng đăng nhập lại.',
+        };
+      }
+
       if (response.statusCode == 200) {
         final data = jsonDecode(utf8.decode(response.bodyBytes));
         final token = data['accessToken'] as String?;
@@ -471,25 +502,45 @@ class ApiService {
         final role = (data['user'] is Map ? data['user']['role'] : data['role'])
             ?.toString();
         if (parseAppRole(role) == null) {
-          // Role không hỗ trợ: không lưu phiên, thu hồi token vừa cấp (best effort).
-          _accessToken = token;
-          _refreshToken = rToken;
-          await logout();
+          // Role không hỗ trợ: thu hồi token vừa cấp (best effort) mà không xóa dữ liệu ngoại tuyến của người dùng trước.
+          if (token != null && token.isNotEmpty) {
+            try {
+              final logoutUri = Uri.parse('$server/api/v1/auth/logout');
+              _assertSecureRequest(logoutUri);
+              await _client
+                  .post(
+                    logoutUri,
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'Authorization': 'Bearer $token',
+                    },
+                    body: jsonEncode({'refreshToken': rToken ?? ''}),
+                  )
+                  .timeout(const Duration(seconds: 4));
+            } catch (_) {}
+          }
           return {
             'error': 'unsupported_role',
             'message': unsupportedRoleMessage(role),
           };
         }
-        if (token != null && rToken != null) {
-          // Tài khoản khác người dùng trước trên máy: xoá bản nháp/đệm GIS của người cũ.
-          await _claimUserLocalData(email);
-          await saveTokens(
-            accessToken: token,
-            refreshToken: rToken,
-            email: email,
-            role: role,
-          );
+        if (token == null ||
+            token.isEmpty ||
+            rToken == null ||
+            rToken.isEmpty) {
+          return {
+            'error': 'invalid_response',
+            'detail': 'Phản hồi đăng nhập từ máy chủ không hợp lệ.',
+          };
         }
+        // Tài khoản khác người dùng trước trên máy: xoá bản nháp/đệm GIS của người cũ.
+        await _claimUserLocalData(email);
+        await saveTokens(
+          accessToken: token,
+          refreshToken: rToken,
+          email: email,
+          role: role,
+        );
         return data;
       }
       // `detail`: lý do cụ thể do backend trả (vd. tài khoản bị khóa tạm thời), giống web hiển thị extractApiError.
@@ -641,39 +692,50 @@ class ApiService {
     if (_refreshCompleter != null) {
       return _refreshCompleter!.future;
     }
-    _refreshCompleter = Completer<bool>();
+    final refresh = Completer<bool>();
+    _refreshCompleter = refresh;
+    final server = baseUrl;
+    final token = _refreshToken;
+    var refreshed = false;
     try {
-      final refreshUri = Uri.parse('$baseUrl/api/v1/auth/refresh');
+      final refreshUri = Uri.parse('$server/api/v1/auth/refresh');
       _assertSecureRequest(refreshUri);
       final response = await _client
           .post(
             refreshUri,
             headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'refreshToken': _refreshToken}),
+            body: jsonEncode({'refreshToken': token}),
           )
           .timeout(const Duration(seconds: 6));
 
+      if (!identical(_refreshCompleter, refresh) ||
+          server != baseUrl ||
+          token != _refreshToken) {
+        return false;
+      }
       if (response.statusCode == 200) {
         final data = jsonDecode(utf8.decode(response.bodyBytes));
         final newAccess = data is Map ? data['accessToken']?.toString() : null;
         final newRefresh =
-            (data is Map ? data['refreshToken']?.toString() : null) ??
-            _refreshToken;
+            (data is Map ? data['refreshToken']?.toString() : null) ?? token;
         if (newAccess == null || newAccess.isEmpty || newRefresh == null) {
           await clearTokens();
-          _refreshCompleter!.complete(false);
           return false;
         }
-        _accessToken = newAccess;
-        _refreshToken = newRefresh;
-        await saveTokens(
-          accessToken: _accessToken!,
-          refreshToken: _refreshToken!,
+        final save = saveTokens(
+          accessToken: newAccess,
+          refreshToken: newRefresh,
           email: _userEmail,
           role: _userRole,
         );
-        _refreshCompleter!.complete(true);
-        return true;
+        _refreshSave = save;
+        try {
+          await save;
+        } finally {
+          if (identical(_refreshSave, save)) _refreshSave = null;
+        }
+        refreshed = identical(_refreshCompleter, refresh) && server == baseUrl;
+        return refreshed;
       }
       if (response.statusCode == 400 ||
           response.statusCode == 401 ||
@@ -681,13 +743,12 @@ class ApiService {
         // Refresh token bị từ chối/hết hạn/bị thu hồi: xoá phiên.
         await clearTokens();
       }
-      _refreshCompleter!.complete(false);
       return false;
     } catch (_) {
-      _refreshCompleter!.complete(false);
       return false;
     } finally {
-      _refreshCompleter = null;
+      if (identical(_refreshCompleter, refresh)) _refreshCompleter = null;
+      refresh.complete(refreshed);
     }
   }
 
@@ -741,6 +802,8 @@ class ApiService {
   /// ("Forbidden", "Bad Request"...) thì dùng câu tiếng Việt theo mã HTTP, đặc biệt 401/403.
   /// Việt hóa các thông báo tiếng Anh của backend gặp trong luồng lắp đặt / hợp đồng (kiểm tra theo cụm từ, không phân biệt hoa thường).
   static const _viMessages = <String, String>{
+    'the authenticated role is not allowed to access this resource':
+        'Tài khoản của bạn không có quyền thực hiện thao tác này.',
     'only the assigned technician':
         'Phiếu dịch vụ này chưa được quản trị viên giao cho bạn nên bạn chưa lập được báo giá. Hãy nhờ quản trị viên gán phiếu cho bạn rồi thử lại.',
     'plan items must be non-empty':

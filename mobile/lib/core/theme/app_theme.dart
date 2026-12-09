@@ -6,11 +6,14 @@ import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 abstract final class AppColors {
   // Thương hiệu (giữ nguyên sắc xanh cổ vịt đặc trưng của #062326 nhưng sáng hơn nhẹ để dịu mắt hơn)
   static const Color ink = Color(0xFF0B5E56); // nền AppBar, nút chính
-  static const Color inkLight = Color(0xFF117A6B); // đầu gradient sáng hơn cho banner/hero
+  static const Color inkLight = Color(
+    0xFF117A6B,
+  ); // đầu gradient sáng hơn cho banner/hero
   static const Color primary = Color(0xFF10B981); // xanh nhấn (emerald)
   // Đậm hơn emerald-600 (3.8:1) để chữ nhỏ (thành tiền, nhãn xanh) đạt tương phản 5.5:1 trên nền trắng (WCAG AA 4.5:1).
   static const Color primaryDark = Color(0xFF047857);
   static const Color primarySoft = Color(0xFFECFDF5);
+  static const Color farmCanvas = Color(0xFFEBFAF2);
 
   // Chữ & viền (slate)
   static const Color text = Color(0xFF0F172A);
@@ -74,7 +77,7 @@ ThemeData buildAppTheme() {
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: AppColors.surfaceMuted,
+    scaffoldBackgroundColor: AppColors.farmCanvas,
     visualDensity: VisualDensity.standard,
     textTheme: _textTheme(),
     splashFactory: InkSparkle.splashFactory,
@@ -86,20 +89,20 @@ ThemeData buildAppTheme() {
       },
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: AppColors.ink,
-      foregroundColor: Colors.white,
-      iconTheme: IconThemeData(color: Colors.white),
-      actionsIconTheme: IconThemeData(color: Colors.white),
+      backgroundColor: AppColors.farmCanvas,
+      foregroundColor: AppColors.ink,
+      iconTheme: IconThemeData(color: AppColors.ink),
+      actionsIconTheme: IconThemeData(color: AppColors.ink),
       centerTitle: false,
       elevation: 0,
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
-      systemOverlayStyle: SystemUiOverlayStyle.light,
+      systemOverlayStyle: SystemUiOverlayStyle.dark,
       titleTextStyle: TextStyle(
         fontSize: 18,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.1,
-        color: Colors.white,
+        color: AppColors.ink,
       ),
     ),
     cardTheme: CardThemeData(
@@ -238,7 +241,7 @@ ThemeData buildAppTheme() {
       unselectedLabelStyle: TextStyle(fontSize: 12),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.primarySoft,
       surfaceTintColor: Colors.transparent,
       elevation: 8,
       shadowColor: const Color(0x260F172A),

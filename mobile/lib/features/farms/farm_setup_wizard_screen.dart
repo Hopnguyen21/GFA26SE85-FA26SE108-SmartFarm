@@ -377,10 +377,7 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
               if (estimateDraft.hasItems) 'estimateItems': estimateDraft.items,
               if (est != null)
                 'estimateSnapshotJson': jsonEncode(
-                  buildWizardEstimateSnapshot(
-                    est,
-                    areaM2: _num(_zoneArea),
-                  ),
+                  buildWizardEstimateSnapshot(est, areaM2: _num(_zoneArea)),
                 ),
               'ownerNotes': () {
                 final n = buildWizardIotNotes(
@@ -1308,17 +1305,17 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
     final provider = context.watch<FarmProvider>();
     if (!provider.canManageFarmStructure) {
       return Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: AppColors.farmCanvas,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF0B5E56),
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.farmCanvas,
+          foregroundColor: AppColors.ink,
           elevation: 0,
           title: const Text(
             'Thiết lập trang trại',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Colors.white,
+              color: AppColors.ink,
             ),
           ),
         ),
@@ -1356,17 +1353,17 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         title: const Text(
           'Thiết lập trang trại',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
       ),
@@ -1463,17 +1460,17 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
     final zoneId = outcome.idOf('zoneId');
     final missing = outcome.missing;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         title: Text(
           outcome.isComplete ? 'Hoàn tất thiết lập' : 'Đã tạo một phần',
           style: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
       ),
@@ -1554,7 +1551,9 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
                 label: const Text('Tạo vụ trồng cho Zone'),
                 onPressed: () async {
                   final zone = provider.allZones
-                      .where((z) => z.zoneId.toLowerCase() == zoneId.toLowerCase())
+                      .where(
+                        (z) => z.zoneId.toLowerCase() == zoneId.toLowerCase(),
+                      )
                       .firstOrNull;
                   if (zone == null) {
                     showAppSnack(

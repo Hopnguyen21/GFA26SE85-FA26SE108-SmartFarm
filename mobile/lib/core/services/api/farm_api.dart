@@ -10,8 +10,12 @@ abstract final class FarmApi {
     );
     if (resp == null || resp.statusCode != 200)
       throw Exception(ApiService._apiErrorMessage(resp));
-    final List<dynamic> list = jsonDecode(utf8.decode(resp.bodyBytes));
-    return list.map((item) => FarmModel.fromJson(item)).toList();
+    final decoded = jsonDecode(utf8.decode(resp.bodyBytes));
+    final list = ApiService._listOf(decoded);
+    return list
+        .whereType<Map>()
+        .map((item) => FarmModel.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
   }
 
   /// Tên nông trại / thửa đất theo mã (kỹ thuật viên được phép đọc): dùng cho báo cáo thực địa. Lỗi → null (UI hiện "—").
@@ -179,22 +183,28 @@ abstract final class FarmApi {
     String zoneId,
     ActuatorModel a,
   ) async {
-    if (!a.isRunning) return a;
+    if (!a.isRunning && !a.awaitingAck) return a;
     ActuatorLiveStatus? live;
     try {
       live = await AutomationApi.getActuatorStatus(zoneId, a.actuatorId);
     } catch (_) {}
     if (live == null) {
-      // Không hỏi được: giá trị ON của danh sách không chứng minh thiết bị đang chạy.
-      a.isRunning = false;
-      a.remainingMinutes = 0;
-      a.statusUnverified = true;
+      if (a.isRunning) {
+        // Không hỏi được: giá trị ON của danh sách không chứng minh thiết bị đang chạy.
+        a.isRunning = false;
+        a.remainingMinutes = 0;
+        a.statusUnverified = true;
+      }
     } else if (live.isOn) {
+      a.isRunning = true;
       a.remainingMinutes = (live.remainingSeconds / 60).ceil();
+      a.awaitingAck = a.pendingAction != null && a.pendingAction!.isNotEmpty;
     } else {
       a.isRunning = false;
       a.remainingMinutes = 0;
-      a.awaitingAck = live.state == 'PENDINGFEEDBACK';
+      a.awaitingAck =
+          live.state == 'PENDINGFEEDBACK' ||
+          (a.pendingAction != null && a.pendingAction!.isNotEmpty);
     }
     return a;
   }

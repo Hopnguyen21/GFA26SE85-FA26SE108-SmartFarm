@@ -21,7 +21,7 @@ extension _HomeScreenOwnerActions on HomeScreen {
       required VoidCallback onTap,
       bool dot = false,
     }) => Material(
-      color: Colors.white,
+      color: const Color(0xFFF5FCF7),
       borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
       child: InkWell(
         onTap: onTap,
@@ -30,10 +30,10 @@ extension _HomeScreenOwnerActions on HomeScreen {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: const Color(0xFFCAE5D6)),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x0F0F172A),
+                color: Color(0x140B5E56),
                 blurRadius: 10,
                 offset: Offset(0, 3),
               ),
@@ -94,7 +94,7 @@ extension _HomeScreenOwnerActions on HomeScreen {
                       style: const TextStyle(
                         fontSize: 11,
                         height: 1.25,
-                        color: AppColors.textMuted,
+                        color: Color(0xFF42635A),
                       ),
                     ),
                   ],

@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'widgets/task_actions.dart';
 import 'widgets/task_auto_refresh.dart';
@@ -49,15 +50,15 @@ class AlertsTasksScreen extends StatelessWidget {
       length: 3,
       initialIndex: initialTab.clamp(0, 2),
       child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: AppColors.farmCanvas,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF0B5E56),
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.farmCanvas,
+          foregroundColor: AppColors.ink,
           elevation: 0,
           leading: Navigator.canPop(context)
               ? IconButton(
                   tooltip: 'Quay lại',
-                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                  icon: const Icon(Icons.arrow_back, color: AppColors.ink),
                   onPressed: () => Navigator.pop(context),
                 )
               : null,
@@ -66,21 +67,23 @@ class AlertsTasksScreen extends StatelessWidget {
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Colors.white,
+              color: AppColors.ink,
             ),
           ),
           actions: [
             IconButton(
               icon: Icon(
                 Icons.done_all,
-                color: unreadNotifs > 0 ? Colors.white : Colors.white38,
+                color: unreadNotifs > 0
+                    ? AppColors.ink
+                    : AppColors.textMuted.withValues(alpha: 0.45),
               ),
               tooltip: 'Đánh dấu đọc tất cả',
               onPressed: unreadNotifs == 0
                   ? null
                   : () async {
-                      final ok =
-                          await farmProvider.markAllNotificationsAsRead();
+                      final ok = await farmProvider
+                          .markAllNotificationsAsRead();
                       if (context.mounted) {
                         showAppSnack(
                           context,
@@ -95,7 +98,9 @@ class AlertsTasksScreen extends StatelessWidget {
             IconButton(
               icon: Icon(
                 Icons.delete_sweep_outlined,
-                color: readNotifs > 0 ? Colors.white70 : Colors.white38,
+                color: readNotifs > 0
+                    ? AppColors.ink
+                    : AppColors.textMuted.withValues(alpha: 0.45),
               ),
               tooltip: 'Xóa thông báo đã đọc',
               onPressed: readNotifs == 0
@@ -121,20 +126,24 @@ class AlertsTasksScreen extends StatelessWidget {
                             ),
                             ElevatedButton(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFFEF4444),
+                                backgroundColor: const Color(0xFFDC2626),
+                                foregroundColor: Colors.white,
                               ),
                               onPressed: () => Navigator.pop(ctx, true),
                               child: const Text(
                                 'Xóa',
-                                style: TextStyle(color: Colors.white),
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ],
                         ),
                       );
                       if (confirm == true) {
-                        final deleted =
-                            await farmProvider.deleteAllReadNotifications();
+                        final deleted = await farmProvider
+                            .deleteAllReadNotifications();
                         if (context.mounted) {
                           showAppSnack(
                             context,
@@ -149,11 +158,11 @@ class AlertsTasksScreen extends StatelessWidget {
             ),
           ],
           bottom: TabBar(
-            indicatorColor: const Color(0xFF6EE7B7),
+            indicatorColor: AppColors.primaryDark,
             indicatorWeight: 3,
-            dividerColor: Colors.white.withValues(alpha: 0.14),
-            labelColor: Colors.white,
-            unselectedLabelColor: const Color(0xFFD5E5E7),
+            dividerColor: const Color(0xFFD7EFE3),
+            labelColor: AppColors.ink,
+            unselectedLabelColor: AppColors.textMuted,
             labelStyle: const TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 12,
@@ -164,9 +173,13 @@ class AlertsTasksScreen extends StatelessWidget {
                   isLabelVisible: unreadNotifs > 0,
                   label: Text(
                     unreadNotifs > 99 ? '99+' : '$unreadNotifs',
-                    style: const TextStyle(fontSize: 11, color: Colors.white),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  backgroundColor: const Color(0xFFEF4444),
+                  backgroundColor: const Color(0xFFDC2626),
                   child: const Icon(Icons.notifications_outlined, size: 18),
                 ),
                 text: 'Thông Báo',
@@ -176,9 +189,13 @@ class AlertsTasksScreen extends StatelessWidget {
                   isLabelVisible: openAlerts > 0,
                   label: Text(
                     openAlerts > 99 ? '99+' : '$openAlerts',
-                    style: const TextStyle(fontSize: 11, color: Colors.white),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  backgroundColor: const Color(0xFFEF4444),
+                  backgroundColor: const Color(0xFFDC2626),
                   child: const Icon(Icons.warning_amber_rounded, size: 18),
                 ),
                 text: 'Cảnh Báo',

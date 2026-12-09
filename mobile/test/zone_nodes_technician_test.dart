@@ -18,6 +18,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   var telemetryAllowed = false;
   var locationsOk = true;
+  var nodeStatus = 'Online';
   final puts = <String>[];
 
   Future<http.Response> handler(http.Request r) async {
@@ -38,6 +39,7 @@ void main() {
                 'deviceId': 'd1',
                 'deviceName': 'Node đất 01',
                 'hardwareAddress': 'AA:BB:01',
+                'status': nodeStatus,
                 'latitude': 11.94,
                 'longitude': 108.44,
               },
@@ -90,6 +92,7 @@ void main() {
   setUp(() {
     telemetryAllowed = false;
     locationsOk = true;
+    nodeStatus = 'Online';
     puts.clear();
   });
 
@@ -105,6 +108,33 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('node tự cập nhật trạng thái và giữ dữ liệu khi lỗi mạng', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await pump(tester);
+    expect(find.text('Đang kết nối'), findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    nodeStatus = 'Offline';
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('Mất kết nối'), findsOneWidget);
+
+    locationsOk = false;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Mất kết nối'), findsOneWidget);
+
+    locationsOk = true;
+    nodeStatus = 'Online';
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('Đang kết nối'), findsOneWidget);
+  });
 
   testWidgets(
     'kỹ thuật viên bị chặn số đo: vẫn thấy node, toạ độ và nút sửa, có ghi chú rõ',

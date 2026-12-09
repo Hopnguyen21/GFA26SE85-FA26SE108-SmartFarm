@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/farm_provider.dart';
@@ -40,9 +41,10 @@ class _StockOutScreenState extends State<StockOutScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final p = context.read<FarmProvider>();
-      if (p.currentRole != 'TECHNICIAN' && p.currentRole != 'ADMIN') {
+      if (p.currentRole != 'TECHNICIAN') {
         setState(() {
-          _error = 'Chức năng phiếu xuất kho thiết bị chỉ dành cho Kỹ thuật viên.';
+          _error =
+              'Chức năng phiếu xuất kho thiết bị chỉ dành cho Kỹ thuật viên.';
         });
         return;
       }
@@ -316,18 +318,18 @@ class _StockOutScreenState extends State<StockOutScreen> {
     final farms = context.watch<FarmProvider>().farms;
     final shown = filterStockOuts(_docs, query: _query, status: _filter);
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
         title: const Text(
           'Phiếu xuất kho thiết bị IoT',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
       ),
       floatingActionButton: _farmId == null || _error != null
@@ -356,30 +358,40 @@ class _StockOutScreenState extends State<StockOutScreen> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                  child: DropdownButtonFormField<String>(
-                    key: ValueKey('farm-$_farmId'),
-                    initialValue: _farmId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Trang trại',
-                      prefixIcon: Icon(Icons.apartment),
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    items: [
-                      for (final f in farms)
-                        DropdownMenuItem(
-                          value: f.farmId,
-                          child: Text(f.name, overflow: TextOverflow.ellipsis),
+                  child: Builder(
+                    builder: (_) {
+                      final validFarmId = farms.any((f) => f.farmId == _farmId)
+                          ? _farmId
+                          : null;
+                      return DropdownButtonFormField<String>(
+                        key: ValueKey('farm-$validFarmId'),
+                        initialValue: validFarmId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Trang trại',
+                          prefixIcon: Icon(Icons.apartment),
+                          border: OutlineInputBorder(),
+                          isDense: true,
                         ),
-                    ],
-                    onChanged: (v) {
-                      if (v == null || v == _farmId) return;
-                      setState(() {
-                        _farmId = v;
-                        _docs = const [];
-                      });
-                      _load();
+                        items: [
+                          for (final f in farms)
+                            DropdownMenuItem(
+                              value: f.farmId,
+                              child: Text(
+                                f.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (v) {
+                          if (v == null || v == _farmId) return;
+                          setState(() {
+                            _farmId = v;
+                            _docs = const [];
+                          });
+                          _load();
+                        },
+                      );
                     },
                   ),
                 ),
@@ -615,10 +627,10 @@ class _StockOutDetailScreenState extends State<_StockOutDetailScreen> {
   Widget build(BuildContext context) {
     final d = widget.doc;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         title: Text(
           'Phiếu xuất kho #${d.code}',
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),

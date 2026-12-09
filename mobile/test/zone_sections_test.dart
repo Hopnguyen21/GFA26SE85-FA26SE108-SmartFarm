@@ -9,8 +9,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartfarm_mobile/core/models/models.dart';
 import 'package:smartfarm_mobile/core/providers/farm_provider.dart';
 import 'package:smartfarm_mobile/core/services/api_service.dart';
+import 'package:smartfarm_mobile/features/crops/widgets/season_profile_preview.dart';
 import 'package:smartfarm_mobile/features/support/support_requests_screen.dart';
 import 'package:smartfarm_mobile/features/zones/widgets/zone_contracts_section.dart';
+import 'package:smartfarm_mobile/features/zones/widgets/zone_depreciation_section.dart';
 import 'package:smartfarm_mobile/features/zones/widgets/zone_seasons_section.dart';
 import 'package:smartfarm_mobile/features/zones/widgets/zone_support_section.dart';
 
@@ -84,6 +86,43 @@ void main() {
       email: 'a@b.c',
       role: 'FarmOwner',
     );
+  });
+
+  testWidgets('xem hồ sơ: Thử lại tải được sau lỗi API', (tester) async {
+    var requests = 0;
+    handler = (r) async {
+      if (r.url.path.endsWith('/growth-profiles/p1/stages')) {
+        return ++requests == 1
+            ? utf8Json({'detail': 'unavailable'}, 500)
+            : utf8Json([]);
+      }
+      return utf8Json({});
+    };
+    await tester.pumpWidget(
+      const MaterialApp(home: SeasonProfilePreview(profileId: 'p1')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(requests, 2);
+    expect(find.textContaining('Không tải được hồ sơ'), findsNothing);
+  });
+
+  testWidgets('khấu hao: Tải lại tải được sau lỗi API', (tester) async {
+    var requests = 0;
+    handler = (r) async {
+      if (r.url.path.endsWith('/zones/z1/depreciations') && ++requests == 1) {
+        return utf8Json({'detail': 'unavailable'}, 500);
+      }
+      return utf8Json([]);
+    };
+    await _pump(tester, ZoneDepreciationSection(zone: _zone));
+    expect(find.textContaining('Không tải được khấu hao'), findsOneWidget);
+    await tester.tap(find.byTooltip('Tải lại khấu hao'));
+    await tester.pumpAndSettle();
+    expect(requests, 2);
+    expect(find.text('Zone chưa có hồ sơ khấu hao.'), findsOneWidget);
+    await _dispose(tester);
   });
 
   group('vụ trồng của Zone', () {
@@ -261,10 +300,7 @@ void main() {
           }),
           _ => utf8Json([]),
         };
-        await _pump(
-          tester,
-          ZoneContractsSection(zone: _zone, canManage: true),
-        );
+        await _pump(tester, ZoneContractsSection(zone: _zone, canManage: true));
         expect(find.text('Hợp đồng đang áp dụng'), findsOneWidget);
         expect(find.text('HD-SR-82000000'), findsOneWidget);
         expect(find.text('ĐANG HOẠT ĐỘNG'), findsOneWidget);
@@ -297,10 +333,7 @@ void main() {
           }),
           _ => utf8Json([]),
         };
-        await _pump(
-          tester,
-          ZoneContractsSection(zone: _zone, canManage: true),
-        );
+        await _pump(tester, ZoneContractsSection(zone: _zone, canManage: true));
         expect(find.text('Hợp đồng đang áp dụng'), findsOneWidget);
         expect(find.text('HD-ZONE-01-2026'), findsOneWidget);
         expect(find.text('Báo giá / yêu cầu đang xử lý'), findsOneWidget);

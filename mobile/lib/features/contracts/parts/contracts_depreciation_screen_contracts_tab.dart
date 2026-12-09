@@ -574,7 +574,6 @@ extension _ContractsDepreciationScreenStateContractsTab
                                   horizontal: 10,
                                   vertical: 4,
                                 ),
-                                visualDensity: VisualDensity.compact,
                               ),
                             ),
                             if (contract.isInEffect())

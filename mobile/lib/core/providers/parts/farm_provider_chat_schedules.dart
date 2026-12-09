@@ -19,6 +19,7 @@ extension FarmProviderChatSchedules on FarmProvider {
   }
 
   Future<void> fetchSchedules({String? zoneId, String? farmId}) async {
+    final epoch = _sessionEpoch;
     _schedulesLoading = true;
     _notify();
     try {
@@ -35,6 +36,7 @@ extension FarmProviderChatSchedules on FarmProvider {
       final lists = await Future.wait(
         zoneIds.map((id) => AutomationApi.fetchZoneSchedules(id)),
       );
+      if (epoch != _sessionEpoch || _isDisposed) return;
       final list = lists.expand((x) => x).toList();
       if (zoneId == null && targetFarm != _selectedFarmId) {
         // Đã đổi trang trại trong lúc chờ: bỏ kết quả, lượt tải của trang trại mới sẽ cập nhật.

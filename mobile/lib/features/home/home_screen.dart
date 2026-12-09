@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import '../../core/widgets/state_views.dart';
 import 'package:provider/provider.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -43,6 +44,8 @@ part 'parts/home_screen_selectors.dart';
 part 'parts/home_screen_quick_add.dart';
 part 'parts/home_screen_thresholds.dart';
 
+const _homeHeaderBackground = AppColors.farmCanvas;
+
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
@@ -53,9 +56,12 @@ class HomeScreen extends StatelessWidget {
     final unreadTotal = farmProvider.unreadBellCount;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: _homeHeaderBackground,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
+        backgroundColor: _homeHeaderBackground,
+        foregroundColor: AppColors.ink,
+        surfaceTintColor: Colors.transparent,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         titleSpacing: 12,
         title: Row(
@@ -63,14 +69,15 @@ class HomeScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.16),
+                color: const Color(0xFFC7F4DD),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.22),
-                  width: 0.8,
-                ),
+                border: Border.all(color: const Color(0xFFAFDBC9), width: 0.8),
               ),
-              child: const Icon(Icons.eco, color: Color(0xFF6EE7B7), size: 18),
+              child: const Icon(
+                Icons.eco,
+                color: AppColors.primaryDark,
+                size: 18,
+              ),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -82,7 +89,7 @@ class HomeScreen extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: AppColors.ink,
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -94,7 +101,7 @@ class HomeScreen extends StatelessWidget {
                         : 'Nông Dân Thực Địa (Worker)',
                     style: const TextStyle(
                       fontSize: 11.5,
-                      color: AppColors.textOnDarkMuted,
+                      color: Color(0xFF35675E),
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -107,7 +114,7 @@ class HomeScreen extends StatelessWidget {
           // Nút đổi vai trò – chỉ hiện trong chế độ DEMO (khi chưa đăng nhập bằng JWT)
           if (!kReleaseMode && !ApiService.isAuthenticated)
             PopupMenuButton<String>(
-              icon: const Icon(Icons.swap_horiz, color: Colors.white),
+              icon: const Icon(Icons.swap_horiz),
               tooltip: 'Đổi Vai trò',
               onSelected: (role) {
                 AppHaptics.selection();
@@ -165,14 +172,14 @@ class HomeScreen extends StatelessWidget {
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Colors.white,
+                      color: AppColors.primaryDark,
                     ),
                   )
                 : Icon(
                     Icons.sync,
                     color: farmProvider.isApiConnected
-                        ? const Color(0xFF10B981)
-                        : Colors.white70,
+                        ? AppColors.primaryDark
+                        : AppColors.textMuted,
                   ),
             tooltip: farmProvider.isApiConnected
                 ? 'API Đã kết nối (Chạm để đồng bộ)'
@@ -196,7 +203,7 @@ class HomeScreen extends StatelessWidget {
               isLabelVisible: unreadTotal > 0,
               label: Text(unreadTotal > 99 ? '99+' : '$unreadTotal'),
               backgroundColor: AppColors.danger,
-              child: const Icon(Icons.notifications_none, color: Colors.white),
+              child: const Icon(Icons.notifications_none),
             ),
             tooltip: 'Thông báo & Cảnh báo',
             onPressed: () => Navigator.push(
@@ -222,25 +229,47 @@ class HomeScreen extends StatelessWidget {
           : RefreshIndicator(
               onRefresh: farmProvider.fetchFromApi,
               child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ..._farmSelectorSection(context, farmProvider, zone),
-              ..._heroBannerSection(context, farmProvider, zone),
-              ..._ownerQuickActionsSection(context, farmProvider, zone),
-              if (zone.zoneId.isNotEmpty) ...[
-                ..._aiRecommendationSection(context, farmProvider, zone),
-                ..._activeCropSection(context, farmProvider, zone),
-              ],
-              ..._climateSection(context, farmProvider, zone),
-              if (zone.zoneId.isNotEmpty)
-                ..._quickControlSection(context, farmProvider, zone),
-              const SizedBox(height: 80),
-            ],
-          ),
-        ),
-      ),
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ..._farmSelectorSection(context, farmProvider, zone),
+                    DecoratedBox(
+                      decoration: const BoxDecoration(
+                        image: DecorationImage(
+                          image: AssetImage('assets/images/farm-header.jpg'),
+                          fit: BoxFit.cover,
+                          alignment: Alignment(0.25, 0.8),
+                          colorFilter: ColorFilter.mode(
+                            Color(0xCDEBFAF2),
+                            BlendMode.srcOver,
+                          ),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ..._heroBannerSection(context, farmProvider, zone),
+                          ..._ownerQuickActionsSection(
+                            context,
+                            farmProvider,
+                            zone,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (zone.zoneId.isNotEmpty) ...[
+                      ..._aiRecommendationSection(context, farmProvider, zone),
+                      ..._activeCropSection(context, farmProvider, zone),
+                    ],
+                    ..._climateSection(context, farmProvider, zone),
+                    if (zone.zoneId.isNotEmpty)
+                      ..._quickControlSection(context, farmProvider, zone),
+                    const SizedBox(height: 80),
+                  ],
+                ),
+              ),
+            ),
     );
   }
 }

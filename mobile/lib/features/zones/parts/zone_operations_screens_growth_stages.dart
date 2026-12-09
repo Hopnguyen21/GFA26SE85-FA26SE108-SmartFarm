@@ -96,6 +96,7 @@ class _GrowthStagesScreenState extends State<GrowthStagesScreen> {
           '${r.max}',
         ),
     ];
+    final removedRows = <_ReqRow>[];
     final payload = await showModalBottomSheet<List<Map<String, dynamic>>>(
       context: context,
       isScrollControlled: true,
@@ -162,7 +163,10 @@ class _GrowthStagesScreenState extends State<GrowthStagesScreen> {
                           IconButton(
                             tooltip: 'Đóng',
                             icon: const Icon(Icons.close, size: 18),
-                            onPressed: () => setLocal(() => rows.remove(r)),
+                            onPressed: () => setLocal(() {
+                              rows.remove(r);
+                              removedRows.add(r);
+                            }),
                           ),
                         ],
                       ),
@@ -220,6 +224,9 @@ class _GrowthStagesScreenState extends State<GrowthStagesScreen> {
       for (final r in rows) {
         r.dispose();
       }
+      for (final r in removedRows) {
+        r.dispose();
+      }
     });
     if (payload == null || !mounted) return;
     try {
@@ -261,18 +268,18 @@ class _GrowthStagesScreenState extends State<GrowthStagesScreen> {
   Widget build(BuildContext context) {
     final isOwner = context.read<FarmProvider>().currentRole == 'OWNER';
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
         title: Text(
           widget.title,
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
       ),
       body: _AsyncList<List<Map<String, dynamic>>>(

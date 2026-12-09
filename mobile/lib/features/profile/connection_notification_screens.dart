@@ -1,4 +1,6 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import '../../core/models/iot_deployment.dart';
 import '../../core/providers/farm_provider.dart';
@@ -30,7 +32,9 @@ class _MqttStatusScreenState extends State<MqttStatusScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
   }
 
   Future<void> _load() async {
@@ -44,11 +48,15 @@ class _MqttStatusScreenState extends State<MqttStatusScreen> {
       });
       return;
     }
-    final farmId = provider.selectedFarmId;
+    final farmId = provider.selectedFarmId.isNotEmpty
+        ? provider.selectedFarmId
+        : (provider.farms.isNotEmpty ? provider.farms.first.farmId : '');
     if (farmId.isEmpty) {
       setState(() {
         _loading = false;
-        _error = 'Chưa chọn trang trại.';
+        _error = provider.currentRole == 'TECHNICIAN'
+            ? 'Chưa có trang trại được phân công để kiểm tra MQTT. Bạn có thể kiểm tra trực tiếp từng Gateway trong mục Công cụ Gateway.'
+            : 'Chưa chọn trang trại.';
       });
       return;
     }
@@ -104,17 +112,17 @@ class _MqttStatusScreenState extends State<MqttStatusScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         title: const Text(
           'Trạng Thái MQTT',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
         actions: [
@@ -276,17 +284,17 @@ class NotificationSettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         title: const Text(
           'Cài Đặt Thông Báo',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
       ),
@@ -332,23 +340,7 @@ class NotificationSettingsScreen extends StatelessWidget {
                 Divider(height: 1, indent: 16, endIndent: 16),
                 _PushNotificationToggleTile(),
                 Divider(height: 1, indent: 16, endIndent: 16),
-                ListTile(
-                  enabled: false,
-                  leading: CircleAvatar(
-                    backgroundColor: Color(0xFFF1F5F9),
-                    child: Icon(
-                      Icons.sms_outlined,
-                      color: Color(0xFF94A3B8),
-                      size: 20,
-                    ),
-                  ),
-                  title: Text('Tin nhắn SMS', style: TextStyle(fontSize: 13.5)),
-                  subtitle: Text(
-                    'Chưa khả dụng: máy chủ chưa hỗ trợ gửi SMS và lưu tuỳ chọn.',
-                    style: TextStyle(fontSize: 11.5),
-                  ),
-                  trailing: Switch(value: false, onChanged: null),
-                ),
+                _TestNotificationTile(),
               ],
             ),
           ),
@@ -410,7 +402,9 @@ class _PushNotificationToggleTileState
       ),
       subtitle: Text(
         _enabled
-            ? 'Đang bật: chạy ngầm để báo chuông & rung trên thanh trạng thái kể cả khi khoá màn hình hoặc thoát ứng dụng.'
+            ? (!kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                  ? 'Đang bật. Android kiểm tra thông báo khi khóa màn hình hoặc chạy nền nếu hệ điều hành cho phép.'
+                  : 'Đang bật. Thông báo được kiểm tra khi ứng dụng đang mở.')
             : 'Đang tắt: chỉ xem thông báo trong mục Chuông của ứng dụng.',
         style: const TextStyle(fontSize: 11.5),
       ),
@@ -426,6 +420,55 @@ class _PushNotificationToggleTileState
                 await PushNotificationService.setPushEnabled(v);
                 if (mounted) setState(() => _busy = false);
               },
+      ),
+    );
+  }
+}
+
+class _TestNotificationTile extends StatelessWidget {
+  const _TestNotificationTile();
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        leading: const CircleAvatar(
+          backgroundColor: Color(0xFFEFF6FF),
+          child: Icon(
+            Icons.notification_add_outlined,
+            color: Color(0xFF2563EB),
+            size: 20,
+          ),
+        ),
+        title: const Text(
+          'Gửi thông báo thử nghiệm',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+        ),
+        subtitle: const Text(
+          'Kiểm tra nhanh quyền & kênh thông báo trên thanh trạng thái.',
+          style: TextStyle(fontSize: 11.5),
+        ),
+        trailing: const Icon(Icons.chevron_right, color: Color(0xFF94A3B8)),
+        onTap: () async {
+          final sent = await PushNotificationService.showLocalAlert(
+            title: 'Kiểm tra thông báo SmartFarm',
+            body:
+                'Thông báo cảnh báo trên thanh trạng thái đang hoạt động bình thường.',
+          );
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  sent
+                      ? 'Đã gửi yêu cầu hiển thị thông báo thử.'
+                      : 'Không gửi được thông báo thử. Hãy kiểm tra quyền thông báo của ứng dụng.',
+                ),
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          }
+        },
       ),
     );
   }

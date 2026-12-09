@@ -194,13 +194,27 @@ void main() {
       _route();
       await _openSheet(tester);
 
-      await tester.tap(find.text('Cây trồng *'));
+      await tester.tap(
+        find
+            .ancestor(
+              of: find.text('Cây trồng *'),
+              matching: find.byType(DropdownButtonFormField<String>),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Dưa lưới').last);
       await tester.pumpAndSettle();
 
       // Chưa chọn giống: chỉ hồ sơ chung.
-      await tester.tap(find.text('Hồ sơ sinh trưởng *'));
+      await tester.tap(
+        find
+            .ancestor(
+              of: find.text('Hồ sơ sinh trưởng *'),
+              matching: find.byType(DropdownButtonFormField<String>),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       expect(find.text('Hồ sơ chung'), findsWidgets);
       expect(find.text('Hồ sơ giống A'), findsNothing);
@@ -217,7 +231,14 @@ void main() {
         findsNothing,
         reason: 'hồ sơ đã chọn bị xóa khi đổi giống',
       );
-      await tester.tap(find.text('Hồ sơ sinh trưởng *'));
+      await tester.tap(
+        find
+            .ancestor(
+              of: find.text('Hồ sơ sinh trưởng *'),
+              matching: find.byType(DropdownButtonFormField<String>),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       expect(find.text('Hồ sơ giống A'), findsWidgets);
       expect(find.text('Hồ sơ giống B'), findsNothing);
@@ -285,12 +306,26 @@ void main() {
       await tester.pumpAndSettle();
 
       // Chọn cây và hồ sơ
-      await tester.tap(find.text('Cây trồng *'));
+      await tester.tap(
+        find
+            .ancestor(
+              of: find.text('Cây trồng *'),
+              matching: find.byType(DropdownButtonFormField<String>),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Dưa lưới').last);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Hồ sơ sinh trưởng *'));
+      await tester.tap(
+        find
+            .ancestor(
+              of: find.text('Hồ sơ sinh trưởng *'),
+              matching: find.byType(DropdownButtonFormField<String>),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Hồ sơ chung').last);
       await tester.pumpAndSettle();

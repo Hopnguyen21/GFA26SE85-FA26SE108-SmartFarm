@@ -34,7 +34,7 @@ class EmergencyStopButton extends StatelessWidget {
         ),
         content: Text(
           'Lệnh sẽ TẮT NGAY $_scopeLabel, hủy các lệnh đang chờ và được ghi vào nhật ký audit.\n\n'
-          'Lịch tưới và luật tự động có thể bật lại thiết bị ở chu kỳ sau.',
+          'Thiết bị và lịch/luật tự động trong phạm vi này sẽ bị khóa cho đến khi Chủ trang trại bấm "Cho phép vận hành lại".',
           style: const TextStyle(fontSize: 13, height: 1.4),
         ),
         actions: [

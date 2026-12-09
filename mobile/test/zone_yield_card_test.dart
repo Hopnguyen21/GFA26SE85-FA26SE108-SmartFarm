@@ -260,6 +260,25 @@ void main() {
     },
   );
 
+  testWidgets('đóng vụ với ô trống giữ sản lượng đã ghi nhận', (tester) async {
+    handler = (r) async => r.method == 'PUT'
+        ? _json(_season(status: 'Completed', yieldKg: 125))
+        : _json([_season(yieldKg: 125)]);
+    await _withHttp(() async {
+      await _pump(tester);
+      await tester.tap(find.byKey(const Key('yield_open')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('yield_kg')), '');
+      await tester.tap(find.byKey(const Key('yield_close')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('yield_close_confirm')));
+      await tester.pumpAndSettle();
+    });
+    final put = calls.singleWhere((request) => request.method == 'PUT');
+    expect(jsonDecode(put.body)['actualYieldKg'], 125);
+    await _dispose(tester);
+  });
+
   testWidgets('Farmer nhập được sản lượng nhưng không có nút đóng vụ', (
     tester,
   ) async {

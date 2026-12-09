@@ -7,8 +7,10 @@ import 'package:provider/provider.dart';
 import '../../core/providers/farm_provider.dart';
 import '../../core/models/models.dart';
 import '../../core/widgets/mini_gis_map_picker.dart';
+import '../../core/widgets/auto_refresh.dart';
 import '../../core/widgets/zone_default_box.dart' show polygonAreaM2;
 import '../../core/services/api_service.dart';
+import '../../core/theme/app_theme.dart' show AppColors;
 import '../ai/ai_screen.dart';
 import '../support/support_requests_screen.dart';
 import '../workforce/workforce_screen.dart';
@@ -65,8 +67,11 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
   void _refreshZoneSupport() {
     if (mounted) setState(() => _supportRefreshVersion++);
   }
+
   late final bool _isFarmer;
   Timer? _actuatorRefreshTimer;
+  Timer? _nodeRefreshTimer;
+  bool _loadingNodeMarkers = false;
   // Custom simulation items edited by owner
   List<LatLng>? _editedPolygon;
   bool _isEditingGis = false;
@@ -96,6 +101,14 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
       });
     }
     _loadNodeMarkers();
+    _nodeRefreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (_tabController.index == 0 &&
+          !_isEditingGis &&
+          isAppOnScreen() &&
+          ModalRoute.isCurrentOf(context) != false) {
+        _loadNodeMarkers();
+      }
+    });
     // Quay lại tab Vi khí hậu thì tải lại toạ độ; sang tab Thiết bị thì đồng bộ trạng thái rơ-le tức thì & định kỳ 3s;
     // sang tab Canh tác thì đồng bộ lại thông tin Zone (giai đoạn/vụ trồng có thể vừa đổi từ Web).
     _tabController.addListener(() {
@@ -131,18 +144,23 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
   }
 
   Future<void> _loadNodeMarkers() async {
+    if (_loadingNodeMarkers) return;
+    _loadingNodeMarkers = true;
     try {
       final rows = await FarmApi.getDeviceMapLocations(widget.zone.zoneId);
       final markers = [for (final r in rows) ?MapNodeMarker.fromJson(r)];
       if (mounted) setState(() => _nodeMarkers = markers);
     } catch (_) {
       // Không có quyền/không tải được: bản đồ vẫn hiện ranh giới, chỉ không có chấm node.
+    } finally {
+      _loadingNodeMarkers = false;
     }
   }
 
   @override
   void dispose() {
     _actuatorRefreshTimer?.cancel();
+    _nodeRefreshTimer?.cancel();
     _tabController.dispose();
     super.dispose();
   }
@@ -161,10 +179,10 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
   Widget _missingZoneScaffold(FarmProvider provider) {
     final err = provider.syncError;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         title: Text(
           widget.zone.name,
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -213,10 +231,10 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
       // Zone không còn trong dữ liệu vừa tải (bị lưu trữ/xóa, mất quyền, hoặc tải lỗi): không hiển thị Zone khác, không crash.
       if (provider.isLoadingApi) {
         return Scaffold(
-          backgroundColor: const Color(0xFFF8FAFC),
+          backgroundColor: AppColors.farmCanvas,
           appBar: AppBar(
-            backgroundColor: const Color(0xFF0B5E56),
-            foregroundColor: Colors.white,
+            backgroundColor: AppColors.farmCanvas,
+            foregroundColor: AppColors.ink,
             title: Text(
               widget.zone.name,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -234,30 +252,37 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
     final isOwner = provider.currentRole == 'OWNER';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       body: CustomScrollView(
         slivers: [
           // ─── Hero AppBar ───
           SliverAppBar(
             expandedHeight: 180,
             pinned: true,
-            backgroundColor: const Color(0xFF0B5E56),
-            foregroundColor: Colors.white,
+            backgroundColor: AppColors.farmCanvas,
+            foregroundColor: AppColors.ink,
+            surfaceTintColor: Colors.transparent,
+            systemOverlayStyle: SystemUiOverlayStyle.dark,
             title: Text(
               zone.name.split(' - ')[0],
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: AppColors.ink,
               ),
             ),
             flexibleSpace: FlexibleSpaceBar(
               background: Container(
                 decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF0B5E56), Color(0xFF0B5E56)],
+                  color: AppColors.farmCanvas,
+                  image: DecorationImage(
+                    image: AssetImage('assets/images/farm-header.jpg'),
+                    fit: BoxFit.cover,
+                    alignment: Alignment.bottomCenter,
+                    colorFilter: ColorFilter.mode(
+                      Color(0xDEEBFAF2),
+                      BlendMode.srcOver,
+                    ),
                   ),
                 ),
                 child: SafeArea(
@@ -270,15 +295,9 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                           width: 48,
                           height: 48,
                           decoration: BoxDecoration(
-                            color: const Color(
-                              0xFF10B981,
-                            ).withValues(alpha: 0.18),
+                            color: const Color(0xFFC7F4DD),
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: const Color(
-                                0xFF34D399,
-                              ).withValues(alpha: 0.4),
-                            ),
+                            border: Border.all(color: const Color(0xFFAFDBC9)),
                             boxShadow: [
                               BoxShadow(
                                 color: const Color(
@@ -292,7 +311,7 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                           child: const Center(
                             child: Icon(
                               Icons.eco_rounded,
-                              color: Color(0xFF34D399),
+                              color: AppColors.primaryDark,
                               size: 26,
                             ),
                           ),
@@ -307,7 +326,7 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                               Text(
                                 zone.name,
                                 style: const TextStyle(
-                                  color: Colors.white,
+                                  color: AppColors.ink,
                                   fontWeight: FontWeight.w900,
                                   fontSize: 15.5,
                                   letterSpacing: -0.3,
@@ -324,14 +343,10 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: const Color(
-                                        0xFF10B981,
-                                      ).withValues(alpha: 0.22),
+                                      color: const Color(0xFFDCF8E9),
                                       borderRadius: BorderRadius.circular(6),
                                       border: Border.all(
-                                        color: const Color(
-                                          0xFF34D399,
-                                        ).withValues(alpha: 0.45),
+                                        color: const Color(0xFFAFDBC9),
                                         width: 0.8,
                                       ),
                                     ),
@@ -342,7 +357,7 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                                           width: 4.5,
                                           height: 4.5,
                                           decoration: const BoxDecoration(
-                                            color: Color(0xFF34D399),
+                                            color: AppColors.primaryDark,
                                             shape: BoxShape.circle,
                                           ),
                                         ),
@@ -350,7 +365,7 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                                         Text(
                                           displayStageName(zone.currentStage),
                                           style: const TextStyle(
-                                            color: Color(0xFF6EE7B7),
+                                            color: AppColors.ink,
                                             fontSize: 11,
                                             fontWeight: FontWeight.w700,
                                           ),
@@ -363,7 +378,7 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                                     child: Text(
                                       '${zone.farmName} › ${zone.fieldName} › Zone Chi tiết',
                                       style: const TextStyle(
-                                        color: Color(0xFFA7F3D0),
+                                        color: Color(0xFF315951),
                                         fontSize: 11,
                                         fontWeight: FontWeight.w600,
                                       ),
@@ -377,7 +392,7 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                               Text(
                                 '${zone.areaM2.toInt()} m² • Phụ trách: ${_workerNames(provider, zone)}',
                                 style: const TextStyle(
-                                  color: Color(0xFFCBD5E1),
+                                  color: Color(0xFF315951),
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w500,
                                 ),
@@ -504,12 +519,12 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
               tabAlignment: (!_isFarmer && _showAdminTab)
                   ? TabAlignment.start
                   : null,
-              indicatorColor: const Color(0xFF6EE7B7),
+              indicatorColor: AppColors.primaryDark,
               indicatorWeight: 3,
-              dividerColor: Colors.white.withValues(alpha: 0.14),
+              dividerColor: const Color(0xFFAFDBC9),
               indicatorSize: TabBarIndicatorSize.tab,
-              labelColor: Colors.white,
-              unselectedLabelColor: const Color(0xFFD5E5E7),
+              labelColor: AppColors.ink,
+              unselectedLabelColor: const Color(0xFF315951),
               labelStyle: const TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.bold,

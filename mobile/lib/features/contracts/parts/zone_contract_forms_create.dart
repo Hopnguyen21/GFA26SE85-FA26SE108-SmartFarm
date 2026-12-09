@@ -703,17 +703,17 @@ class _ZoneContractCreateScreenState extends State<ZoneContractCreateScreen> {
     final role = context.watch<FarmProvider>().currentRole;
     if (role == 'OWNER' || role == 'FARMER') {
       return Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: AppColors.farmCanvas,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF0B5E56),
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.farmCanvas,
+          foregroundColor: AppColors.ink,
           elevation: 0,
           title: const Text(
             'Tạo hợp đồng Zone',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Colors.white,
+              color: AppColors.ink,
             ),
           ),
         ),
@@ -725,17 +725,17 @@ class _ZoneContractCreateScreenState extends State<ZoneContractCreateScreen> {
       );
     }
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         title: const Text(
           'Tạo hợp đồng Zone',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
       ),
@@ -743,7 +743,9 @@ class _ZoneContractCreateScreenState extends State<ZoneContractCreateScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           DropdownButtonFormField<String>(
-            initialValue: _zoneId,
+            initialValue: widget.zones.any((z) => z.zoneId == _zoneId)
+                ? _zoneId
+                : null,
             isExpanded: true,
             decoration: _dec('Zone của hợp đồng'),
             items: [

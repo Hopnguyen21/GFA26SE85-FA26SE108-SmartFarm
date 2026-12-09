@@ -4,9 +4,15 @@
 // "tên hồ sơ · tên Zone · mã GUID" (mã GUID chỉ để tên không bị trùng). Phần đuôi đó là chi tiết kỹ thuật,
 // không nên hiện cho người dùng.
 
-final _idSuffix = RegExp(
-  r'\s*·\s*(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s*$',
+final _idSegment = RegExp(
+  r'\s*·\s*(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?=\s*·|\s*$)',
 );
+
+/// Trả true nếu tên hồ sơ gốc từ backend chứa đoạn `· <GUID>` (bản sao tự sinh khi bắt đầu vụ / gắn hồ sơ hệ thống cho Zone).
+bool isAutoClonedProfileName(String? rawName) {
+  final s = (rawName ?? '').trim();
+  return s.isNotEmpty && _idSegment.hasMatch(s);
+}
 
 const _profileTranslations = <String, String>{
   'Default Tomato Beef Profile': 'Hồ sơ chuẩn Cà chua Beef',
@@ -60,7 +66,7 @@ const _stageTranslations = <String, String>{
 String displayProfileName(String? name, {String? zoneName}) {
   var s = (name ?? '').trim();
   if (s.isEmpty) return s;
-  s = s.replaceFirst(_idSuffix, '').trimRight();
+  s = s.replaceAll(_idSegment, '').trimRight();
   final zone = (zoneName ?? '').trim();
   if (zone.isNotEmpty) {
     final candidates = {zone, if (zone.length > 40) zone.substring(0, 40)};
@@ -136,6 +142,8 @@ List<Map<String, dynamic>> withDisplayProfileNames(
   for (final m in items)
     {
       ...m,
+      if (m['name'] is String && isAutoClonedProfileName(m['name'] as String))
+        'isAutoClone': true,
       if (m['name'] is String) 'name': displayProfileName(m['name'] as String),
       if (m['growthProfileName'] is String)
         'growthProfileName': displayProfileName(

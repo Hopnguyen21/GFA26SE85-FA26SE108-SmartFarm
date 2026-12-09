@@ -302,7 +302,7 @@ class _ZoneTemperatureGaugeState extends State<ZoneTemperatureGauge> {
             children: [
               Text(
                 '${_fmt(scale.min)}°C',
-                style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
+                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
               ),
               Text(
                 'Chuẩn: ${_fmt(safe.min)}°C - ${_fmt(safe.max)}°C',
@@ -315,7 +315,7 @@ class _ZoneTemperatureGaugeState extends State<ZoneTemperatureGauge> {
               ),
               Text(
                 '${_fmt(scale.max)}°C',
-                style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
+                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
               ),
             ],
           ),

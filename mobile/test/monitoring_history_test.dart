@@ -144,6 +144,35 @@ void main() {
     String? interval(http.Request r) => r.url.queryParameters['interval'];
 
     testWidgets(
+      'thử lại danh sách node cùng Zone và hiện node chưa có tọa độ',
+      (tester) async {
+        var requests = 0;
+        handler = (r) async {
+          if (r.url.path == '/api/v1/zones/z1/devices') {
+            if (++requests == 1) return json({'detail': 'unavailable'}, 500);
+            return json([
+              {
+                'deviceId': 'sensor-1',
+                'hardwareAddress': 'NODE-01',
+                'deviceType': 'SensorNode',
+              },
+            ]);
+          }
+          return json([]);
+        };
+        await pump(tester, zone());
+        await tester.tap(
+          find.textContaining('Không tải được danh sách node. Thử lại'),
+        );
+        await tester.pumpAndSettle();
+        expect(requests, 2);
+        await tester.tap(find.byType(DropdownButton<String?>));
+        await tester.pumpAndSettle();
+        expect(find.text('Cảm biến NODE-01'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'khoảng không có dữ liệu: vẫn đổi lại được khoảng khác (không bị kẹt)',
       (tester) async {
         handler = (r) async {

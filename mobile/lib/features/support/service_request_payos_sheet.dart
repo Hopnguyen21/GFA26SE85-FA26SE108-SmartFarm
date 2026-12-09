@@ -149,7 +149,7 @@ class _ServiceRequestPayOSSheetState extends State<_ServiceRequestPayOSSheet>
       if (!_handleStatus(res, link)) {
         setState(() {
           _error =
-              'PayOS chưa ghi nhận đã nhận đủ tiền (trạng thái: ${res.status}). Vui lòng thử lại sau ít giây.';
+              'PayOS chưa ghi nhận đã nhận đủ tiền (trạng thái: ${payOSStatusLabel(res.status)}). Vui lòng thử lại sau ít giây.';
         });
       }
     } catch (e) {

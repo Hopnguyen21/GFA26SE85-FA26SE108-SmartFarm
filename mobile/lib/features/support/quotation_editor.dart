@@ -1615,10 +1615,10 @@ class _QuotationEditorState extends State<QuotationEditor> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _recheckDiscount());
     }
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         title: Text(
           _ro
               ? 'Hợp đồng triển khai IoT (đã khóa)'

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -64,4 +65,30 @@ void main() {
       expect(ApiService.isAuthenticated, isFalse);
     },
   );
+  test('A late refresh cannot restore a cleared session', () async {
+    final started = Completer<void>();
+    final response = Completer<http.Response>();
+    ApiService.setTokens(accessToken: 'old', refreshToken: 'old-refresh');
+    ApiService.setClientForTesting(
+      MockClient((_) {
+        started.complete();
+        return response.future;
+      }),
+    );
+    addTearDown(ApiService.resetClientForTesting);
+
+    final refreshing = ApiService.refreshToken();
+    await started.future;
+    await ApiService.clearTokens();
+    response.complete(
+      http.Response(
+        '{"accessToken":"late","refreshToken":"late-refresh"}',
+        200,
+      ),
+    );
+
+    expect(await refreshing, isFalse);
+    expect(ApiService.isAuthenticated, isFalse);
+    expect(await ApiService.loadSavedTokens(), isFalse);
+  });
 }

@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -28,26 +29,26 @@ class _TechnicianDevicesScreenState extends State<TechnicianDevicesScreen> {
     return DefaultTabController(
       length: 3,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: AppColors.farmCanvas,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF0B5E56),
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.farmCanvas,
+          foregroundColor: AppColors.ink,
           elevation: 0,
           title: const Text(
             'Quản Lý Thiết Bị & Phần Cứng',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Colors.white,
+              color: AppColors.ink,
             ),
           ),
           bottom: const TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            indicatorColor: Color(0xFF6EE7B7),
+            indicatorColor: AppColors.ink,
             indicatorWeight: 3,
-            labelColor: Colors.white,
-            unselectedLabelColor: Color(0xFFD5E5E7),
+            labelColor: AppColors.ink,
+            unselectedLabelColor: AppColors.textMuted,
             labelStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
             unselectedLabelStyle: TextStyle(fontSize: 13),
             tabs: [
@@ -277,7 +278,12 @@ class _GatewaysTabState extends State<_GatewaysTab> {
             maxCrossAxisExtent: 240,
             crossAxisSpacing: 10,
             mainAxisSpacing: 10,
-            mainAxisExtent: 96,
+            mainAxisExtent:
+                96 +
+                (MediaQuery.textScalerOf(context).scale(40) - 40).clamp(
+                  0.0,
+                  double.infinity,
+                ),
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             children: [
@@ -1147,14 +1153,19 @@ class _SparePartsAndStockOutTabState extends State<_SparePartsAndStockOutTab> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Mã: $code',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF0284C7),
-                              fontSize: 13,
+                          Expanded(
+                            child: Text(
+                              'Mã: $code',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF0284C7),
+                                fontSize: 13,
+                              ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,

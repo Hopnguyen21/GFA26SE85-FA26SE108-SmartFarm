@@ -380,6 +380,24 @@ void main() {
     );
 
     test(
+      'máy chủ chưa có route xem giá gia hạn trả thông báo cụ thể',
+      () async {
+        handler = (_) => http.Response('', 404);
+        await expectLater(
+          ContractApi.getRenewalQuote('c1'),
+          throwsA(
+            isA<Exception>().having(
+              (error) => error.toString(),
+              'lỗi',
+              contains('chưa hỗ trợ xem giá gia hạn'),
+            ),
+          ),
+        );
+        expect(calls.single.method, 'GET');
+      },
+    );
+
+    test(
       'createDeviceDepreciation lỗi "thiết bị không thuộc Zone" được báo lên',
       () async {
         handler = (_) => utf8Json({

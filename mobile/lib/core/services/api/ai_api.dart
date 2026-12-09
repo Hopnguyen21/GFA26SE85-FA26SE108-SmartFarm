@@ -8,11 +8,12 @@ abstract final class AiApi {
   static Future<({Map<String, dynamic>? data, String? error})> askAi({
     required String zoneId,
     required String prompt,
+    String? conversationId,
   }) async {
     try {
       final resp = await ApiService._postWithAuth(
         '${ApiService.baseUrl}/api/v1/zones/$zoneId/ai/ask',
-        {'question': prompt},
+        {'question': prompt, 'conversationId': ?conversationId},
         timeout: const Duration(seconds: 90),
       );
       if (resp != null && (resp.statusCode == 200 || resp.statusCode == 201)) {
@@ -52,6 +53,54 @@ abstract final class AiApi {
     return list is List
         ? ApiService._asMapList(list)
         : <Map<String, dynamic>>[];
+  }
+
+  static Future<List<Map<String, dynamic>>> listConversations(
+    String zoneId,
+  ) async => ApiService._asMapList(
+    ApiService._decodeUtf8OrThrow(
+      await ApiService._getWithAuth(
+        '${ApiService.baseUrl}/api/v1/zones/$zoneId/ai/conversations',
+      ),
+    ),
+  );
+
+  static Future<String> createConversation(
+    String zoneId, {
+    String? title,
+  }) async {
+    final trimmed = title?.trim();
+    final data = ApiService._decodeUtf8OrThrow(
+      await ApiService._postWithAuth(
+        '${ApiService.baseUrl}/api/v1/zones/$zoneId/ai/conversations',
+        {if (trimmed != null && trimmed.isNotEmpty) 'title': trimmed},
+      ),
+    );
+    final id = data is Map ? data['id']?.toString() : null;
+    if (id == null || id.isEmpty)
+      throw const FormatException('Thiếu mã hội thoại AI.');
+    return id;
+  }
+
+  static Future<List<Map<String, dynamic>>> getConversationMessages(
+    String zoneId,
+    String id,
+  ) async {
+    final data = ApiService._decodeUtf8OrThrow(
+      await ApiService._getWithAuth(
+        '${ApiService.baseUrl}/api/v1/zones/$zoneId/ai/conversations/$id',
+      ),
+    );
+    return ApiService._asMapList(data is Map ? data['recommendations'] : data);
+  }
+
+  static Future<void> archiveConversation(String zoneId, String id) async {
+    ApiService._decodeOrThrow(
+      await ApiService._deleteWithAuth(
+        '${ApiService.baseUrl}/api/v1/zones/$zoneId/ai/conversations/$id',
+      ),
+      ok: const {204},
+    );
   }
 
   // ─── 14. Apply AI Recommendation ───────────────────────────────────────

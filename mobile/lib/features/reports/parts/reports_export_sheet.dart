@@ -56,11 +56,12 @@ class _ReportExportSheetState extends State<_ReportExportSheet> {
         from: widget.from,
         to: widget.to,
       );
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
       final dateStr = DateTime.now().toIso8601String().substring(0, 10);
       final fileName = 'bao-cao-$fileSuffix-${widget.farmName}-$dateStr.xlsx'
           .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
 
-      if (mounted) Navigator.pop(context);
+      Navigator.pop(context);
 
       await saveAndShareFile(
         fileName,

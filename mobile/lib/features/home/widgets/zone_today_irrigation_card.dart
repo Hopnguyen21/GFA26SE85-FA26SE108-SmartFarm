@@ -529,10 +529,20 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
     );
   }
 
-  String _commandFailure(ActuatorCommandResult result) =>
-      result.errorMessage?.isNotEmpty == true
-      ? '${result.status}: ${result.errorMessage}'
-      : result.status;
+  String _commandFailure(ActuatorCommandResult result) {
+    final statusVi = switch (result.status.toLowerCase()) {
+      'failed' => 'Thất bại',
+      'timedout' || 'timeout' => 'Hết thời gian phản hồi',
+      'expired' => 'Lệnh đã hết hạn',
+      'rejected' => 'Bị từ chối',
+      'cancelled' || 'canceled' => 'Đã hủy',
+      _ => result.status,
+    };
+    if (result.errorMessage?.isNotEmpty == true) {
+      return '$statusVi: ${friendlyActuatorCommandError(userFacingError(result.errorMessage!))}';
+    }
+    return statusVi;
+  }
 
   /// Giao FarmProvider theo dõi tiếp để lệnh hết hạn/thất bại được báo dù người dùng đã rời trang chủ.
   void _watchSent(

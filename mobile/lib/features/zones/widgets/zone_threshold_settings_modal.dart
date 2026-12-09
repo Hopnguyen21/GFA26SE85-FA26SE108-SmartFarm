@@ -136,8 +136,8 @@ Future<void> showZoneThresholdSettingsModal(
             required VoidCallback? onTap,
           }) {
             return SizedBox(
-              width: 36,
-              height: 36,
+              width: 44,
+              height: 44,
               child: Material(
                 color: onTap == null
                     ? const Color(0xFFF1F5F9)

@@ -33,16 +33,43 @@ extension FarmProviderCropsAutomation on FarmProvider {
   }
 
   Future<void> loadCropProfiles() async {
+    final epoch = _sessionEpoch;
     try {
       final r = await Future.wait([
         CropApi.getGrowthProfiles(),
         CropApi.getCropsForProfiles(),
       ]);
+      if (epoch != _sessionEpoch || _isDisposed) return;
       final cropsById = {for (final c in r[1]) '${c['cropId']}': c};
-      final list = [
+      final allParsed = [
         for (final p in r[0])
           defaultCropProfileFromApi(p, cropsById['${p['cropId']}']),
       ].where((p) => p.growthStages.isNotEmpty).toList();
+      // Ẩn các bản sao nội bộ tự sinh theo Zone/vụ (isAutoClone) khi đã có hồ sơ gốc/tùy chỉnh cho cây đó,
+      // và khử trùng lặp các hồ sơ cùng (cây, giống, tên hồ sơ, nguồn) để Thư viện Cây trồng luôn gọn sạch.
+      final cropsWithNonClone = {
+        for (final p in allParsed)
+          if (!p.isAutoClone) p.realCropId.toLowerCase(),
+      };
+      allParsed.sort((a, b) {
+        if (a.isSystemDefined != b.isSystemDefined) {
+          return a.isSystemDefined ? -1 : 1;
+        }
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+      final seenKeys = <String>{};
+      final list = <DefaultCropProfile>[];
+      for (final p in allParsed) {
+        if (p.isAutoClone &&
+            cropsWithNonClone.contains(p.realCropId.toLowerCase())) {
+          continue;
+        }
+        final dedupKey =
+            '${p.realCropId.toLowerCase()}|${(p.varietyId ?? '').toLowerCase()}|${p.profileName.toLowerCase()}|${p.isSystemDefined}';
+        if (seenKeys.add(dedupKey)) {
+          list.add(p);
+        }
+      }
       defaultCropProfiles
         ..clear()
         ..addAll(list);

@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/farm_provider.dart';
@@ -60,8 +61,12 @@ class _FarmInvitationsScreenState extends State<FarmInvitationsScreen> {
     if (accept) {
       try {
         // Phiên cần token mới để mang thông tin Tenant/Farm vừa tham gia.
-        await ApiService.refreshToken();
-        if (mounted) await context.read<FarmProvider>().fetchFromApi();
+        sessionRefreshed = await ApiService.refreshToken();
+        if (mounted && sessionRefreshed) {
+          final provider = context.read<FarmProvider>();
+          await provider.fetchFromApi(force: true);
+          sessionRefreshed = provider.syncError == null;
+        }
       } catch (_) {
         sessionRefreshed = false;
       }
@@ -91,17 +96,17 @@ class _FarmInvitationsScreenState extends State<FarmInvitationsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         title: const Text(
           'Lời Mời Tham Gia Farm',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
       ),

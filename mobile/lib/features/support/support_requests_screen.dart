@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -605,6 +606,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
           notes: text,
         );
         sent = true;
+        widget.onRequestCreated?.call();
         await _load();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -697,10 +699,10 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
   Widget build(BuildContext context) {
     final canCreate = _canCreate;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         title: Text(
           widget.zone == null
               ? 'Hỗ trợ kỹ thuật'
@@ -945,10 +947,10 @@ Future<void> showServiceRequestDetail(
     context,
     MaterialPageRoute(
       builder: (context) => Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: AppColors.farmCanvas,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF0B5E56),
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.farmCanvas,
+          foregroundColor: AppColors.ink,
           title: const Text(
             'Hợp đồng & thanh toán',
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -1517,6 +1519,8 @@ class _QuotationPanelState extends State<QuotationPanel> {
   }
 
   Future<void> _load() async {
+    final isOwner = _isOwner;
+    final isTech = _isTechnician;
     setState(() {
       _loading = true;
       _error = null;
@@ -1525,19 +1529,22 @@ class _QuotationPanelState extends State<QuotationPanel> {
       // Không chặn việc tải báo giá: nhãn tỷ lệ lấy từ chính báo giá, tham số chung chỉ là dự phòng (có khoảng nghỉ 1 phút).
       unawaited(BusinessParametersStore.refresh());
       final q = await SupportApi.getQuotation(widget.serviceRequestId);
+      if (!mounted) return;
       String? depStatus;
       String ktvNote = '';
       final depId = widget.deploymentRequestId;
       DeploymentRequest? depReq;
-      if ((_isOwner || _isTechnician) && depId != null && depId.isNotEmpty) {
+      if ((isOwner || isTech) && depId != null && depId.isNotEmpty) {
         try {
           final deployment = await DeploymentApi.getDeploymentRequest(
             depId,
-            technician: !_isOwner,
+            technician: !isOwner,
           );
+          if (!mounted) return;
           final service = await SupportApi.getServiceRequest(
             widget.serviceRequestId,
           );
+          if (!mounted) return;
           if (deployment.farmId == service['farmId'] &&
               deployment.zoneId == service['zoneId']) {
             depReq = deployment;
@@ -1552,28 +1559,31 @@ class _QuotationPanelState extends State<QuotationPanel> {
         } catch (_) {}
       }
       String? ownerName;
-      if (_isOwner) {
+      if (isOwner) {
         try {
           final me = await AccountApi.getMe();
+          if (!mounted) return;
           final n = '${me?['fullName'] ?? ''}'.trim();
           if (n.isNotEmpty) ownerName = n;
         } catch (_) {}
       }
       int? nodes;
-      if (_isOwner) {
+      if (isOwner) {
         try {
           var zoneId = widget.zone?.zoneId ?? '';
           if (zoneId.isEmpty) {
             zoneId =
                 '${(await SupportApi.getServiceRequest(widget.serviceRequestId))['zoneId'] ?? ''}';
+            if (!mounted) return;
           }
           if (zoneId.isNotEmpty) {
             nodes = (await FarmApi.getDeviceMapLocations(zoneId)).length;
+            if (!mounted) return;
           }
         } catch (_) {}
       }
       AcceptanceReport? report;
-      if (_isOwner && (depStatus == 'Completed' || q?.status == 'Completed')) {
+      if (isOwner && (depStatus == 'Completed' || q?.status == 'Completed')) {
         report = await _loadReport(ktvNote);
       }
       if (mounted) {
@@ -2778,7 +2788,21 @@ class _QuotationPanelState extends State<QuotationPanel> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Đã ghi nhận ${_lastPayment!.paymentStage}: ${_money(_lastPayment!.amount)} bởi ${_lastPayment!.signerFullName} (${_lastPayment!.status})',
+                      () {
+                        final p = _lastPayment!;
+                        final stageText =
+                            p.paymentStage.toUpperCase().contains('30')
+                            ? 'tạm ứng $_dep'
+                            : 'thanh toán $_rem';
+                        final statusText = switch (p.status.toLowerCase()) {
+                          'declared' => 'Đã khai báo',
+                          'pending' => 'Đang chờ xác nhận',
+                          'confirmed' || 'paid' || 'completed' => 'Đã xác nhận',
+                          'rejected' => 'Bị từ chối',
+                          _ => p.status,
+                        };
+                        return 'Đã ghi nhận $stageText: ${_money(p.amount)} bởi ${p.signerFullName} ($statusText)';
+                      }(),
                       style: const TextStyle(
                         fontSize: 13,
                         color: Color(0xFF065F46),

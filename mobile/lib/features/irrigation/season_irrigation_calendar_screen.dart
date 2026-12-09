@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../core/services/api_service.dart';
@@ -551,7 +552,7 @@ class _SeasonIrrigationCalendarScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -561,27 +562,27 @@ class _SeasonIrrigationCalendarScreenState
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: AppColors.ink,
               ),
             ),
             Text(
               'Zone: ${widget.zone.name}',
-              style: const TextStyle(fontSize: 11, color: Color(0xFFCBD5E1)),
+              style: const TextStyle(fontSize: 11, color: AppColors.ink),
             ),
           ],
         ),
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white),
+            icon: const Icon(Icons.refresh, color: AppColors.ink),
             tooltip: 'Tải lại',
             onPressed: _busy ? null : () => _load(seasonId: _seasonId),
           ),
           if (_cal != null && _cal!.isEditable && _cal!.hasOverrides)
             IconButton(
-              icon: const Icon(Icons.restore, color: Colors.white),
+              icon: const Icon(Icons.restore, color: AppColors.ink),
               tooltip: 'Khôi phục chuẩn gốc',
               onPressed: _busy ? null : _resetAllToTemplate,
             ),
@@ -591,8 +592,8 @@ class _SeasonIrrigationCalendarScreenState
                 preferredSize: Size.fromHeight(3),
                 child: LinearProgressIndicator(
                   minHeight: 3,
-                  backgroundColor: Color(0xFF0B5E56),
-                  color: Color(0xFF34D399),
+                  backgroundColor: Color(0xFFCAE5D6),
+                  color: AppColors.primaryDark,
                 ),
               )
             : null,
@@ -1272,9 +1273,8 @@ class _SeasonIrrigationCalendarScreenState
                   final totalWidth = constraints.maxWidth;
                   final cols = totalWidth > 400 ? 5 : 4;
                   const spacing = 6.0;
-                  final cellWidth =
-                      ((totalWidth - (cols - 1) * spacing) / cols)
-                          .floorToDouble();
+                  final cellWidth = ((totalWidth - (cols - 1) * spacing) / cols)
+                      .floorToDouble();
                   return Wrap(
                     spacing: spacing,
                     runSpacing: spacing,
@@ -1333,9 +1333,7 @@ class _SeasonIrrigationCalendarScreenState
                     ),
                     decoration: const BoxDecoration(
                       color: Color(0xFFF8FAFC),
-                      border: Border(
-                        top: BorderSide(color: Color(0xFFE2E8F0)),
-                      ),
+                      border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
                       borderRadius: BorderRadius.only(
                         bottomLeft: Radius.circular(17),
                         bottomRight: Radius.circular(17),

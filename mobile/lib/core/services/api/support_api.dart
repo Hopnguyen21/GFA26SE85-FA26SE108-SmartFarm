@@ -135,8 +135,10 @@ abstract final class SupportApi {
     if (resp == null || resp.statusCode != 200) {
       throw Exception(ApiService._apiErrorMessage(resp));
     }
-    return (jsonDecode(utf8.decode(resp.bodyBytes)) as List)
-        .cast<Map<String, dynamic>>();
+    return ApiService._listOf(jsonDecode(utf8.decode(resp.bodyBytes)))
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
   }
 
   // ─── Service requests (Hỗ trợ kỹ thuật) ─────────────────────────────
@@ -147,8 +149,10 @@ abstract final class SupportApi {
     if (resp == null || resp.statusCode != 200) {
       throw Exception(ApiService._apiErrorMessage(resp));
     }
-    return (jsonDecode(utf8.decode(resp.bodyBytes)) as List)
-        .cast<Map<String, dynamic>>();
+    return ApiService._listOf(jsonDecode(utf8.decode(resp.bodyBytes)))
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
   }
 
   static Future<Map<String, dynamic>> createServiceRequest({
@@ -220,8 +224,10 @@ abstract final class SupportApi {
     );
     if (resp == null || resp.statusCode != 200)
       throw Exception(ApiService._apiErrorMessage(resp));
-    return (jsonDecode(utf8.decode(resp.bodyBytes)) as List)
-        .cast<Map<String, dynamic>>();
+    return ApiService._listOf(jsonDecode(utf8.decode(resp.bodyBytes)))
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
   }
 
   /// Thay nóng thiết bị: POST /zones/{zoneId}/devices/{oldDeviceId}/hot-swap

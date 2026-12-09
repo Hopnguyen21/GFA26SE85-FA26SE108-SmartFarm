@@ -42,6 +42,13 @@ ZoneModel _zone(Map<String, dynamic> extra) => ZoneModel.fromJson(
 );
 
 void main() {
+  test('thửa thiếu loại đất không dùng mặc định đất bazan', () {
+    expect(
+      FieldModel.fromJson({'soilType': ' '}).description,
+      'Chưa ghi nhận loại đất',
+    );
+    expect(FieldModel.fromJson({'soilType': 'Đất cát'}).description, 'Đất cát');
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {

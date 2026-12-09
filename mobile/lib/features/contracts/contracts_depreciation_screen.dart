@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import '../support/support_requests_screen.dart';
 import 'package:intl/intl.dart';
@@ -166,9 +167,9 @@ class _ContractsDepreciationScreenState
     final isOwner = provider.currentRole == 'OWNER';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
+        backgroundColor: AppColors.farmCanvas,
         elevation: 0,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -178,12 +179,14 @@ class _ContractsDepreciationScreenState
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: AppColors.ink,
               ),
             ),
             Text(
               'Hợp đồng Zone & khấu hao thiết bị',
-              style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: Color(0xFF42635A)),
             ),
           ],
         ),
@@ -193,7 +196,7 @@ class _ContractsDepreciationScreenState
             IconButton(
               icon: const Icon(
                 Icons.card_membership_outlined,
-                color: Colors.white,
+                color: AppColors.ink,
               ),
               tooltip: 'Gói Dịch Vụ Mẫu',
               onPressed: () {
@@ -206,7 +209,7 @@ class _ContractsDepreciationScreenState
               },
             ),
           IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white),
+            icon: const Icon(Icons.refresh, color: AppColors.ink),
             tooltip: 'Làm mới',
             onPressed: _loadData,
           ),
@@ -215,11 +218,11 @@ class _ContractsDepreciationScreenState
           controller: _tabController,
           isScrollable: true,
           tabAlignment: TabAlignment.start,
-          indicatorColor: const Color(0xFF6EE7B7),
+          indicatorColor: AppColors.primaryDark,
           indicatorWeight: 3,
-          dividerColor: Colors.white.withValues(alpha: 0.14),
-          labelColor: Colors.white,
-          unselectedLabelColor: const Color(0xFFD5E5E7),
+          dividerColor: const Color(0xFFD7EFE3),
+          labelColor: AppColors.ink,
+          unselectedLabelColor: AppColors.textMuted,
           labelStyle: const TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.bold,
@@ -282,7 +285,20 @@ class _ContractsDepreciationScreenState
           ),
         ],
       ),
-      floatingActionButton: _buildFloatingActionButton(provider, isOwner),
+      bottomNavigationBar: switch (_buildFloatingActionButton(
+        provider,
+        isOwner,
+      )) {
+        final Widget action => SafeArea(
+          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Align(
+            heightFactor: 1,
+            alignment: Alignment.centerRight,
+            child: action,
+          ),
+        ),
+        null => null,
+      },
     );
   }
 

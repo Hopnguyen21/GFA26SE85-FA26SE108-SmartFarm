@@ -91,6 +91,7 @@ extension FarmProviderAlertsTasks on FarmProvider {
           revision != _alertRevision) {
         return;
       }
+      unawaited(PushNotificationService.notifyNewAlerts(fresh));
       final changed =
           _alertsError != null ||
           _alertFingerprint(fresh) != _alertFingerprint(_alerts);
@@ -152,7 +153,9 @@ extension FarmProviderAlertsTasks on FarmProvider {
       }
       if (outdated()) return;
       // Hiện thông báo mới chưa đọc lên thanh trạng thái Android/iOS (bỏ qua các thông báo cũ lúc mới đăng nhập).
-      unawaited(PushNotificationService.notifyNewServerNotifications(apiNotifs));
+      unawaited(
+        PushNotificationService.notifyNewServerNotifications(apiNotifs),
+      );
       // Được gọi định kỳ: dữ liệu không đổi thì không dựng lại giao diện.
       if (_notificationsError == null &&
           _notificationFingerprint(apiNotifs) ==
@@ -167,6 +170,7 @@ extension FarmProviderAlertsTasks on FarmProvider {
       _notify();
     } catch (e) {
       // Giữ danh sách hiện có khi không tải được.
+      if (outdated()) return;
       final message = 'Không tải được thông báo: ${userFacingError(e)}';
       if (message == _notificationsError) return;
       _notificationsError = message;
@@ -304,11 +308,16 @@ extension FarmProviderAlertsTasks on FarmProvider {
       [
         t.taskId,
         t.title,
+        t.zoneId,
         t.zoneName,
+        t.priority,
         t.status,
+        t.assignedFarmerId,
+        t.assignedFarmerName,
         t.description,
         t.requirements,
         t.dueAtUtc?.toIso8601String(),
+        t.createdAtUtc?.toIso8601String(),
         for (final a in t.assignments)
           [
             a.farmerId,

@@ -133,13 +133,18 @@ void main() {
       // 1. Có lưới Live Sensor Gauges và cảnh báo vượt ngưỡng 70–80% cho Độ ẩm đất (50%)
       expect(find.byKey(const Key('live_sensor_gauges')), findsOneWidget);
       expect(find.text('Vượt ngưỡng 70–80%'), findsOneWidget);
-      expect(find.text('✓ Chuẩn an toàn'), findsWidgets);
+      expect(find.text('Chưa có ngưỡng'), findsNWidgets(3));
 
       // 2. Có khối Cảnh báo Vi phạm Real-time cho cảnh báo đang mở
       expect(find.byKey(const Key('live_alerts_section')), findsOneWidget);
       expect(find.byKey(const Key('live_alert_a-open')), findsOneWidget);
 
       // 3. Có thanh trạng thái Telemetry Node thực
+      await t.scrollUntilVisible(
+        find.byKey(const Key('telemetry_live_footer')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.byKey(const Key('telemetry_live_footer')), findsOneWidget);
 
       // 4. Lọc nhật ký theo trạng thái "Đã xử lý" chỉ giữ lại a-res

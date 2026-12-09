@@ -55,11 +55,11 @@ extension _DeploymentRequestDetailScreenStateHardware
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${d.hardwareAddress} · ${d.deviceType}',
+              '${d.hardwareAddress} · ${displayDeviceType(d.deviceType)}',
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             Text(
-              'Trạng thái: ${d.status}${d.zoneId == null ? ' · chưa gán Zone' : ' · đã gán Zone'}',
+              'Trạng thái: ${displayDeviceStatus(d.status)}${d.zoneId == null ? ' · chưa gán Zone' : ' · đã gán Zone'}',
               style: const TextStyle(fontSize: 12),
             ),
             Text(

@@ -95,8 +95,11 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
 
     final weatherIcon =
         model?.icon ?? WeatherModel.mapWeatherIcon(weatherCondition);
-    final iconColor =
-        model?.iconColor ?? WeatherModel.mapWeatherColor(weatherCondition);
+    final iconColor = Color.lerp(
+      model?.iconColor ?? WeatherModel.mapWeatherColor(weatherCondition),
+      AppColors.text,
+      0.4,
+    );
     final forecastList = model?.dailyForecast ?? const <DailyForecastModel>[];
 
     return Container(
@@ -104,15 +107,15 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: rainNum != null && rainNum >= rainThreshold
-              ? const [Color(0xFF1E293B), Color(0xFF0F766E)]
-              : const [Color(0xFF0F766E), Color(0xFF0D9488)],
+              ? const [Color(0xFFF2FAFE), Color(0xFFDFF5F0)]
+              : const [Color(0xFFF4FCF8), Color(0xFFDEF5E9)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F766E).withValues(alpha: 0.25),
+            color: const Color(0xFF0F766E).withValues(alpha: 0.12),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -127,7 +130,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
+                  color: const Color(0xFFB7DDD5),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(weatherIcon, color: iconColor, size: 18),
@@ -145,7 +148,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                         const Text(
                           'THỜI TIẾT NGOÀI TRỜI (TRẠM ĐỊA PHƯƠNG)',
                           style: TextStyle(
-                            color: Color(0xFF99F6E4),
+                            color: Color(0xFF35675E),
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 0.2,
@@ -159,13 +162,13 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                             vertical: 1,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.white24,
+                            color: const Color(0xFFCAE3DD),
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: const Text(
                             'Trực tiếp',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: AppColors.ink,
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
                             ),
@@ -177,7 +180,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                     Text(
                       locationName,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: AppColors.ink,
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
                       ),
@@ -209,13 +212,13 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                               height: 16,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Colors.white,
+                                color: AppColors.ink,
                               ),
                             )
                           : const Icon(
                               Icons.refresh_rounded,
                               size: 18,
-                              color: Colors.white,
+                              color: AppColors.ink,
                             ),
                     ),
                   ),
@@ -230,7 +233,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                     Text(
                       outdoorTemp,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: AppColors.ink,
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
                         height: 1,
@@ -244,7 +247,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                       textAlign: TextAlign.end,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xFFCCFBF1),
+                        color: Color(0xFF35675E),
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
                       ),
@@ -261,7 +264,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.15),
+              color: const Color(0xFFF9FDFC),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
@@ -275,7 +278,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                     ),
                   ),
                 ),
-                Container(height: 16, width: 1, color: Colors.white24),
+                Container(height: 16, width: 1, color: const Color(0xFFCAE3DD)),
                 Expanded(
                   child: Center(
                     child: _buildWeatherMiniItem(
@@ -285,13 +288,13 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                     ),
                   ),
                 ),
-                Container(height: 16, width: 1, color: Colors.white24),
+                Container(height: 16, width: 1, color: const Color(0xFFCAE3DD)),
                 Expanded(
                   child: Center(
                     child: _buildWeatherMiniItem(Icons.air, 'Gió', windSpeed),
                   ),
                 ),
-                Container(height: 16, width: 1, color: Colors.white24),
+                Container(height: 16, width: 1, color: const Color(0xFFCAE3DD)),
                 Expanded(
                   child: Center(
                     child: _buildWeatherMiniItem(
@@ -311,16 +314,16 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.25),
+                color: Colors.black.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0x6667E8F9)),
+                border: Border.all(color: const Color(0xFF9BCDE4)),
               ),
               child: Row(
                 children: [
                   const Icon(
                     Icons.thunderstorm_rounded,
                     size: 15,
-                    color: Color(0xFF7DD3FC),
+                    color: Color(0xFF036996),
                   ),
                   const SizedBox(width: 6),
                   Expanded(
@@ -329,7 +332,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xFFE0F2FE),
+                        color: Color(0xFF075985),
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
@@ -347,12 +350,10 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
               button: true,
               expanded: _isForecastExpanded,
               child: Material(
-                color: Colors.white.withValues(alpha: 0.12),
+                color: const Color(0xFFE2F5ED),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
-                  side: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.2),
-                  ),
+                  side: BorderSide(color: const Color(0xFFB7DDD5)),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
@@ -373,14 +374,14 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                         const Icon(
                           Icons.calendar_month_outlined,
                           size: 15,
-                          color: Color(0xFF99F6E4),
+                          color: Color(0xFF35675E),
                         ),
                         const SizedBox(width: 6),
                         const Expanded(
                           child: Text(
                             'Dự báo 7 ngày tới',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: AppColors.ink,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                             ),
@@ -392,13 +393,13 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF0F766E),
+                            color: const Color(0xFFCCEDE3),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             '${forecastList.length} ngày',
                             style: const TextStyle(
-                              color: Color(0xFFCCFBF1),
+                              color: Color(0xFF35675E),
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
                             ),
@@ -410,7 +411,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                               ? Icons.keyboard_arrow_up_rounded
                               : Icons.keyboard_arrow_down_rounded,
                           size: 18,
-                          color: Colors.white,
+                          color: AppColors.ink,
                         ),
                       ],
                     ),
@@ -423,7 +424,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.2),
+                  color: const Color(0xFFF8FDFC),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Column(
@@ -433,7 +434,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                         Divider(
                           height: 10,
                           thickness: 0.6,
-                          color: Colors.white.withValues(alpha: 0.1),
+                          color: const Color(0xFFD7EBE6),
                         ),
                       _buildForecastDayRow(forecastList[i]),
                     ],
@@ -451,7 +452,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
               const Icon(
                 Icons.info_outline,
                 size: 11,
-                color: Color(0xFF99F6E4),
+                color: Color(0xFF35675E),
               ),
               const SizedBox(width: 4),
               Expanded(
@@ -460,7 +461,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                       ? 'Dữ liệu trạm Open-Meteo theo vị trí hiệu lực'
                       : 'Chưa có dữ liệu thời tiết thực tế cho tọa độ này',
                   style: const TextStyle(
-                    color: Color(0xFF99F6E4),
+                    color: Color(0xFF35675E),
                     fontSize: 11,
                   ),
                   overflow: TextOverflow.ellipsis,
@@ -478,7 +479,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(icon, color: const Color(0xFF99F6E4), size: 12),
+        Icon(icon, color: const Color(0xFF35675E), size: 12),
         const SizedBox(width: 3),
         Flexible(
           child: Column(
@@ -487,7 +488,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
             children: [
               Text(
                 label,
-                style: const TextStyle(color: Color(0xFFCCFBF1), fontSize: 11),
+                style: const TextStyle(color: Color(0xFF35675E), fontSize: 11),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -496,7 +497,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                 child: Text(
                   value,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: AppColors.ink,
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                   ),
@@ -537,7 +538,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: AppColors.ink,
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                   ),
@@ -545,7 +546,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                 Text(
                   day.formattedDate,
                   style: const TextStyle(
-                    color: Color(0xFF99F6E4),
+                    color: Color(0xFF35675E),
                     fontSize: 11,
                   ),
                 ),
@@ -555,7 +556,11 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
           const SizedBox(width: 4),
 
           // Icon & Mô tả thời tiết
-          Icon(day.icon, size: 15, color: day.iconColor),
+          Icon(
+            day.icon,
+            size: 15,
+            color: Color.lerp(day.iconColor, AppColors.text, 0.4),
+          ),
           const SizedBox(width: 4),
           Expanded(
             child: Text(
@@ -564,7 +569,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                   : 'Khí hậu địa phương',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 11.5),
+              style: const TextStyle(color: Color(0xFF42635A), fontSize: 11.5),
             ),
           ),
           const SizedBox(width: 6),
@@ -573,7 +578,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
             decoration: BoxDecoration(
-              color: isRainRisk ? const Color(0x3338BDF8) : Colors.transparent,
+              color: isRainRisk ? const Color(0xFFDBF1FC) : Colors.transparent,
               borderRadius: BorderRadius.circular(4),
             ),
             child: Row(
@@ -583,14 +588,14 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                   Icons.water_drop,
                   size: 11,
                   color: isRainRisk
-                      ? const Color(0xFF38BDF8)
-                      : const Color(0xFF99F6E4),
+                      ? const Color(0xFF075985)
+                      : const Color(0xFF35675E),
                 ),
                 const SizedBox(width: 2),
                 Text(
                   rain,
                   style: TextStyle(
-                    color: isRainRisk ? const Color(0xFF38BDF8) : Colors.white,
+                    color: isRainRisk ? const Color(0xFF075985) : AppColors.ink,
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -608,7 +613,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
               '$minT - $maxT',
               textAlign: TextAlign.end,
               style: const TextStyle(
-                color: Colors.white,
+                color: AppColors.ink,
                 fontSize: 11.5,
                 fontWeight: FontWeight.bold,
                 fontFeatures: [FontFeature.tabularFigures()],

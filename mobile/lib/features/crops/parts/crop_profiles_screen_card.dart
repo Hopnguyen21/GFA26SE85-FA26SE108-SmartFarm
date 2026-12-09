@@ -119,10 +119,19 @@ class _CropProfileCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            '${profile.nameEn} • Giống: ${profile.variety.split(' / ').first}',
+                            [
+                              if (profile.profileName.isNotEmpty &&
+                                  profile.profileName.toLowerCase() !=
+                                      profile.name.toLowerCase())
+                                profile.profileName,
+                              if (profile.variety.isNotEmpty)
+                                'Giống: ${profile.variety.split(' / ').first}'
+                              else if (profile.nameEn.isNotEmpty)
+                                profile.nameEn,
+                            ].join(' · '),
                             style: const TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF64748B),
+                              color: Color(0xFF475569),
                               fontWeight: FontWeight.w500,
                             ),
                             overflow: TextOverflow.ellipsis,

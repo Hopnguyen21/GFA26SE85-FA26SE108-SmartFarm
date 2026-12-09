@@ -36,7 +36,21 @@ class _ActuatorCommandDialog extends StatefulWidget {
 }
 
 class _ActuatorCommandDialogState extends State<_ActuatorCommandDialog> {
-  double _minutes = kFailsafeDefaultMinutes.toDouble();
+  late double _minutes;
+
+  int get _maxMinutes => widget.actuator.maxDurationMinutes.clamp(
+    kFailsafeMinMinutes,
+    kFailsafeMaxMinutes,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _minutes = kFailsafeDefaultMinutes.clamp(
+      kFailsafeMinMinutes,
+      _maxMinutes,
+    ).toDouble();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -170,7 +184,12 @@ class _ActuatorCommandDialogState extends State<_ActuatorCommandDialog> {
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 6,
-                      children: [5, 10, 15, 30].map((m) {
+                      children: [
+                        for (final m in const [5, 10, 15, 30])
+                          if (m <= _maxMinutes) m,
+                        if (!const [5, 10, 15, 30].contains(_maxMinutes))
+                          _maxMinutes,
+                      ].map((m) {
                         final isSel = _minutes.round() == m;
                         return ChoiceChip(
                           key: ValueKey('preset-$m'),
@@ -195,23 +214,27 @@ class _ActuatorCommandDialogState extends State<_ActuatorCommandDialog> {
                         );
                       }).toList(),
                     ),
-                    Slider(
-                      key: const ValueKey('failsafe-slider'),
-                      min: kFailsafeMinMinutes.toDouble(),
-                      max: kFailsafeMaxMinutes.toDouble(),
-                      divisions: kFailsafeMaxMinutes - kFailsafeMinMinutes,
-                      value: _minutes,
-                      activeColor: const Color(0xFFD97706),
-                      onChanged: (v) {
-                        if (v.round() != _minutes.round()) {
-                          AppHaptics.selection();
-                        }
-                        setState(() => _minutes = v);
-                      },
-                    ),
-                    const Text(
-                      'Tối đa 30 phút mỗi lần kích hoạt. Rơ-le tự ngắt cứng ngay cả khi mất kết nối mạng.',
-                      style: TextStyle(
+                    if (_maxMinutes > kFailsafeMinMinutes)
+                      Slider(
+                        key: const ValueKey('failsafe-slider'),
+                        min: kFailsafeMinMinutes.toDouble(),
+                        max: _maxMinutes.toDouble(),
+                        divisions: _maxMinutes - kFailsafeMinMinutes,
+                        value: _minutes.clamp(
+                          kFailsafeMinMinutes.toDouble(),
+                          _maxMinutes.toDouble(),
+                        ),
+                        activeColor: const Color(0xFFD97706),
+                        onChanged: (v) {
+                          if (v.round() != _minutes.round()) {
+                            AppHaptics.selection();
+                          }
+                          setState(() => _minutes = v);
+                        },
+                      ),
+                    Text(
+                      'Tối đa $_maxMinutes phút mỗi lần kích hoạt. Rơ-le tự ngắt cứng ngay cả khi mất kết nối mạng.',
+                      style: const TextStyle(
                         fontSize: 11,
                         color: Color(0xFF92400E),
                         height: 1.3,

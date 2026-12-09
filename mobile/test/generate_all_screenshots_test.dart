@@ -50,7 +50,6 @@ import 'package:smartfarm_mobile/features/cf1/cf1_progress_screen.dart';
 import 'package:smartfarm_mobile/features/contracts/contracts_depreciation_screen.dart';
 import 'package:smartfarm_mobile/features/bills/bills_screen.dart';
 import 'package:smartfarm_mobile/features/reports/reports_screen.dart';
-import 'package:smartfarm_mobile/features/reports/vietgap_documents_screen.dart';
 import 'package:smartfarm_mobile/features/support/support_requests_screen.dart';
 import 'package:smartfarm_mobile/features/support/technician_work_screen.dart';
 import 'package:smartfarm_mobile/features/support/technician_maintenance_screen.dart';
@@ -1176,14 +1175,6 @@ void main() {
         t,
         (p) => const ReportsScreen(),
         '01_28_owner_reports.png',
-        role: 'OWNER',
-      );
-    });
-    testWidgets('01_29 Owner VietGAP Documents', (t) async {
-      await renderScreen(
-        t,
-        (p) => const VietGapDocumentsScreen(),
-        '01_29_owner_vietgap_documents.png',
         role: 'OWNER',
       );
     });

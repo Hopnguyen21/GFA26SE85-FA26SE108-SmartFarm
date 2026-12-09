@@ -286,13 +286,25 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
   }
 
   /// Hồ sơ hợp lệ cho cây + giống đã chọn: backend yêu cầu hồ sơ trùng đúng giống (hồ sơ chung chỉ dùng khi không chọn giống).
+  /// Ẩn các bản clone tự sinh của Zone/vụ khác (isAutoClone) để dropdown không bị lặp hàng chục mục giống nhau,
+  /// nhưng luôn giữ lại hồ sơ đang gắn trực tiếp cho chính Zone này.
   List<Map<String, dynamic>> get _matchingProfiles {
     final targetCrop = _cropId?.toLowerCase();
     final targetVar = _varietyId?.toLowerCase();
-    return [
+    final ownZonePid = widget.zone.growthProfileId?.trim().toLowerCase();
+    final allMatches = [
       for (final p in _profiles)
         if (p['cropId']?.toString().toLowerCase() == targetCrop &&
             p['varietyId']?.toString().toLowerCase() == targetVar)
+          p,
+    ];
+    final hasNonClone = allMatches.any((p) => p['isAutoClone'] != true);
+    if (!hasNonClone) return allMatches;
+    return [
+      for (final p in allMatches)
+        if (p['isAutoClone'] != true ||
+            (ownZonePid != null &&
+                '${p['profileId'] ?? ''}'.toLowerCase() == ownZonePid))
           p,
     ];
   }
@@ -948,14 +960,19 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        '${st.order}. ${st.name}',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
+                      Expanded(
+                        child: Text(
+                          '${st.order}. ${st.name}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF0F172A),
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         '${st.durationDays} ngày',
                         style: const TextStyle(

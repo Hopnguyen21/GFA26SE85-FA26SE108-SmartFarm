@@ -457,8 +457,12 @@ void main() {
       expect(calls, contains('DELETE /api/v1/zones/z1/rules/auto-max'));
       expect(calls, contains('DELETE /api/v1/zones/z1/rules/auto-min'));
       expect(
-        calls.lastIndexOf('DELETE /api/v1/zones/z1/alert-rules/ar-1'),
-        greaterThan(calls.indexOf('DELETE /api/v1/zones/z1/rules/auto-min')),
+        calls.indexOf('DELETE /api/v1/zones/z1/alert-rules/ar-1'),
+        lessThan(calls.indexOf('DELETE /api/v1/zones/z1/rules/auto-min')),
+      );
+      expect(
+        calls.indexOf('PUT /api/v1/zones/z1/rules/auto-min'),
+        lessThan(calls.indexOf('DELETE /api/v1/zones/z1/alert-rules/ar-1')),
       );
 
       await tester.pumpWidget(const SizedBox());

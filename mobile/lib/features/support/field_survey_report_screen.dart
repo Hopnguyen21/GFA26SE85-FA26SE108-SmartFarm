@@ -103,6 +103,7 @@ class _FieldSurveyReportScreenState extends State<FieldSurveyReportScreen> {
           widget.target!.serviceRequestId!,
         );
       }
+      if (!mounted) return;
       if (found != null) {
         _fill(found);
       } else {
@@ -435,10 +436,10 @@ class _FieldSurveyReportScreenState extends State<FieldSurveyReportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surfaceMuted,
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         title: Text(
           _existing == null && _editable
               ? 'Lập báo cáo khảo sát thực địa'

@@ -49,15 +49,16 @@ abstract final class ContractApi {
   );
 
   /// Giá gia hạn gói đang dùng của Zone (backend tính, chỉ Chủ trang trại).
-  static Future<Map<String, dynamic>> getRenewalQuote(
-    String contractId,
-  ) async =>
-      ApiService._decodeUtf8OrThrow(
-            await ApiService._getWithAuth(
-              '${ApiService.baseUrl}/api/v1/zone-contracts/$contractId/renewal-quote',
-            ),
-          )
-          as Map<String, dynamic>;
+  static Future<Map<String, dynamic>> getRenewalQuote(String contractId) async {
+    final response = await ApiService._getWithAuth(
+      '${ApiService.baseUrl}/api/v1/zone-contracts/$contractId/renewal-quote',
+    );
+    if (response?.statusCode == 404 &&
+        (response?.body.trim().isEmpty ?? false)) {
+      throw Exception('Máy chủ này chưa hỗ trợ xem giá gia hạn trên mobile.');
+    }
+    return ApiService._decodeUtf8OrThrow(response) as Map<String, dynamic>;
+  }
 
   /// Lập hóa đơn gia hạn; thời hạn chỉ được cộng sau khi thanh toán đủ.
   static Future<Map<String, dynamic>> createRenewalBill(

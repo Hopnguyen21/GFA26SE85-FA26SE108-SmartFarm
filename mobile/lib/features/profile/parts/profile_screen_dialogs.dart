@@ -178,8 +178,24 @@ extension _ProfileScreenDialogs on ProfileScreen {
                         );
                         return;
                       }
-                      setState(() => isSaving = true);
                       final phone = phoneCtrl.text.trim();
+                      if (phone.isNotEmpty) {
+                        final digits = phone.replaceAll(RegExp(r'\D'), '');
+                        if (phone.length > 20 ||
+                            !RegExp(r'^[0-9+() -]+$').hasMatch(phone) ||
+                            digits.length < 9 ||
+                            digits.length > 15) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Số điện thoại không hợp lệ (9-15 chữ số)',
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                      }
+                      setState(() => isSaving = true);
                       final bool ok;
                       try {
                         ok = await provider.updateProfile(

@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -176,6 +177,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
     Future<void> Function() job,
     String ok, {
     bool syncFarmAlerts = false,
+    bool reloadOnError = false,
   }) async {
     if (!mounted || _busy.contains(key)) return;
     setState(() => _busy.add(key));
@@ -192,6 +194,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
       await _load();
     } catch (e) {
       if (mounted) showAppSnack(context, _err(e), error: true);
+      if (reloadOnError && mounted) await _load();
     } finally {
       if (mounted) setState(() => _busy.remove(key));
     }
@@ -212,22 +215,27 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
       );
       return Future.value();
     }
-    return _guard('rule-${r['ruleId']}', () async {
-      if (!value) await _setLinkedRelays(r, active: false);
-      await AlertApi.updateRule(
-        widget.zone.zoneId,
-        '${r['ruleId']}',
-        parameterCode: '${r['parameterCode']}',
-        minThreshold: minVal,
-        maxThreshold: maxVal,
-        severity: '${r['severity']}',
-        cooldownMinutes: coolVal,
-        isActive: value,
-        triggerAfterViolations: triggerVal,
-        maxActionAttempts: maxAttemptsVal,
-      );
-      if (value) await _setLinkedRelays(r, active: true);
-    }, value ? 'Đã bật quy tắc.' : 'Đã tắt quy tắc.');
+    return _guard(
+      'rule-${r['ruleId']}',
+      () => _syncRuleAndRelays(
+        r,
+        target: value,
+        updateRule: () => AlertApi.updateRule(
+          widget.zone.zoneId,
+          '${r['ruleId']}',
+          parameterCode: '${r['parameterCode']}',
+          minThreshold: minVal,
+          maxThreshold: maxVal,
+          severity: '${r['severity']}',
+          cooldownMinutes: coolVal,
+          isActive: value,
+          triggerAfterViolations: triggerVal,
+          maxActionAttempts: maxAttemptsVal,
+        ),
+      ),
+      value ? 'Đã bật quy tắc.' : 'Đã tắt quy tắc.',
+      reloadOnError: true,
+    );
   }
 
   Future<void> _delete(Map<String, dynamic> r) async {
@@ -254,15 +262,23 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
       ),
     );
     if (ok != true) return;
-    await _guard('rule-${r['ruleId']}', () async {
-      await _setLinkedRelays(r, active: null);
-      await AlertApi.archiveRule(widget.zone.zoneId, '${r['ruleId']}');
-    }, 'Đã xóa quy tắc.');
+    await _guard(
+      'rule-${r['ruleId']}',
+      () => _syncRuleAndRelays(
+        r,
+        target: null,
+        updateRule: () =>
+            AlertApi.archiveRule(widget.zone.zoneId, '${r['ruleId']}'),
+      ),
+      'Đã xóa quy tắc.',
+      reloadOnError: true,
+    );
   }
 
-  Future<void> _setLinkedRelays(
+  Future<void> _syncRuleAndRelays(
     Map<String, dynamic> rule, {
-    required bool? active,
+    required bool? target,
+    required Future<void> Function() updateRule,
   }) async {
     final zoneId = widget.zone.zoneId;
     final linked = _linkedRelayRules(
@@ -270,19 +286,52 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
       _rules,
       await AutomationApi.getAutoRules(zoneId),
     );
-    for (final relay in linked) {
+    final linkedIds = linked.map((relay) => relay['ruleId']).toSet();
+    try {
+      // Disable before deleting so a failed archive leaves no active relay rule.
+      if (target != true) await _writeLinkedRelays(zoneId, linked, false);
+      await updateRule();
+      if (target != false) await _writeLinkedRelays(zoneId, linked, target);
+    } catch (error) {
+      try {
+        final rules = await AlertApi.getRules(zoneId);
+        final saved = rules
+            .where((entry) => entry['ruleId'] == rule['ruleId'])
+            .firstOrNull;
+        final savedState = saved == null ? null : saved['isActive'] == true;
+        final remaining = (await AutomationApi.getAutoRules(
+          zoneId,
+        )).where((relay) => linkedIds.contains(relay['ruleId']));
+        await _writeLinkedRelays(zoneId, remaining, savedState);
+        if (savedState == target) return;
+      } catch (_) {
+        throw Exception(
+          '${_err(error)} Chưa xác nhận được trạng thái đồng bộ với rơ-le.',
+        );
+      }
+      rethrow;
+    } finally {
+      if (linked.isNotEmpty && mounted) {
+        unawaited(context.read<FarmProvider>().refreshSchedulesAndRules());
+      }
+    }
+  }
+
+  Future<void> _writeLinkedRelays(
+    String zoneId,
+    Iterable<Map<String, dynamic>> relays,
+    bool? active,
+  ) async {
+    for (final relay in relays) {
       final id = '${relay['ruleId']}';
       if (active == null) {
         await AutomationApi.archiveAutoRule(zoneId, id);
-      } else {
+      } else if (relay['isActive'] != active) {
         await AutomationApi.updateAutoRule(zoneId, id, {
           ...relay,
           'isActive': active,
         });
       }
-    }
-    if (linked.isNotEmpty && mounted) {
-      unawaited(context.read<FarmProvider>().refreshSchedulesAndRules());
     }
   }
 
@@ -379,10 +428,10 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
         .length;
     final history = _filteredAlerts();
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -393,7 +442,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: AppColors.ink,
               ),
             ),
             Text(
@@ -403,7 +452,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
               style: const TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFFA7F3D0),
+                color: AppColors.ink,
               ),
             ),
           ],
@@ -412,7 +461,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
           IconButton(
             tooltip: 'Tải lại',
             onPressed: _loading ? null : _load,
-            icon: const Icon(Icons.refresh, color: Colors.white),
+            icon: const Icon(Icons.refresh, color: AppColors.ink),
           ),
         ],
       ),
@@ -729,16 +778,20 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
       ({String code, String label, String unit, double value}) m,
     ) {
       final val = m.value;
-      final violatingRule = _rules.where((r) {
-        if (r['isActive'] != true) return false;
-        if (canonicalParameter('${r['parameterCode']}') != m.code) {
-          return false;
-        }
-        final mn = (r['minThreshold'] as num?)?.toDouble();
-        final mx = (r['maxThreshold'] as num?)?.toDouble();
-        if (mn == null || mx == null) return false;
-        return val < mn || val > mx;
-      }).firstOrNull;
+      final applicableRules = _rules.where(
+        (rule) =>
+            rule['isActive'] == true &&
+            canonicalParameter('${rule['parameterCode']}') == m.code &&
+            rule['minThreshold'] is num &&
+            rule['maxThreshold'] is num,
+      );
+      final violatingRule = applicableRules
+          .where(
+            (rule) =>
+                val < (rule['minThreshold'] as num) ||
+                val > (rule['maxThreshold'] as num),
+          )
+          .firstOrNull;
       final bad = violatingRule != null;
       return Container(
         key: Key('sensor_gauge_${m.code}'),
@@ -791,13 +844,19 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
             Text(
               bad
                   ? 'Vượt ngưỡng ${_trimNum((violatingRule['minThreshold'] as num?) ?? 0)}–${_trimNum((violatingRule['maxThreshold'] as num?) ?? 0)}${m.unit}'
-                  : '✓ Chuẩn an toàn',
+                  : applicableRules.isEmpty
+                  ? 'Chưa có ngưỡng'
+                  : '✓ Trong ngưỡng',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w700,
-                color: bad ? const Color(0xFFBE123C) : const Color(0xFF047857),
+                color: bad
+                    ? const Color(0xFFBE123C)
+                    : applicableRules.isEmpty
+                    ? _muted
+                    : const Color(0xFF047857),
               ),
             ),
           ],
@@ -847,7 +906,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Cảnh báo Vi phạm Trực tiếp (${openAlerts.length})',
+                      'Cảnh báo đang mở (${openAlerts.length})',
                       style: const TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w800,
@@ -953,12 +1012,20 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                             ),
                           ),
                         ),
-                        _badge('TRỰC TIẾP', const Color(0xFF047857)),
                       ],
                     ),
                     const SizedBox(height: 4),
+                    if (isCrit &&
+                        '${a['title'] ?? ''}'.startsWith('Cảm biến bất thường'))
+                      Text(
+                        '${a['title']}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF9F1239),
+                        ),
+                      ),
                     Text(
-                      'Thực đo: ${n(a['observedValue'])} $unit — ngoài dải [${n(a['minThreshold'])} – ${n(a['maxThreshold'])} $unit]',
+                      'Lúc ghi nhận: ${n(a['observedValue'])} $unit, ngoài dải [${n(a['minThreshold'])} – ${n(a['maxThreshold'])} $unit]',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -1152,7 +1219,9 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                       ? '$open cảnh báo đang mở cần xử lý'
                       : acknowledged > 0
                       ? '$acknowledged cảnh báo đã xác nhận, chưa xử lý xong'
-                      : 'An toàn 100% · không có cảnh báo đang mở',
+                      : !_rules.any((rule) => rule['isActive'] != false)
+                      ? 'Chưa có quy tắc đang bật để đánh giá'
+                      : 'Không có cảnh báo đang mở',
                   key: const Key('alert_summary'),
                   style: const TextStyle(
                     color: Colors.white,
@@ -1347,7 +1416,10 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                   const SizedBox(height: 3),
                   Text(
                     'Tham số: ${parameterLabel(code)}',
-                    style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF475569),
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -1373,7 +1445,10 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                       padding: EdgeInsets.only(top: 4),
                       child: Text(
                         'Quy tắc do hệ thống quản lý. Xem ngưỡng trong hồ sơ canh tác của Zone.',
-                        style: TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF475569),
+                        ),
                       ),
                     ),
                   if (current != null)
@@ -1393,7 +1468,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                 ],
               ),
             ),
-            if (canEdit && !system) ...[
+            if (canEdit && !system)
               IconButton(
                 tooltip: 'Sửa luật',
                 visualDensity: VisualDensity.compact,
@@ -1404,9 +1479,9 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                   color: Color(0xFF475569),
                 ),
               ),
+            if (canEdit)
               IconButton(
                 tooltip: 'Xóa luật',
-                visualDensity: VisualDensity.compact,
                 onPressed: busy ? null : () => _delete(r),
                 icon: const Icon(
                   Icons.delete_outline,
@@ -1414,7 +1489,6 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                   color: Color(0xFFDC2626),
                 ),
               ),
-            ],
           ],
         ),
       ),
@@ -1698,6 +1772,7 @@ class _RuleEditorState extends State<_RuleEditor> {
   final _actuatorFieldKey = GlobalKey<FormFieldState<String?>>();
   final _actionModeFieldKey = GlobalKey<FormFieldState<String>>();
   String? _selectedActuatorId;
+  bool _automaticAction = false;
   String _actionMode = 'TurnOn';
   late final TextEditingController _durationCtrl;
   late final TextEditingController _actionCtrl;
@@ -1833,9 +1908,10 @@ class _RuleEditorState extends State<_RuleEditor> {
       if (linkageError != null) _error = linkageError;
       _linkedMaxAutoRule = maxRule;
       _linkedMinAutoRule = minRule;
-      if (linked != null && hasActuatorInList) {
+      if (linked != null) {
         _hadLinkedRelay = true;
-        _selectedActuatorId = matchedActuator.actuatorId;
+        _automaticAction = true;
+        _selectedActuatorId = matchedActuator?.actuatorId;
         final act = '${linked['action'] ?? ''}';
         if (act == 'TurnOn' || act == 'TurnOff') {
           _actionMode = act;
@@ -1870,6 +1946,12 @@ class _RuleEditorState extends State<_RuleEditor> {
 
   Future<void> _save() async {
     if (_loadingActuators || _linkageError != null) return;
+    if (_automaticAction && _selectedActuatorId == null) {
+      setState(
+        () => _error = 'Chọn thiết bị chấp hành hoặc chuyển sang Chỉ cảnh báo.',
+      );
+      return;
+    }
     if (!_editing && !_hasActiveSeason) {
       setState(
         () => _error =
@@ -1961,7 +2043,7 @@ class _RuleEditorState extends State<_RuleEditor> {
       var touchedAutoRules = false;
       // NẾU người dùng đã chọn thiết bị chấp hành khi vi phạm (cả khi Thêm mới và Chỉnh sửa):
       // Tạo mới hoặc cập nhật cặp 2 AutoRule (vượt MAX và dưới MIN) để kích hoạt relay chấp hành, giống Web (CF2 -> CF3)
-      if (_selectedActuatorId != null && _selectedActuatorId!.isNotEmpty) {
+      if (_automaticAction) {
         try {
           final durSec = (int.tryParse(_durationCtrl.text.trim()) ?? 60).clamp(
             1,
@@ -2428,108 +2510,127 @@ class _RuleEditorState extends State<_RuleEditor> {
                       // ── Section 2: Hành động tự động ──
                       _formSection(
                         icon: Icons.bolt_rounded,
-                        title: 'HÀNH ĐỘNG TỰ ĐỘNG (TÙY CHỌN)',
+                        title: 'KHI VƯỢT NGƯỠNG',
                         children: [
-                          KeyedSubtree(
-                            key: const Key('rule_actuator'),
-                            child: DropdownButtonFormField<String?>(
-                              key: _actuatorFieldKey,
-                              isExpanded: true,
-                              initialValue: _selectedActuatorId,
+                          Material(
+                            type: MaterialType.transparency,
+                            child: SwitchListTile(
+                              key: const Key('rule_automatic_action'),
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                _automaticAction
+                                    ? 'Cảnh báo và điều khiển thiết bị'
+                                    : 'Chỉ cảnh báo',
+                              ),
+                              subtitle: Text(
+                                _automaticAction
+                                    ? 'Gửi cảnh báo và chạy lệnh đã cài đặt.'
+                                    : 'Bật công tắc để thêm hành động tự động.',
+                              ),
+                              value: _automaticAction,
+                              onChanged:
+                                  _loadingActuators ||
+                                      _saving ||
+                                      (_zoneActuators.isEmpty &&
+                                          !_automaticAction)
+                                  ? null
+                                  : (enabled) => setState(
+                                      () => _automaticAction = enabled,
+                                    ),
+                            ),
+                          ),
+                          if (!_loadingActuators && _zoneActuators.isEmpty)
+                            const Text('Zone chưa có thiết bị chấp hành.'),
+                          if (_automaticAction) ...[
+                            KeyedSubtree(
+                              key: const Key('rule_actuator'),
+                              child: DropdownButtonFormField<String?>(
+                                key: _actuatorFieldKey,
+                                isExpanded: true,
+                                initialValue: _selectedActuatorId,
+                                style: _inputTextStyle,
+                                decoration: _fieldDeco(
+                                  label: 'Thiết bị chấp hành',
+                                  helper: _zoneActuators.isEmpty
+                                      ? (_loadingActuators
+                                            ? 'Đang tải thiết bị...'
+                                            : 'Zone chưa có relay (vẫn lưu cảnh báo bình thường)')
+                                      : 'Tự động kích hoạt khi vượt ngưỡng MIN/MAX',
+                                ),
+                                items: [
+                                  for (final a in _zoneActuators)
+                                    DropdownMenuItem<String?>(
+                                      value: a.actuatorId,
+                                      child: Text(
+                                        '${a.name.isNotEmpty ? a.name : switch (a.actuatorType.toUpperCase()) {
+                                                'PUMP' => 'Máy bơm',
+                                                'VALVE' => 'Van tưới',
+                                                'FAN' => 'Quạt',
+                                                'GROW_LIGHT' || 'LIGHT' => 'Đèn trồng cây',
+                                                _ => 'Chấp hành',
+                                              }} · Kênh ${a.relayChannel ?? 1}',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                ],
+                                onChanged: (v) =>
+                                    setState(() => _selectedActuatorId = v),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: KeyedSubtree(
+                                    key: const Key('rule_action_mode'),
+                                    child: DropdownButtonFormField<String>(
+                                      key: _actionModeFieldKey,
+                                      isExpanded: true,
+                                      initialValue: _actionMode,
+                                      style: _inputTextStyle,
+                                      decoration: _fieldDeco(label: 'Lệnh'),
+                                      items: const [
+                                        DropdownMenuItem(
+                                          value: 'TurnOn',
+                                          child: Text('Bật relay'),
+                                        ),
+                                        DropdownMenuItem(
+                                          value: 'TurnOff',
+                                          child: Text('Tắt relay'),
+                                        ),
+                                      ],
+                                      onChanged: (v) => setState(
+                                        () => _actionMode = v ?? 'TurnOn',
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: TextField(
+                                    key: const Key('rule_duration'),
+                                    controller: _durationCtrl,
+                                    style: _inputTextStyle,
+                                    keyboardType: TextInputType.number,
+                                    decoration: _fieldDeco(
+                                      label: 'Thời lượng',
+                                      suffix: 'giây',
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            TextField(
+                              key: const Key('rule_action_desc'),
+                              controller: _actionCtrl,
                               style: _inputTextStyle,
                               decoration: _fieldDeco(
-                                label: 'Thiết bị chấp hành',
-                                helper: _zoneActuators.isEmpty
-                                    ? (_loadingActuators
-                                          ? 'Đang tải thiết bị...'
-                                          : 'Zone chưa có relay (vẫn lưu cảnh báo bình thường)')
-                                    : 'Tự động kích hoạt khi vượt ngưỡng MIN/MAX',
+                                label: 'Mô tả hành động',
+                                hint: 'VD: Bật quạt đối lưu & phun sương',
                               ),
-                              items: [
-                                const DropdownMenuItem<String?>(
-                                  value: null,
-                                  child: Text(
-                                    'Không gán thiết bị (chỉ cảnh báo)',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      color: Color(0xFF64748B),
-                                    ),
-                                  ),
-                                ),
-                                for (final a in _zoneActuators)
-                                  DropdownMenuItem<String?>(
-                                    value: a.actuatorId,
-                                    child: Text(
-                                      '${a.name.isNotEmpty ? a.name : switch (a.actuatorType.toUpperCase()) {
-                                              'PUMP' => 'Máy bơm',
-                                              'VALVE' => 'Van tưới',
-                                              'FAN' => 'Quạt',
-                                              'GROW_LIGHT' || 'LIGHT' => 'Đèn trồng cây',
-                                              _ => 'Chấp hành',
-                                            }} · Kênh ${a.relayChannel ?? 1}',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                              ],
-                              onChanged: (v) =>
-                                  setState(() => _selectedActuatorId = v),
                             ),
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: KeyedSubtree(
-                                  key: const Key('rule_action_mode'),
-                                  child: DropdownButtonFormField<String>(
-                                    key: _actionModeFieldKey,
-                                    isExpanded: true,
-                                    initialValue: _actionMode,
-                                    style: _inputTextStyle,
-                                    decoration: _fieldDeco(label: 'Lệnh'),
-                                    items: const [
-                                      DropdownMenuItem(
-                                        value: 'TurnOn',
-                                        child: Text('Bật relay'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 'TurnOff',
-                                        child: Text('Tắt relay'),
-                                      ),
-                                    ],
-                                    onChanged: (v) => setState(
-                                      () => _actionMode = v ?? 'TurnOn',
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: TextField(
-                                  key: const Key('rule_duration'),
-                                  controller: _durationCtrl,
-                                  style: _inputTextStyle,
-                                  keyboardType: TextInputType.number,
-                                  decoration: _fieldDeco(
-                                    label: 'Thời lượng',
-                                    suffix: 'giây',
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            key: const Key('rule_action_desc'),
-                            controller: _actionCtrl,
-                            style: _inputTextStyle,
-                            decoration: _fieldDeco(
-                              label: 'Mô tả hành động',
-                              hint: 'VD: Bật quạt đối lưu & phun sương',
-                            ),
-                          ),
+                          ],
                         ],
                       ),
                       const SizedBox(height: 12),

@@ -103,12 +103,13 @@ class _ZoneContractsSectionState extends State<ZoneContractsSection> {
             if (quote == null) return null;
             final requestStatus = serviceStatusOf(request);
             final quoteStatus = effectiveQuotationStatus(quote.status, request);
-            final isSigned = const {
-              'Confirmed',
-              'SignedByOwner',
-              'DepositPaid',
-              'Completed',
-            }.contains(quoteStatus) ||
+            final isSigned =
+                const {
+                  'Confirmed',
+                  'SignedByOwner',
+                  'DepositPaid',
+                  'Completed',
+                }.contains(quoteStatus) ||
                 request['isContractSigned'] == true ||
                 request['isDepositPaid'] == true ||
                 request['isFullyPaid'] == true;
@@ -648,7 +649,7 @@ class _ZoneContractsSectionState extends State<ZoneContractsSection> {
                   style: TextStyle(fontSize: 12, color: _muted),
                 ),
               ),
-            if (active == null && pendingQuotes.isEmpty) ...[
+            if (active == null && pendingQuotes.isEmpty && history.isEmpty) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(

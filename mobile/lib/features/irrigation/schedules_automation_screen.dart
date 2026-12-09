@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import '../../core/services/api_service.dart';
 import '../../core/utils/cron_utils.dart';
 import '../../core/widgets/state_views.dart';
@@ -113,10 +114,10 @@ class _SchedulesAutomationScreenState extends State<SchedulesAutomationScreen>
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -126,17 +127,14 @@ class _SchedulesAutomationScreenState extends State<SchedulesAutomationScreen>
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: AppColors.ink,
               ),
             ),
             Text(
               'Lịch tưới định kỳ & luật nếu – thì',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                color: Color(0xFFD1FAE5),
-              ),
+              style: TextStyle(fontSize: 11.5, color: Color(0xFF42635A)),
             ),
           ],
         ),
@@ -144,7 +142,7 @@ class _SchedulesAutomationScreenState extends State<SchedulesAutomationScreen>
           IconButton(
             tooltip: 'Làm mới',
             onPressed: provider.refreshSchedulesAndRules,
-            icon: const Icon(Icons.refresh, color: Colors.white, size: 20),
+            icon: const Icon(Icons.refresh, color: AppColors.ink, size: 20),
           ),
           if (provider.canEmergencyStop &&
               (_selectedZoneId == null ||
@@ -161,33 +159,27 @@ class _SchedulesAutomationScreenState extends State<SchedulesAutomationScreen>
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colors.white,
+                        color: AppColors.ink,
                       ),
                     )
                   : const Icon(
                       Icons.report_gmailerrorred_rounded,
-                      color: Color(0xFFF87171),
+                      color: AppColors.danger,
                       size: 22,
                     ),
             ),
         ],
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: const Color(0xFF6EE7B7),
+          indicatorColor: AppColors.primaryDark,
           indicatorSize: TabBarIndicatorSize.tab,
           indicatorWeight: 3,
-          dividerColor: Colors.white.withValues(alpha: 0.14),
-          labelColor: Colors.white,
-          unselectedLabelColor: const Color(0xFFD5E5E7),
+          dividerColor: const Color(0xFFD7EFE3),
+          labelColor: AppColors.ink,
+          unselectedLabelColor: AppColors.textMuted,
           tabs: const [
-            Tab(
-              icon: Icon(Icons.flash_on, size: 18),
-              text: 'Luật tự động',
-            ),
-            Tab(
-              icon: Icon(Icons.schedule, size: 18),
-              text: 'Lịch định kỳ',
-            ),
+            Tab(icon: Icon(Icons.flash_on, size: 18), text: 'Luật tự động'),
+            Tab(icon: Icon(Icons.schedule, size: 18), text: 'Lịch định kỳ'),
           ],
         ),
       ),
