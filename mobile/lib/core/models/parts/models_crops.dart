@@ -67,13 +67,17 @@ class DefaultCropProfile {
   final List<GrowthStageProfile> growthStages;
   bool isApplied;
 
-  /// Id hồ sơ sinh trưởng (growth profile) và id cây trồng thật trong CSDL.
+  /// Id hồ sơ sinh trưởng (growth profile), tên hồ sơ gốc, cờ hệ thống và id cây trồng thật trong CSDL.
   final String profileId;
+  final String profileName;
+  final bool isSystemDefined;
   final String realCropId;
   final String? varietyId;
 
   DefaultCropProfile({
     this.profileId = '',
+    this.profileName = '',
+    this.isSystemDefined = false,
     this.realCropId = '',
     this.varietyId,
     required this.cropId,
@@ -187,15 +191,18 @@ DefaultCropProfile defaultCropProfileFromApi(
   }
 
   final isSystem = p['isSystemDefined'] == true;
+  final rawProfileName = '${p['name'] ?? ''}'.trim();
   return DefaultCropProfile(
     profileId: '${p['profileId'] ?? ''}',
+    profileName: rawProfileName.isNotEmpty ? rawProfileName : cropName,
+    isSystemDefined: isSystem,
     realCropId: '${p['cropId'] ?? ''}',
     varietyId: p['varietyId']?.toString(),
     cropId:
         '${p['profileId'] ?? ''}', // khoá chọn trong giao diện = id hồ sơ sinh trưởng
     name: cropName,
     nameEn: '${crop?['scientificName'] ?? ''}',
-    variety: '${p['varietyName'] ?? p['name'] ?? ''}',
+    variety: '${p['varietyName'] ?? ''}'.trim(),
     emoji: emoji,
     standardType: isSystem ? 'Hệ thống' : 'Tuỳ chỉnh',
     totalCycleDays: cursor > 0

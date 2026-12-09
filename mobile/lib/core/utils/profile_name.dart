@@ -129,7 +129,7 @@ String displayCropName(String? cropName) {
   return s;
 }
 
-/// Bản sao danh sách hồ sơ/vụ với tên đã bỏ mã GUID và Việt hóa, để mọi màn hình dùng chung dữ liệu sạch.
+/// Bản sao danh sách hồ sơ sinh trưởng với tên đã bỏ mã GUID và Việt hóa.
 List<Map<String, dynamic>> withDisplayProfileNames(
   List<Map<String, dynamic>> items,
 ) => [
@@ -147,3 +147,63 @@ List<Map<String, dynamic>> withDisplayProfileNames(
         ),
     },
 ];
+
+/// Bản sao danh sách vụ trồng (`PlantingSeasonView`): chỉ làm sạch tên hồ sơ & giai đoạn,
+/// KHÔNG sửa trường `name` vì đó là tên vụ trồng do người dùng đặt.
+List<Map<String, dynamic>> withDisplaySeasonNames(
+  List<Map<String, dynamic>> items,
+) => [
+  for (final m in items)
+    {
+      ...m,
+      if (m['growthProfileName'] is String)
+        'growthProfileName': displayProfileName(
+          m['growthProfileName'] as String,
+        ),
+      if (m['currentGrowthStageName'] is String)
+        'currentGrowthStageName': displayStageName(
+          m['currentGrowthStageName'] as String,
+        ),
+    },
+];
+
+/// Việt hóa loại thiết bị / phần cứng (SensorNode, ActuatorNode, Gateway, Pump, Valve, ...).
+String displayDeviceType(String? raw) {
+  final s = (raw ?? '').trim();
+  if (s.isEmpty) return '—';
+  return switch (s.toLowerCase().replaceAll('_', '').replaceAll(' ', '')) {
+    'sensornode' || 'sensor' => 'Node cảm biến',
+    'actuatornode' || 'actuator' => 'Node điều khiển',
+    'gateway' => 'Gateway trung tâm',
+    'pump' => 'Máy bơm',
+    'valve' => 'Van tưới',
+    'fan' => 'Quạt thông gió',
+    'growlight' || 'light' => 'Đèn chiếu sáng',
+    'mister' || 'misting' => 'Phun sương',
+    'shade' || 'shadenet' => 'Lưới che nắng',
+    _ => s,
+  };
+}
+
+/// Việt hóa trạng thái thiết bị / gateway / OTA (Online, Offline, Provisioned, ...).
+String displayDeviceStatus(String? raw) {
+  final s = (raw ?? '').trim();
+  if (s.isEmpty) return '—';
+  return switch (s.toLowerCase().replaceAll('_', '').replaceAll(' ', '')) {
+    'online' || 'connected' => 'Trực tuyến',
+    'offline' || 'disconnected' => 'Ngoại tuyến',
+    'provisioned' => 'Đã cấp phát',
+    'pending' => 'Đang chờ',
+    'active' => 'Đang hoạt động',
+    'inactive' => 'Ngưng hoạt động',
+    'maintenance' => 'Đang bảo trì',
+    'decommissioned' => 'Đã gỡ bỏ',
+    'fault' || 'error' || 'failed' => 'Lỗi',
+    'completed' || 'succeeded' || 'success' => 'Hoàn thành',
+    'inprogress' || 'running' || 'downloading' || 'installing' => 'Đang thực hiện',
+    'queued' || 'scheduled' => 'Đã xếp lịch',
+    'cancelled' || 'canceled' => 'Đã hủy',
+    'warning' => 'Cảnh báo',
+    _ => s,
+  };
+}

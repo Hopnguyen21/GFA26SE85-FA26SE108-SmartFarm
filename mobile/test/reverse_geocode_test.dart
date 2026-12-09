@@ -1,3 +1,4 @@
+import 'package:flutter_map/flutter_map.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -347,10 +348,12 @@ void main() {
           .pump(); // post-frame: request #1 bay đi nhưng chưa có phản hồi
       expect(loading, greaterThan(0));
 
-      await tester.drag(
-        find.byType(MiniGISMapPicker),
+      final map = tester.getRect(find.byType(FlutterMap));
+      await tester.dragFrom(
+        map.topLeft + const Offset(65, 125),
         const Offset(60, 40),
-      ); // dời ghim → request #2
+      );
+      await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 1100));
       await tester.pump();
       expect(resolved, ['Địa chỉ MỚI']);

@@ -17,7 +17,7 @@ import '../../core/utils/haptics.dart';
 
 const _ink = Color(0xFF0F172A);
 const _muted = Color(0xFF64748B);
-const _green = Color(0xFF119653);
+const _green = Color(0xFF047857);
 
 String _err(Object e) => userFacingError(e);
 
@@ -384,13 +384,29 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
         backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
         elevation: 0,
-        title: Text(
-          'Cảnh báo & Quy tắc · ${zone.name}',
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
-          ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Cảnh báo & Quy tắc',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+            Text(
+              zone.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFFA7F3D0),
+              ),
+            ),
+          ],
         ),
         actions: [
           IconButton(
@@ -591,6 +607,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                 ),
                 selected: _historyFilter == code,
                 selectedColor: _green,
+                checkmarkColor: Colors.white,
                 backgroundColor: Colors.white,
                 side: BorderSide(
                   color: _historyFilter == code
@@ -830,7 +847,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Cảnh báo Vi phạm Real-time (${openAlerts.length})',
+                      'Cảnh báo Vi phạm Trực tiếp (${openAlerts.length})',
                       style: const TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w800,
@@ -936,7 +953,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                             ),
                           ),
                         ),
-                        _badge('LIVE', const Color(0xFF047857)),
+                        _badge('TRỰC TIẾP', const Color(0xFF047857)),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -1039,8 +1056,8 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
         Expanded(
           child: Text(
             _livePolling
-                ? 'Telemetry Node thực: ĐANG CẬP NHẬT (10s)'
-                : 'Telemetry Node thực: TẠM DỪNG',
+                ? 'Dữ liệu cảm biến Node thực: ĐANG CẬP NHẬT (10s)'
+                : 'Dữ liệu cảm biến Node thực: TẠM DỪNG',
             style: const TextStyle(
               color: Colors.white,
               fontSize: 11,
@@ -1067,7 +1084,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                 : const Color(0xFF34D399),
           ),
           label: Text(
-            _livePolling ? 'Tạm dừng' : 'Đọc telemetry',
+            _livePolling ? 'Tạm dừng' : 'Đọc dữ liệu',
             style: const TextStyle(fontSize: 11),
           ),
         ),
@@ -1082,7 +1099,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF119653), Color(0xFF0B6F3C)],
+          colors: [Color(0xFF047857), Color(0xFF0B6F3C)],
         ),
         borderRadius: BorderRadius.circular(16),
       ),
@@ -1173,7 +1190,9 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Cấu hình Quy tắc Cảnh báo An toàn Zone (${_rules.length} luật phù hợp)',
+                    _rulesNote == null
+                        ? 'Cấu hình Quy tắc Cảnh báo An toàn Zone (${_rules.length} luật phù hợp)'
+                        : 'Quy tắc cảnh báo của Zone',
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
@@ -1328,26 +1347,47 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                   const SizedBox(height: 3),
                   Text(
                     'Tham số: ${parameterLabel(code)}',
-                    style: const TextStyle(fontSize: 11, color: _muted),
+                    style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
                   ),
+                  const SizedBox(height: 2),
                   Text(
-                    'Dải an toàn: [${n(min)} – ${n(max)}] $unit · chờ ${r['cooldownMinutes']}p · ≥${r['triggerAfterViolations'] ?? 2} lần · tối đa ${r['maxActionAttempts'] ?? 3}',
-                    style: const TextStyle(fontSize: 11, color: _muted),
+                    'Dải an toàn: [${n(min)} – ${n(max)}] $unit',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      _metaTag('Chờ ${r['cooldownMinutes']}p'),
+                      _metaTag('≥${r['triggerAfterViolations'] ?? 2} lần'),
+                      _metaTag('Tối đa ${r['maxActionAttempts'] ?? 3}'),
+                    ],
                   ),
                   if (system)
-                    const Text(
-                      'Quy tắc do hệ thống quản lý. Xem ngưỡng trong hồ sơ canh tác của Zone.',
-                      style: TextStyle(fontSize: 11, color: _muted),
+                    const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Quy tắc do hệ thống quản lý. Xem ngưỡng trong hồ sơ canh tác của Zone.',
+                        style: TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                      ),
                     ),
                   if (current != null)
-                    Text(
-                      'Thực tế: ${n(current)} $unit',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: bad
-                            ? const Color(0xFFDC2626)
-                            : const Color(0xFF047857),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Thực tế: ${n(current)} $unit',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: bad
+                              ? const Color(0xFFDC2626)
+                              : const Color(0xFF047857),
+                        ),
                       ),
                     ),
                 ],
@@ -1358,7 +1398,11 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                 tooltip: 'Sửa luật',
                 visualDensity: VisualDensity.compact,
                 onPressed: busy ? null : () => _openEditor(r),
-                icon: const Icon(Icons.edit_outlined, size: 18),
+                icon: const Icon(
+                  Icons.edit_outlined,
+                  size: 18,
+                  color: Color(0xFF475569),
+                ),
               ),
               IconButton(
                 tooltip: 'Xóa luật',
@@ -1389,6 +1433,23 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
         fontSize: 10,
         fontWeight: FontWeight.bold,
         color: solid ? Colors.white : c,
+      ),
+    ),
+  );
+
+  Widget _metaTag(String text) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF1F5F9),
+      borderRadius: BorderRadius.circular(5),
+      border: Border.all(color: const Color(0xFFE2E8F0)),
+    ),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 10.5,
+        fontWeight: FontWeight.w600,
+        color: Color(0xFF475569),
       ),
     ),
   );

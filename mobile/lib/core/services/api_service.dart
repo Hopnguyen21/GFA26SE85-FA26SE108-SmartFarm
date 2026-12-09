@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
+import 'dart:math' show Random;
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart'
     show kIsWeb, kReleaseMode, ValueNotifier, debugPrint, visibleForTesting;
@@ -211,6 +212,8 @@ class ApiService {
 
   static bool get isAuthenticated =>
       _accessToken != null && _accessToken!.isNotEmpty;
+  static String? get currentAccessToken => _accessToken;
+  static String? get currentRefreshToken => _refreshToken;
   static String? get userEmail => _userEmail;
   static String? get userRole => _userRole;
 
@@ -315,6 +318,7 @@ class ApiService {
       }
       if (!await prefs.setBool('session_invalidated', false))
         throw StateError('Không lưu được phiên đăng nhập.');
+      onTokensSaved?.call();
     } catch (_) {
       _accessToken = null;
       _refreshToken = null;
@@ -354,6 +358,7 @@ class ApiService {
       // A persisted invalidation marker prevents restoration of surviving keys.
     }
     sessionVersion.value++;
+    onTokensCleared?.call();
     if (!invalidatedOnDisk)
       throw StateError(
         'Không thể xóa phiên đã lưu. Vui lòng thử đăng xuất lại.',
@@ -553,10 +558,22 @@ class ApiService {
     }
   }
 
+  /// Hook tùy chọn chạy trước khi thu hồi phiên (vd. dừng dịch vụ theo dõi nền).
+  static Future<void> Function()? onBeforeLogout;
+
+  /// Hook tùy chọn chạy sau khi lưu token mới (đăng nhập hoặc làm mới JWT).
+  static void Function()? onTokensSaved;
+
+  /// Hook tùy chọn chạy sau khi xóa token (đăng xuất, phiên hết hạn, đổi máy chủ).
+  static void Function()? onTokensCleared;
+
   // ─── Auth: Đăng xuất ────────────────────────────────────────────────
   static Future<bool> logout() async {
     try {
       if (_accessToken != null) {
+        try {
+          await onBeforeLogout?.call().timeout(const Duration(seconds: 3));
+        } catch (_) {}
         final logoutUri = Uri.parse('$baseUrl/api/v1/auth/logout');
         _assertSecureRequest(logoutUri);
         await _client

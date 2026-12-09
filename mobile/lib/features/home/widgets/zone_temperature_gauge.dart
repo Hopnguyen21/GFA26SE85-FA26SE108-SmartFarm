@@ -47,7 +47,7 @@ String _fmt(double v) =>
 /// ngưỡng bật quạt lấy từ cấu hình điều khiển đã lưu của Zone.
 class ZoneTemperatureGauge extends StatefulWidget {
   final ZoneModel zone;
-  final VoidCallback onEditThresholds;
+  final VoidCallback? onEditThresholds;
   const ZoneTemperatureGauge({
     super.key,
     required this.zone,
@@ -138,7 +138,7 @@ class _ZoneTemperatureGaugeState extends State<ZoneTemperatureGauge> {
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || widget.zone.zoneId != z.zoneId) return;
       setState(() {
         _error = userFacingError(e);
         _loading = false;
@@ -336,9 +336,12 @@ class _ZoneTemperatureGaugeState extends State<ZoneTemperatureGauge> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      _fanMaxTemp == null
-                          ? 'Chưa cấu hình ngưỡng bật quạt • Bấm để chỉnh ngưỡng'
-                          : 'Quạt bật khi > ${_fmt(_fanMaxTemp!)}°C • Bấm để chỉnh ngưỡng',
+                      (_fanMaxTemp == null
+                              ? 'Chưa cấu hình ngưỡng bật quạt'
+                              : 'Quạt bật khi > ${_fmt(_fanMaxTemp!)}°C') +
+                          (widget.onEditThresholds == null
+                              ? ''
+                              : ' • Bấm để chỉnh ngưỡng'),
                       key: const Key('temp_gauge_fan'),
                       style: const TextStyle(
                         fontSize: 11,
@@ -349,11 +352,12 @@ class _ZoneTemperatureGaugeState extends State<ZoneTemperatureGauge> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const Icon(
-                    Icons.chevron_right,
-                    size: 15,
-                    color: Color(0xFF0284C7),
-                  ),
+                  if (widget.onEditThresholds != null)
+                    const Icon(
+                      Icons.chevron_right,
+                      size: 15,
+                      color: Color(0xFF0284C7),
+                    ),
                 ],
               ),
             ),

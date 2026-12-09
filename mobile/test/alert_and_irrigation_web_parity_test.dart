@@ -103,18 +103,19 @@ void main() {
         }),
       );
 
-      final zone = ZoneModel.fromJson(
-        {'zoneId': 'z1', 'name': 'Nhà màng 01', 'areaM2': 200},
-        farmId: 'f1',
-        fieldId: 'fl1',
-        farmName: 'Farm A',
-      ).copyWith(
-        telemetryIsFresh: true,
-        currentSoilMoisture: 50,
-        currentTemp: 25,
-        currentHumidity: 70,
-        currentLux: 15000,
-      );
+      final zone =
+          ZoneModel.fromJson(
+            {'zoneId': 'z1', 'name': 'Nhà màng 01', 'areaM2': 200},
+            farmId: 'f1',
+            fieldId: 'fl1',
+            farmName: 'Farm A',
+          ).copyWith(
+            telemetryIsFresh: true,
+            currentSoilMoisture: 50,
+            currentTemp: 25,
+            currentHumidity: 70,
+            currentLux: 15000,
+          );
 
       final p = FarmProvider()
         ..switchRole('OWNER')
@@ -183,7 +184,8 @@ void main() {
               },
             ]);
           }
-          if (r.method == 'PUT' && r.url.path == '/api/v1/alerts/al-1/resolve') {
+          if (r.method == 'PUT' &&
+              r.url.path == '/api/v1/alerts/al-1/resolve') {
             resolved = true;
             return _json({'alertId': 'al-1', 'status': 'Resolved'});
           }
@@ -335,7 +337,7 @@ void main() {
   );
 
   test(
-    'AutomationApi.createSchedule sinh cron chuẩn theo ngày trong tuần và chặn quá 30 phút',
+    'AutomationApi.createSchedule sinh cron hằng ngày theo hợp đồng backend và chặn quá 30 phút',
     () async {
       ApiService.setClientForTesting(
         MockClient((r) async {
@@ -348,16 +350,16 @@ void main() {
       await AutomationApi.createSchedule(
         zoneId: 'z1',
         actuatorId: 'a1',
-        name: 'Tưới cách ngày',
+        name: 'Tưới hằng ngày',
         startTime: '06:30',
         durationMinutes: 12,
-        daysOfWeek: [1, 3, 5],
+
         enableRainDelay: true,
         rainThresholdPercent: 65,
       );
 
       expect(calls.single, 'POST /api/v1/zones/z1/schedules');
-      expect(bodies.single['cronExpression'], '30 6 * * 1,3,5');
+      expect(bodies.single['cronExpression'], '30 6 * * *');
       expect(bodies.single['durationSeconds'], 720);
       expect(bodies.single['enableRainDelay'], isTrue);
       expect(bodies.single['rainThresholdPercent'], 65);

@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import '../support/support_requests_screen.dart';
-import '../zones/honeycomb_estimate.dart' show convexHullPerimeterM;
-import '../zones/widgets/zone_iot_plan_tab.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/models/models.dart';
@@ -10,6 +8,7 @@ import '../../core/services/api_service.dart';
 import 'contract_packages_sheet.dart';
 
 import 'zone_contract_forms.dart';
+import 'zone_contract_actions.dart';
 import 'zone_contract_logic.dart';
 import '../../core/utils/user_error.dart';
 
@@ -116,7 +115,6 @@ class _ContractsDepreciationScreenState
       final alerts = await ContractApi.getExpiringContracts(
         farmId: farmId,
         zoneId: widget.lockedZone?.zoneId ?? zoneId,
-        daysThreshold: 30,
       );
       // Ngữ cảnh Zone: lọc lại phía app theo zoneId để chắc chắn không lộ dữ liệu Zone khác (kể cả khi API cũ chưa hỗ trợ lọc).
       final zid = (widget.lockedZone?.zoneId ?? zoneId)?.toLowerCase();
@@ -190,8 +188,8 @@ class _ContractsDepreciationScreenState
           ],
         ),
         actions: [
-          // Backend chỉ cho quản trị viên/kỹ thuật viên xem danh mục gói.
-          if (provider.currentRole == 'TECHNICIAN')
+          // Backend cho phép FarmOwner, PlatformTechnician, PlatformAdmin xem danh mục gói.
+          if (isOwner || provider.currentRole == 'TECHNICIAN')
             IconButton(
               icon: const Icon(
                 Icons.card_membership_outlined,
@@ -217,10 +215,11 @@ class _ContractsDepreciationScreenState
           controller: _tabController,
           isScrollable: true,
           tabAlignment: TabAlignment.start,
-          indicatorColor: const Color(0xFF10B981),
+          indicatorColor: const Color(0xFF6EE7B7),
           indicatorWeight: 3,
-          labelColor: const Color(0xFF10B981),
-          unselectedLabelColor: const Color(0xFF94A3B8),
+          dividerColor: Colors.white.withValues(alpha: 0.14),
+          labelColor: Colors.white,
+          unselectedLabelColor: const Color(0xFFD5E5E7),
           labelStyle: const TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.bold,
@@ -318,7 +317,8 @@ class _ContractsDepreciationScreenState
         ],
         onChanged: (id) {
           if (id == null || id == _selectedZoneId) return;
-          final z = zones.firstWhere((z) => z.zoneId == id);
+          final z = zones.where((z) => z.zoneId == id).firstOrNull;
+          if (z == null) return;
           setState(() {
             _selectedZoneId = id;
             _selectedFarmId = z.farmId;

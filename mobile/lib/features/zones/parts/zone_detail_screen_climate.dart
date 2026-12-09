@@ -23,29 +23,168 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
             ),
             const SizedBox(height: 12),
           ],
-          // Quy tắc cảnh báo an toàn + nhật ký cảnh báo của Zone (chỉ Owner quản lý, ẩn với Farmer & KTV).
+          // Khối quản trị ngưỡng môi trường & cảnh báo của Zone (chỉ Owner quản lý, ẩn với Farmer & KTV).
           if (isOwner) ...[
-            OutlinedButton.icon(
-              key: const Key('open_alert_center'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                foregroundColor: const Color(0xFF15803D),
-                side: const BorderSide(color: Color(0xFF15803D), width: 1.5),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                backgroundColor: const Color(0xFFF0FDF4),
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
               ),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ZoneAlertCenterScreen(zone: zone),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(15),
+                child: Column(
+                  children: [
+                    Material(
+                      color: Colors.white,
+                      child: InkWell(
+                        key: const Key('open_env_thresholds'),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          showZoneThresholdSettingsModal(context, zone);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 13,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFECFDF5),
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border.all(
+                                    color: const Color(0xFFA7F3D0),
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.tune_rounded,
+                                  size: 20,
+                                  color: Color(0xFF0B5E56),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Cài đặt ngưỡng môi trường',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13.5,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                    SizedBox(height: 2),
+                                    Text(
+                                      'Chỉnh nhanh nhiệt độ tối đa & dải độ ẩm đất',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Color(0xFF475569),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                color: Color(0xFF64748B),
+                                size: 22,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const Divider(
+                      height: 1,
+                      thickness: 1,
+                      indent: 66,
+                      color: Color(0xFFF1F5F9),
+                    ),
+                    Material(
+                      color: Colors.white,
+                      child: InkWell(
+                        key: const Key('open_alert_center'),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ZoneAlertCenterScreen(zone: zone),
+                            ),
+                          );
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 13,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF0FDF4),
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border.all(
+                                    color: const Color(0xFFBBF7D0),
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.notifications_active_outlined,
+                                  size: 20,
+                                  color: Color(0xFF047857),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Cảnh báo & quy tắc của Zone',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13.5,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                    SizedBox(height: 2),
+                                    Text(
+                                      'Nhật ký cảnh báo & gắn luật bật/tắt thiết bị',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Color(0xFF475569),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                color: Color(0xFF64748B),
+                                size: 22,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              icon: const Icon(Icons.notifications_active_outlined, size: 19),
-              label: const Text(
-                'Cảnh báo & quy tắc của Zone',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
             ),
             const SizedBox(height: 12),
@@ -637,7 +776,7 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
                               if (boundaryErr != null) {
                                 messenger.showSnackBar(
                                   SnackBar(
-                                    content: Text('⚠️ $boundaryErr'),
+                                    content: Text(boundaryErr),
                                     backgroundColor: const Color(0xFFDC2626),
                                   ),
                                 );
@@ -816,13 +955,15 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
                     .where((field) => field.fieldId == zone.fieldId)
                     .firstOrNull
                     ?.areaM2,
-                existingZones: [
-                  for (final other in provider.allZones)
-                    if (other.zoneId != zone.zoneId &&
-                        other.fieldId == zone.fieldId &&
-                        other.polygon != null)
-                      {'name': other.name, 'polygon': other.polygon},
-                ],
+                existingZones: _isEditingGis
+                    ? [
+                        for (final other in provider.allZones)
+                          if (other.zoneId != zone.zoneId &&
+                              other.fieldId == zone.fieldId &&
+                              other.polygon != null)
+                            {'name': other.name, 'polygon': other.polygon},
+                      ]
+                    : const [],
                 fitBoundaryOnOpen: true,
                 level: 'ZONE',
                 height: 240,

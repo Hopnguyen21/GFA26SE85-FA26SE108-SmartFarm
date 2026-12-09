@@ -16,6 +16,7 @@ extension _SchedulesAutomationScreenStateHelpers
       padding: const EdgeInsets.only(bottom: 12),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
         child: Row(
           children: [
             _zoneChip(null, 'Tất cả (${provider.zones.length} Zone)'),
@@ -29,20 +30,24 @@ extension _SchedulesAutomationScreenStateHelpers
   Widget _zoneChip(String? zoneId, String label) {
     final active = _selectedZoneId == zoneId;
     return Padding(
-      padding: const EdgeInsets.only(right: 6),
+      padding: const EdgeInsets.only(right: 8),
       child: ChoiceChip(
         key: Key('sched_zone_filter_${zoneId ?? "all"}'),
         label: Text(
           label,
           style: TextStyle(
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
             color: active ? Colors.white : const Color(0xFF0F172A),
           ),
         ),
         selected: active,
         selectedColor: const Color(0xFF0B5E56),
+        checkmarkColor: Colors.white,
         backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
         side: BorderSide(
           color: active ? const Color(0xFF0B5E56) : const Color(0xFFE2E8F0),
         ),
@@ -96,7 +101,7 @@ extension _SchedulesAutomationScreenStateHelpers
         itemBuilder: (context, i) {
           if (i < offset) return headers[i];
           i -= offset;
-          if (i == bodyCount) return const SizedBox(height: 70);
+          if (i == bodyCount) return const SizedBox(height: 96);
           if (rows.isEmpty) {
             if (provider.schedulesLoading) {
               return const Padding(

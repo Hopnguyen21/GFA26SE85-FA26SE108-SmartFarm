@@ -670,7 +670,7 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
                                   ? const Color(0xFFDC2626)
                                   : isSelected
                                   ? const Color(0xFF047857)
-                                  : const Color(0xFF119653),
+                                  : const Color(0xFF047857),
                               borderRadius: BorderRadius.circular(4),
                               border: Border.all(
                                 color: isInvalid
@@ -706,52 +706,61 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
               }),
             ),
 
-          // Node thiết bị đã chấm toạ độ (cảm biến xanh dương, van/bơm cam; offline xám).
+          // Node thiết bị đã chấm toạ độ (cảm biến xanh dương, van/bơm cam; offline xám). Chạm để xem chi tiết Node.
           if (widget.nodeMarkers.isNotEmpty)
             MarkerLayer(
               markers: [
                 for (final n in widget.nodeMarkers)
                   Marker(
                     point: n.point,
-                    width: 26,
-                    height: 26,
-                    child: Tooltip(
-                      message:
-                          '${n.label}${n.status.isEmpty ? '' : ' · ${n.status}'}',
-                      triggerMode: TooltipTriggerMode.tap,
-                      child: Container(
-                        key: const Key('gis_node_marker'),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color:
-                              n.status.toLowerCase() == 'online' ||
-                                  n.status.isEmpty
-                              ? (n.type == 'ActuatorNode'
-                                    ? const Color(0xFFEA580C)
-                                    : const Color(0xFF0284C7))
-                              : const Color(0xFF64748B),
-                          // Node nằm ngoài ranh giới Zone: viền đỏ để dễ thấy toạ độ sai.
-                          border: Border.all(
+                    width: 36,
+                    height: 36,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        if (widget.onNodeTap != null) {
+                          widget.onNodeTap!(n);
+                        } else {
+                          _showNodeInfoSheet(n);
+                        }
+                      },
+                      child: Center(
+                        child: Container(
+                          key: const Key('gis_node_marker'),
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
                             color:
-                                _polygonPoints.length >= 3 &&
-                                    !pointInPolygon(n.point, _polygonPoints)
-                                ? const Color(0xFFDC2626)
-                                : Colors.white,
-                            width: 2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.35),
-                              blurRadius: 4,
+                                n.status.toLowerCase() == 'online' ||
+                                    n.status.isEmpty
+                                ? (n.type == 'ActuatorNode'
+                                      ? const Color(0xFFEA580C)
+                                      : const Color(0xFF0284C7))
+                                : const Color(0xFF64748B),
+                            // Node nằm ngoài ranh giới Zone: viền đỏ để dễ thấy toạ độ sai.
+                            border: Border.all(
+                              color:
+                                  _polygonPoints.length >= 3 &&
+                                      !pointInPolygon(n.point, _polygonPoints)
+                                  ? const Color(0xFFDC2626)
+                                  : Colors.white,
+                              width: 2,
                             ),
-                          ],
-                        ),
-                        child: Icon(
-                          n.type == 'ActuatorNode'
-                              ? Icons.water_drop
-                              : Icons.sensors,
-                          size: 13,
-                          color: Colors.white,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.35),
+                                blurRadius: 4,
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            n.type == 'ActuatorNode'
+                                ? Icons.water_drop
+                                : Icons.sensors,
+                            size: 14,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     ),
@@ -762,6 +771,167 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
       ),
     ];
   }
+
+  void _showNodeInfoSheet(MapNodeMarker n) {
+    AppHaptics.light();
+    final isOnline = n.status.toLowerCase() == 'online';
+    final isActuator = n.type == 'ActuatorNode';
+    final outside =
+        _polygonPoints.length >= 3 && !pointInPolygon(n.point, _polygonPoints);
+    final accent = isOnline || n.status.isEmpty
+        ? (isActuator ? const Color(0xFFEA580C) : const Color(0xFF0284C7))
+        : const Color(0xFF64748B);
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFCBD5E1),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      isActuator ? Icons.water_drop : Icons.sensors,
+                      color: accent,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          n.label,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          displayDeviceType(n.type),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (n.status.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isOnline
+                            ? const Color(0xFFECFDF5)
+                            : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isOnline
+                              ? const Color(0xFFA7F3D0)
+                              : const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                      child: Text(
+                        displayDeviceStatus(n.status),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: isOnline
+                              ? const Color(0xFF047857)
+                              : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Divider(height: 1, color: Color(0xFFE2E8F0)),
+              const SizedBox(height: 12),
+              if (n.hardwareAddress.isNotEmpty &&
+                  n.hardwareAddress != n.label)
+                _nodeInfoRow('Mã phần cứng', n.hardwareAddress),
+              _nodeInfoRow(
+                'Tọa độ GPS',
+                '${n.point.latitude.toStringAsFixed(6)}, ${n.point.longitude.toStringAsFixed(6)}',
+              ),
+              _nodeInfoRow(
+                'Vị trí so với ranh giới',
+                outside ? 'Ngoài ranh giới Zone' : 'Trong ranh giới Zone',
+                valueColor: outside
+                    ? const Color(0xFFDC2626)
+                    : const Color(0xFF047857),
+              ),
+              if (n.batteryPercent != null)
+                _nodeInfoRow('Pin', '${n.batteryPercent}%'),
+              if (n.rssiDbm != null)
+                _nodeInfoRow('Tín hiệu LoRa (RSSI)', '${n.rssiDbm} dBm'),
+              if (n.installationNotes.isNotEmpty)
+                _nodeInfoRow('Ghi chú lắp đặt', n.installationNotes),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _nodeInfoRow(String label, String value, {Color? valueColor}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 140,
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: Color(0xFF64748B),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: valueColor ?? const Color(0xFF0F172A),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 class _GisBoundaryPainter extends CustomPainter {

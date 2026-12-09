@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/models/iot_deployment.dart';
 import '../../core/providers/farm_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/services/push_notification_service.dart';
 import '../../core/utils/user_error.dart';
 
 class GatewayMqttState {
@@ -329,26 +330,7 @@ class NotificationSettingsScreen extends StatelessWidget {
                   ),
                 ),
                 Divider(height: 1, indent: 16, endIndent: 16),
-                ListTile(
-                  enabled: false,
-                  leading: CircleAvatar(
-                    backgroundColor: Color(0xFFF1F5F9),
-                    child: Icon(
-                      Icons.phone_android,
-                      color: Color(0xFF94A3B8),
-                      size: 20,
-                    ),
-                  ),
-                  title: Text(
-                    'Push notification',
-                    style: TextStyle(fontSize: 13.5),
-                  ),
-                  subtitle: Text(
-                    'Chưa khả dụng: backend chưa có dịch vụ gửi push và API đăng ký thiết bị.',
-                    style: TextStyle(fontSize: 11.5),
-                  ),
-                  trailing: Switch(value: false, onChanged: null),
-                ),
+                _PushNotificationToggleTile(),
                 Divider(height: 1, indent: 16, endIndent: 16),
                 ListTile(
                   enabled: false,
@@ -362,7 +344,7 @@ class NotificationSettingsScreen extends StatelessWidget {
                   ),
                   title: Text('Tin nhắn SMS', style: TextStyle(fontSize: 13.5)),
                   subtitle: Text(
-                    'Chưa khả dụng: backend chưa có dịch vụ gửi SMS và API lưu tuỳ chọn.',
+                    'Chưa khả dụng: máy chủ chưa hỗ trợ gửi SMS và lưu tuỳ chọn.',
                     style: TextStyle(fontSize: 11.5),
                   ),
                   trailing: Switch(value: false, onChanged: null),
@@ -383,6 +365,67 @@ class NotificationSettingsScreen extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PushNotificationToggleTile extends StatefulWidget {
+  const _PushNotificationToggleTile();
+
+  @override
+  State<_PushNotificationToggleTile> createState() =>
+      _PushNotificationToggleTileState();
+}
+
+class _PushNotificationToggleTileState
+    extends State<_PushNotificationToggleTile> {
+  bool _enabled = true;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    PushNotificationService.isPushEnabled().then((v) {
+      if (mounted) setState(() => _enabled = v);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: _enabled
+            ? const Color(0xFFECFDF5)
+            : const Color(0xFFF1F5F9),
+        child: Icon(
+          Icons.notifications_active_outlined,
+          color: _enabled ? const Color(0xFF047857) : const Color(0xFF64748B),
+          size: 20,
+        ),
+      ),
+      title: const Text(
+        'Thông báo trên thanh trạng thái',
+        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+      ),
+      subtitle: Text(
+        _enabled
+            ? 'Đang bật: chạy ngầm để báo chuông & rung trên thanh trạng thái kể cả khi khoá màn hình hoặc thoát ứng dụng.'
+            : 'Đang tắt: chỉ xem thông báo trong mục Chuông của ứng dụng.',
+        style: const TextStyle(fontSize: 11.5),
+      ),
+      trailing: Switch(
+        value: _enabled,
+        onChanged: _busy
+            ? null
+            : (v) async {
+                setState(() {
+                  _enabled = v;
+                  _busy = true;
+                });
+                await PushNotificationService.setPushEnabled(v);
+                if (mounted) setState(() => _busy = false);
+              },
       ),
     );
   }

@@ -5,7 +5,14 @@ extension _CropDetailScreenStateApplyZone on _CropDetailScreenState {
   /// muốn bắt đầu một vụ, dùng "Tạo vụ trồng" trong màn Vụ trồng của Zone. Có hộp xác nhận trước khi lưu.
   void _showApplyToZoneModal(BuildContext context, DefaultCropProfile profile) {
     final provider = Provider.of<FarmProvider>(context, listen: false);
-    if (provider.zones.isEmpty) {
+    final farmZones = provider.allZones
+        .where(
+          (z) =>
+              provider.selectedFarmId.isEmpty ||
+              z.farmId.toLowerCase() == provider.selectedFarmId.toLowerCase(),
+        )
+        .toList();
+    if (farmZones.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Chưa có khu vực (Zone) nào. Vui lòng tạo Zone trước!'),
@@ -26,9 +33,9 @@ extension _CropDetailScreenStateApplyZone on _CropDetailScreenState {
     }
 
     var selectedZoneId =
-        provider.zones.any((z) => z.zoneId == provider.currentZone.zoneId)
+        farmZones.any((z) => z.zoneId == provider.currentZone.zoneId)
         ? provider.currentZone.zoneId
-        : provider.zones.first.zoneId;
+        : farmZones.first.zoneId;
     var saving = false;
 
     showModalBottomSheet(
@@ -40,8 +47,15 @@ extension _CropDetailScreenStateApplyZone on _CropDetailScreenState {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (modalCtx, setModalState) {
-            final zone = provider.zones.firstWhere(
+            if (farmZones.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Chưa có phân khu nào khả dụng.'),
+              );
+            }
+            final zone = farmZones.firstWhere(
               (z) => z.zoneId == selectedZoneId,
+              orElse: () => farmZones.first,
             );
             return Padding(
               padding: EdgeInsets.fromLTRB(
@@ -88,7 +102,7 @@ extension _CropDetailScreenStateApplyZone on _CropDetailScreenState {
                         border: OutlineInputBorder(),
                       ),
                       items: [
-                        for (final z in provider.zones)
+                        for (final z in farmZones)
                           DropdownMenuItem(
                             value: z.zoneId,
                             child: Text(
@@ -107,7 +121,9 @@ extension _CropDetailScreenStateApplyZone on _CropDetailScreenState {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      '${profile.emoji} ${profile.name} · giống ${profile.variety} · ${profile.growthStages.length} giai đoạn',
+                      '${profile.emoji} ${profile.profileName.isNotEmpty ? profile.profileName : profile.name}'
+                      '${profile.variety.isNotEmpty ? ' · giống ${profile.variety}' : ''}'
+                      ' · ${profile.growthStages.length} giai đoạn',
                       style: const TextStyle(
                         fontSize: 12,
                         color: Color(0xFF334155),
@@ -138,7 +154,7 @@ extension _CropDetailScreenStateApplyZone on _CropDetailScreenState {
                           flex: 2,
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF10B981),
+                              backgroundColor: const Color(0xFF047857),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
                             ),
@@ -162,12 +178,15 @@ extension _CropDetailScreenStateApplyZone on _CropDetailScreenState {
                                     final ok = await confirmApplyProfile(
                                       ctx,
                                       zoneName: zone.name,
-                                      profileName: profile.name,
+                                      profileName:
+                                          profile.profileName.isNotEmpty
+                                          ? profile.profileName
+                                          : profile.name,
                                       cropName: profile.name,
                                       varietyName: profile.variety.isEmpty
                                           ? null
                                           : profile.variety,
-                                      isSystem: false,
+                                      isSystem: profile.isSystemDefined,
                                       willClone: false,
                                       stageCount: profile.growthStages.length,
                                       currentProfileName:
@@ -198,6 +217,7 @@ extension _CropDetailScreenStateApplyZone on _CropDetailScreenState {
                                     }
                                     if (!ctx.mounted) return;
                                     Navigator.pop(ctx);
+                                    if (!context.mounted) return;
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
                                         content: Text(

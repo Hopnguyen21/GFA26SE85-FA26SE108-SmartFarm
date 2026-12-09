@@ -87,27 +87,46 @@ Map<String, List<T>> groupByZone<T>(
   return out;
 }
 
-/// Mã các lịch đang BẬT bị trùng giờ với lịch khác trong CÙNG Zone và có chung ít nhất một ngày (backend cũng chặn trùng theo Zone,
-/// nên đây là cảnh báo cho dữ liệu cũ/seed): hai khoảng [bắt đầu, bắt đầu + thời lượng) giao nhau. Lịch tắt hoặc sai giờ không được xét.
+/// Cảnh báo lịch tuần bị chồng giờ trong cùng Zone, kể cả ca qua nửa đêm.
+/// Hai khoảng liền kề không trùng. Backend kiểm tra lại khi lưu lịch.
 Set<String> conflictingScheduleIds(Iterable<ScheduleModel> list) {
+  const minutesPerDay = 24 * 60;
+  const minutesPerWeek = 7 * minutesPerDay;
+  const days = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
   final active = [
-    for (final s in list)
-      if (s.isActive && minutesOfDay(s.startTime) != null) s,
+    for (final schedule in list)
+      if (schedule.isActive && schedule.durationMinutes > 0)
+        (
+          schedule: schedule,
+          starts: [
+            if (minutesOfDay(schedule.startTime) case final minute?)
+              for (final day in schedule.daysOfWeek)
+                if (days.indexOf(day) case final index when index >= 0)
+                  index * minutesPerDay + minute,
+          ],
+        ),
   ];
+
   final conflicts = <String>{};
   for (var i = 0; i < active.length; i++) {
+    final a = active[i];
     for (var j = i + 1; j < active.length; j++) {
-      final a = active[i], b = active[j];
-      if (a.zoneId.toLowerCase() != b.zoneId.toLowerCase()) continue;
-      if (!a.daysOfWeek.any(b.daysOfWeek.contains)) continue;
-      final a0 = minutesOfDay(a.startTime)!;
-      final b0 = minutesOfDay(b.startTime)!;
-      final a1 = a0 + a.durationMinutes;
-      final b1 = b0 + b.durationMinutes;
-      if (a0 < b1 && b0 < a1) {
+      final b = active[j];
+      if (a.schedule.zoneId.toLowerCase() != b.schedule.zoneId.toLowerCase()) {
+        continue;
+      }
+      final overlaps = a.starts.any(
+        (aStart) => b.starts.any(
+          (bStart) =>
+              (bStart - aStart) % minutesPerWeek < a.schedule.durationMinutes ||
+              (aStart - bStart) % minutesPerWeek < b.schedule.durationMinutes,
+        ),
+      );
+      if (overlaps) {
         conflicts
-          ..add(a.scheduleId)
-          ..add(b.scheduleId);
+          ..add(a.schedule.scheduleId)
+          ..add(b.schedule.scheduleId);
       }
     }
   }

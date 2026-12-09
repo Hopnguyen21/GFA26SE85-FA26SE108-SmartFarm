@@ -19,6 +19,7 @@ http.Response _json(Object body) => http.Response(
 );
 
 List<Map<String, dynamic>> _packages = [];
+Map<String, dynamic> _zonePackage = {'hasPackage': false};
 
 QuotationItem _hw(String code, int qty, double price) => QuotationItem(
   code: code,
@@ -35,7 +36,11 @@ class _Out {
   QuotationDraft? draft;
 }
 
-Future<_Out> _open(WidgetTester t, {Quotation? initial}) async {
+Future<_Out> _open(
+  WidgetTester t, {
+  Quotation? initial,
+  String? serviceRequestId,
+}) async {
   await t.binding.setSurfaceSize(const Size(1400, 9000));
   addTearDown(() => t.binding.setSurfaceSize(null));
   final out = _Out();
@@ -50,6 +55,7 @@ Future<_Out> _open(WidgetTester t, {Quotation? initial}) async {
                 MaterialPageRoute(
                   builder: (_) => QuotationEditor(
                     initial: initial,
+                    serviceRequestId: serviceRequestId,
                     estimateItems: initial == null
                         ? [_hw('GW', 1, 1000000)]
                         : null,
@@ -86,6 +92,9 @@ void main() {
       ),
       () => MockClient((r) async {
         if (r.url.path.endsWith('/contract-packages')) return _json(_packages);
+        if (r.url.path.endsWith('/zone-package')) {
+          return _json(_zonePackage);
+        }
         return http.Response('{}', 404);
       }),
     );
@@ -113,9 +122,7 @@ void main() {
     ];
   });
 
-  testWidgets('tích gói: cộng tiền gói + VAT vào tổng, bỏ tích thì trừ ra', (
-    t,
-  ) async {
+  testWidgets('tích gói: cộng phí gói không VAT, chỉ chọn một gói', (t) async {
     await _open(t);
     await t.tap(find.text('Gói dịch vụ đi kèm'));
     await t.pumpAndSettle();
@@ -125,22 +132,21 @@ void main() {
 
     await t.tap(find.byKey(const ValueKey('pkg-$_pkgA')));
     await t.pumpAndSettle();
-    // + 5.000.000 (VAT 8%) → 6.000.000 chưa thuế, 6.480.000 tổng
-    expect(find.text('6.480.000 đ'), findsWidgets);
-    expect(find.textContaining('trong đó gói dịch vụ (1 gói)'), findsOneWidget);
+    // 1.080.000 + phí gói 5.000.000 (không VAT)
+    expect(find.text('6.080.000 đ'), findsWidgets);
+    expect(find.textContaining('trong đó phí gói'), findsOneWidget);
 
-    await t.tap(find.byKey(const ValueKey('pkg-$_pkgB')));
+    await t.tap(find.byKey(const ValueKey('pkg-$_pkgB'))); // thay gói
     await t.pumpAndSettle();
-    expect(find.text('8.640.000 đ'), findsWidgets); // (1+5+2)tr * 1.08
-    expect(find.textContaining('trong đó gói dịch vụ (2 gói)'), findsOneWidget);
+    expect(find.text('3.080.000 đ'), findsWidgets);
 
-    await t.tap(find.byKey(const ValueKey('pkg-$_pkgA'))); // bỏ tích
+    await t.tap(find.byKey(const ValueKey('pkg-$_pkgB'))); // bỏ tích
     await t.pumpAndSettle();
-    expect(find.text('3.240.000 đ'), findsWidgets); // (1+2)tr * 1.08
-    expect(find.textContaining('trong đó gói dịch vụ (1 gói)'), findsOneWidget);
+    expect(find.text('1.080.000 đ'), findsWidgets);
+    expect(find.textContaining('trong đó phí gói'), findsNothing);
   });
 
-  testWidgets('gói đã tích đi vào bản nháp gửi hợp đồng như một dòng "Gói"', (
+  testWidgets('gói đã tích gửi bằng mã gói, không thành dòng thiết bị', (
     t,
   ) async {
     final out = await _open(t);
@@ -157,15 +163,8 @@ void main() {
     );
     await t.tap(find.text('Xác nhận & gửi hợp đồng cho khách'));
     await t.pumpAndSettle();
-    final items = out.draft!.items;
-    expect(items.length, 2);
-    final pkg = items.singleWhere((i) => i['category'] == 'SERVICE_PACKAGE');
-    expect(pkg['code'], 'PKG-11111111AAAABBBBCCCC000000000001');
-    expect(pkg['name'], 'Gói bảo trì 12 tháng');
-    expect(pkg['unit'], 'Gói');
-    expect(pkg['quantity'], 1);
-    expect(pkg['unitPrice'], 5000000);
-    expect(pkg['vatPercent'], 8);
+    expect(out.draft!.items.length, 1);
+    expect(out.draft!.contractPackageId, _pkgA);
   });
 
   testWidgets(
@@ -247,10 +246,37 @@ void main() {
       );
       await t.pumpAndSettle();
       expect([ticked(1), ticked(2), ticked(3)], [false, true, false]);
-      expect(
-        find.textContaining('trong đó gói dịch vụ (1 gói)'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('trong đó phí gói'), findsOneWidget);
     },
   );
+
+  testWidgets('Zone đang có gói: khóa mua gói khác', (t) async {
+    _zonePackage = {
+      'hasPackage': true,
+      'packageName': 'Gói bảo trì 12 tháng',
+      'endDate': '2027-06-01',
+    };
+    addTearDown(() => _zonePackage = {'hasPackage': false});
+    final out = await _open(t, serviceRequestId: 'sr1');
+    await t.tap(find.text('Gói dịch vụ đi kèm'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('đến 01/06/2027'), findsOneWidget);
+    expect(
+      t
+          .widget<CheckboxListTile>(find.byKey(const ValueKey('pkg-$_pkgA')))
+          .onChanged,
+      isNull,
+    );
+    expect(find.text('1.080.000 đ'), findsWidgets);
+    await t.enterText(
+      find.widgetWithText(
+        TextFormField,
+        'Ghi chú điều khoản & phạm vi lắp đặt *',
+      ),
+      'Điều khoản',
+    );
+    await t.tap(find.text('Xác nhận & gửi hợp đồng cho khách'));
+    await t.pumpAndSettle();
+    expect(out.draft!.contractPackageId, isNull);
+  });
 }

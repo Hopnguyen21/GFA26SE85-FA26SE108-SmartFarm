@@ -1,8 +1,9 @@
 part of '../home_screen.dart';
 
 extension _HomeScreenOwnerActions on HomeScreen {
-  /// Lối tắt của Owner: thẻ "Việc cần bạn xử lý" (hợp đồng/thanh toán đang chờ) rồi lưới 2×2 (Kho vật tư, Yêu cầu & Hợp đồng,
-  /// Hỏi AI, Hợp đồng Zone & Khấu hao) và thẻ tiến độ thiết lập.
+  /// Lối tắt của Owner: thẻ "Việc cần bạn xử lý" (hợp đồng/thanh toán đang chờ),
+  /// lưới lối tắt chính (Yêu cầu & Hợp đồng, Hợp đồng Zone, Hỏi AI, Lập lịch tự động, Nhân công, Farm & Zone, Báo cáo)
+  /// và thẻ tiến độ thiết lập.
   List<Widget> _ownerQuickActionsSection(
     BuildContext context,
     FarmProvider farmProvider,
@@ -121,24 +122,21 @@ extension _HomeScreenOwnerActions on HomeScreen {
                 children: [
                   Expanded(
                     child: tile(
-                      icon: Icons.inventory_2_outlined,
-                      color: const Color(0xFF0F766E),
-                      title: 'Kho vật tư',
-                      subtitle: farmProvider.lowStockCount > 0
-                          ? '${farmProvider.lowStockCount} mục sắp hết'
-                          : 'Tồn kho, nhập xuất',
-                      dot: farmProvider.lowStockCount > 0,
-                      onTap: () => open(const InventoryScreen()),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: tile(
                       icon: Icons.assignment_turned_in_outlined,
                       color: AppColors.warning,
                       title: 'Yêu cầu & Hợp đồng',
                       subtitle: 'Báo giá, ký, thanh toán',
                       onTap: () => open(const SupportRequestsScreen()),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: tile(
+                      icon: Icons.description_outlined,
+                      color: AppColors.info,
+                      title: 'Hợp đồng Zone',
+                      subtitle: 'Hợp đồng & khấu hao',
+                      onTap: () => open(const ContractsDepreciationScreen()),
                     ),
                   ),
                 ],
@@ -162,11 +160,11 @@ extension _HomeScreenOwnerActions on HomeScreen {
                   const SizedBox(width: 10),
                   Expanded(
                     child: tile(
-                      icon: Icons.description_outlined,
-                      color: AppColors.info,
-                      title: 'Hợp đồng Zone',
-                      subtitle: 'Hợp đồng & khấu hao',
-                      onTap: () => open(const ContractsDepreciationScreen()),
+                      icon: Icons.tune_outlined,
+                      color: const Color(0xFF0D9488),
+                      title: 'Lập lịch tự động',
+                      subtitle: 'Quy tắc & vi khí hậu',
+                      onTap: () => open(const SchedulesAutomationScreen()),
                     ),
                   ),
                 ],
@@ -193,33 +191,6 @@ extension _HomeScreenOwnerActions on HomeScreen {
                   const SizedBox(width: 10),
                   Expanded(
                     child: tile(
-                      icon: Icons.tune_outlined,
-                      color: const Color(0xFF0D9488),
-                      title: 'Lập lịch tự động',
-                      subtitle: 'Quy tắc & vi khí hậu',
-                      onTap: () => open(const SchedulesAutomationScreen()),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: tile(
-                      icon: Icons.insights_rounded,
-                      color: const Color(0xFF047857),
-                      title: 'Báo cáo Tổng hợp',
-                      subtitle: 'Trang trại, zone, vụ, năng suất',
-                      onTap: () => open(const ReportsScreen()),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: tile(
                       icon: Icons.corporate_fare_rounded,
                       color: const Color(0xFF0284C7),
                       title: 'Quản lý Farm & Zone',
@@ -228,6 +199,17 @@ extension _HomeScreenOwnerActions on HomeScreen {
                     ),
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: tile(
+                icon: Icons.insights_rounded,
+                color: const Color(0xFF047857),
+                title: 'Báo cáo Tổng hợp',
+                subtitle: 'Trang trại, zone, vụ, năng suất',
+                onTap: () => open(const ReportsScreen()),
               ),
             ),
           ],

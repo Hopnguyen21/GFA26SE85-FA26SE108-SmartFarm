@@ -1054,7 +1054,7 @@ class _GISMapScreenState extends State<GISMapScreen> {
                           },
                           child: Tooltip(
                             message:
-                                '${n.label}${n.status.isEmpty ? '' : ' · ${n.status}'}',
+                                '${n.label}${n.status.isEmpty ? '' : ' · ${displayDeviceStatus(n.status)}'}',
                             child: Container(
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,

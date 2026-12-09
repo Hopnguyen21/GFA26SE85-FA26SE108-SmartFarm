@@ -36,11 +36,23 @@ class _ZoneCropPlanEditPanelState extends State<ZoneCropPlanEditPanel> {
   String? _preparedCloneId;
   String? _preparedKey;
 
+  int _loadSeq = 0;
+
   @override
   void initState() {
     super.initState();
     _profileId = widget.zone.growthProfileId;
     _load();
+  }
+
+  @override
+  void didUpdateWidget(ZoneCropPlanEditPanel old) {
+    super.didUpdateWidget(old);
+    if (old.zone.zoneId != widget.zone.zoneId ||
+        old.zone.growthProfileId != widget.zone.growthProfileId) {
+      _profileId = widget.zone.growthProfileId;
+      _load();
+    }
   }
 
   @override
@@ -52,32 +64,36 @@ class _ZoneCropPlanEditPanelState extends State<ZoneCropPlanEditPanel> {
   String _err(Object e) => userFacingError(e);
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
+    final zoneId = widget.zone.zoneId;
+    final targetPid = _profileId;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final seasons = await CropApi.getPlantingSeasons(
-        zoneId: widget.zone.zoneId,
-      );
+      final seasons = await CropApi.getPlantingSeasons(zoneId: zoneId);
       Map<String, dynamic>? pick(String status) =>
           seasons.where((s) => '${s['status']}' == status).firstOrNull;
       Map<String, dynamic>? profile;
-      if (_profileId != null) {
+      if (targetPid != null) {
         final all = await CropApi.getGrowthProfiles();
         profile = all
-            .where((p) => '${p['profileId']}' == _profileId)
+            .where(
+              (p) =>
+                  '${p['profileId']}'.toLowerCase() == targetPid.toLowerCase(),
+            )
             .firstOrNull;
       }
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
       setState(() {
         _season = pick('InProgress') ?? pick('Planned');
         _profile = profile;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = _err(e));
+      if (mounted && seq == _loadSeq) setState(() => _error = _err(e));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && seq == _loadSeq) setState(() => _loading = false);
     }
   }
 
@@ -130,6 +146,7 @@ class _ZoneCropPlanEditPanelState extends State<ZoneCropPlanEditPanel> {
     final prep = await prepareZoneProfile(
       selection: sel,
       reuseCloneId: _preparedKey == key ? _preparedCloneId : null,
+      dropVariety: _plan.genericProfileDropsVariety,
     );
     if (prep.cloned && prep.profileId != null) {
       _preparedCloneId = prep.profileId;
@@ -151,7 +168,7 @@ class _ZoneCropPlanEditPanelState extends State<ZoneCropPlanEditPanel> {
       profileId: prep.profileId!,
       notes: widget.zone.notes,
     );
-    if (err == null) await provider.fetchFromApi();
+    if (err == null) await provider.fetchFromApi(force: true);
     if (!mounted) return;
     if (err != null) {
       setState(() {

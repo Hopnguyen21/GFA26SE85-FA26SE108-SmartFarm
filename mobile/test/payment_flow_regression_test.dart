@@ -145,13 +145,17 @@ void main() {
     }
   }
 
-  Future<void> open(WidgetTester tester, {double width = 420}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    double width = 420,
+    BillModel bill = _bill,
+  }) async {
     tester.view.physicalSize = Size(width, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: PayOSPaymentSheet(bill: _bill)),
+      MaterialApp(
+        home: Scaffold(body: PayOSPaymentSheet(bill: bill)),
       ),
     );
     await settle(tester);
@@ -173,6 +177,23 @@ void main() {
   }
 
   final qrHint = find.text('Dùng ứng dụng ngân hàng để quét mã VietQR');
+
+  testWidgets('hóa đơn gia hạn khóa tiền và gửi đủ số dư', (tester) async {
+    final bill = BillModel.fromJson({
+      'id': 'b1',
+      'billCode': 'GH-202612-AB0123',
+      'status': 'Issued',
+      'amount': 600000,
+      'remainingAmount': 600000,
+    });
+    await open(tester, width: 320, bill: bill);
+    expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
+    await create(tester);
+    final request = _requests('/create-bill-payment/').single;
+    expect((jsonDecode(request.body) as Map)['amount'], 600000);
+    expect(qrHint, findsOneWidget);
+    await close(tester);
+  });
 
   for (final (status, message) in [
     ('CANCELLED', 'Liên kết thanh toán đã bị huỷ'),
@@ -243,7 +264,7 @@ void main() {
     _paid = 600000;
     await nextPoll(tester);
 
-    expect(find.text('Thanh toán thành công qua PayOS!'), findsOneWidget);
+    expect(find.text('Thanh toán thành công qua PayOS'), findsOneWidget);
     await close(tester);
   });
 
@@ -288,7 +309,7 @@ void main() {
     await settle(tester);
     await nextPoll(tester);
 
-    expect(find.text('Thanh toán thành công qua PayOS!'), findsOneWidget);
+    expect(find.text('Thanh toán thành công qua PayOS'), findsOneWidget);
     expect(find.textContaining('600.000'), findsOneWidget);
     expect(successes, 1);
     expect(_requests('/check-status/77'), hasLength(1));

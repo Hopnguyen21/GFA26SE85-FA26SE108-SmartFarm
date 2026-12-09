@@ -15,7 +15,7 @@ import 'deployment_screens.dart';
 import 'deployment_board_logic.dart';
 import 'widgets/cancel_deployment_dialog.dart';
 
-/// Owner xem THÔNG TIN ZONE và NỘI DUNG YÊU CẦU (thông số cần đo, thiết bị đề xuất & dự toán, ghi chú) rồi bấm
+/// Owner xem thông tin Zone, dự toán và ghi chú rồi bấm
 /// "Xác nhận gửi yêu cầu". Gửi qua POST /zones/{id}/deployment-requests/submit: yêu cầu ở trạng thái Submitted ngay;
 /// thông số cần đo do máy chủ lấy từ vụ đang canh tác, đơn giá dự toán do máy chủ lấy từ kho.
 class DeploymentRequestSendScreen extends StatefulWidget {
@@ -186,7 +186,6 @@ class _DeploymentRequestSendScreenState
         title: const Text('Xác nhận gửi yêu cầu?'),
         content: Text(
           'Gửi yêu cầu triển khai IoT cho Zone "${zone.name}" (${zone.farmName}) tới kỹ thuật viên.\n\n'
-          '• Thông số cần đo: ${(_req?.parameters ?? const []).map(measurementLabel).join(', ')}\n'
           '• ${draft.hasItems ? 'Dự toán đi kèm: ${draft.items.length} hạng mục' : 'Không kèm dự toán thiết bị'}\n\n'
           'Sau khi gửi, kỹ thuật viên sẽ khảo sát và lập kế hoạch/báo giá để bạn xem và xác nhận.',
         ),
@@ -438,32 +437,17 @@ class _DeploymentRequestSendScreenState
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Thông số cần đo (từ vụ đang canh tác, giai đoạn hiện tại)',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
                         if (params.isEmpty)
-                          const Text(
-                            'Vụ trồng chưa có thông số môi trường áp dụng nên chưa gửi được yêu cầu.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppColors.warning,
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              'Vụ trồng chưa có thông số môi trường áp dụng nên chưa gửi được yêu cầu.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.warning,
+                              ),
                             ),
-                          )
-                        else
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: [
-                              for (final p in params)
-                                ParamPill(measurementLabel(p)),
-                            ],
                           ),
-                        const SizedBox(height: 12),
                         TextField(
                           controller: _notes,
                           maxLength: 1000,
@@ -485,8 +469,7 @@ class _DeploymentRequestSendScreenState
                     cropName: zone.currentCrop,
                     perimeterM: perimeter,
                     measurementParameters: params,
-                    measurementSource:
-                        'Thông số đo của vụ đang canh tác trong Zone',
+                    showMeasurementDetails: false,
                     onEstimate: (e) {
                       if (mounted) setState(() => _estimate = e);
                     },
@@ -496,13 +479,6 @@ class _DeploymentRequestSendScreenState
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _row(
-                          Icons.sensors,
-                          'Cần đo',
-                          params.isEmpty
-                              ? '—'
-                              : params.map(measurementLabel).join(', '),
-                        ),
                         _row(
                           Icons.calculate_outlined,
                           'Dự toán',

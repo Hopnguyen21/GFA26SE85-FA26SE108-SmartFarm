@@ -31,7 +31,7 @@ Map<String, dynamic> _contract({
   'cropType': 'Cà chua',
   'monthlyRentVnd': 1000000,
   'depositVnd': 3600000,
-  'totalContractValueVnd': 12000000,
+  'totalContractValueVnd': withExtras ? 17000000 : 12000000,
   'startDate': '2026-11-01',
   'endDate': '2027-11-01',
   'status': status,
@@ -95,8 +95,8 @@ void main() {
     );
   });
 
-  Future<void> pump(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(900, 3600);
+  Future<void> pump(WidgetTester tester, {double width = 900}) async {
+    tester.view.physicalSize = Size(width, 3600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -126,16 +126,18 @@ void main() {
       );
       expect(find.text('HD-OLD-1'), findsOneWidget);
       expect(find.text('Lê Văn An'), findsOneWidget);
-      expect(find.textContaining('4. Tạm ứng 30% khi ký'), findsOneWidget);
-      expect(
-        find.textContaining('5. Còn lại khi nghiệm thu (70%)'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Tạm ứng khi ký ('), findsOneWidget);
+      expect(find.textContaining('17.000.000'), findsOneWidget);
+      expect(find.textContaining('8.400.000'), findsNothing);
+      expect(find.text('Tổng giá trị hợp đồng'), findsOneWidget);
       expect(find.textContaining('2 loại · tổng 4 thiết bị'), findsOneWidget);
       expect(find.text('Gateway'), findsOneWidget);
       expect(find.text('Cảm biến'), findsOneWidget);
       expect(find.text('3 cái'), findsOneWidget);
       expect(find.text('Bảo hành 24 tháng.'), findsOneWidget);
+      expect(find.text('Lịch sử gia hạn'), findsOneWidget);
+      expect(find.text('01/11/2028'), findsOneWidget);
+      expect(find.textContaining('5.000.000'), findsOneWidget);
     },
   );
 
@@ -161,6 +163,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('Gói hợp đồng'), findsNothing);
+      expect(find.text('Chưa có lần gia hạn nào.'), findsOneWidget);
     },
   );
 
@@ -217,14 +220,55 @@ void main() {
     expect(find.textContaining('sắp hết hạn'), findsNothing);
   });
 
-  testWidgets(
-    'hợp đồng đã cọc 40% giữ nhãn 40% / 60% dù cấu hình Platform hiện hành là 30%',
-    (tester) async {
-      body = {..._contract(), 'depositVnd': 4800000, 'vatPercent': 10};
-      await pump(tester);
-      expect(find.textContaining('4. Tạm ứng 40% khi ký'), findsOneWidget);
-      expect(find.textContaining('(60%)'), findsOneWidget);
-      expect(find.textContaining('3. Thuế VAT (10%)'), findsOneWidget);
-    },
-  );
+  testWidgets('hợp đồng đã cọc 40% giữ tỷ lệ theo số tiền trên hợp đồng', (
+    tester,
+  ) async {
+    body = {
+      ..._contract(withExtras: false),
+      'depositVnd': 4800000,
+      'vatPercent': 10,
+    };
+    await pump(tester);
+    expect(find.text('Tạm ứng khi ký (40%)'), findsOneWidget);
+    expect(find.text('Thuế VAT (10%)'), findsOneWidget);
+  });
+
+  testWidgets('giữ số cọc khi tổng ghi nhận không đủ tách tiền gia hạn', (
+    tester,
+  ) async {
+    body = {
+      ..._contract(),
+      'totalContractValueVnd': 60000000,
+      'depositVnd': 10000000,
+      'vatAmountVnd': 5700000,
+    };
+    await pump(tester);
+    expect(find.textContaining('10.000.000'), findsOneWidget);
+    expect(find.text('Tổng giá trị hợp đồng'), findsOneWidget);
+    expect(find.text('Tạm ứng khi ký (16,67%)'), findsOneWidget);
+    expect(find.textContaining('50.000.000'), findsOneWidget);
+    expect(find.text('Giá trị sau tạm ứng (83,33%)'), findsOneWidget);
+  });
+
+  testWidgets('hiển thị tiền và VAT của hợp đồng 5,4 triệu theo dữ liệu API', (
+    tester,
+  ) async {
+    body = {
+      ..._contract(withExtras: false),
+      'totalContractValueVnd': 5400000,
+      'subtotalVnd': 5000000,
+      'depositVnd': 1620000,
+      'vatPercent': 0,
+      'vatAmountVnd': 400000,
+    };
+    await pump(tester, width: 320);
+    expect(find.text('Đơn giá thuê tháng'), findsOneWidget);
+    expect(find.textContaining('5.400.000'), findsOneWidget);
+    expect(find.text('Thuế VAT'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^400\.000')), findsOneWidget);
+    expect(find.text('Thuế VAT (8%)'), findsNothing);
+    expect(find.textContaining('1.620.000'), findsOneWidget);
+    expect(find.textContaining('3.780.000'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

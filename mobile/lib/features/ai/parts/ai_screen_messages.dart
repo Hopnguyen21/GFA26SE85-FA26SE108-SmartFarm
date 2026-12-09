@@ -317,6 +317,7 @@ extension _AiAssistantScreenStateMessages on _AiAssistantScreenState {
         style: TextStyle(fontSize: 12, color: Color(0xFFB45309)),
       );
     }
+    final target = _targetOf(provider, rec);
     return Wrap(
       spacing: 8,
       runSpacing: 6,
@@ -348,7 +349,10 @@ extension _AiAssistantScreenStateMessages on _AiAssistantScreenState {
           label: Text(
             rec.busy
                 ? 'Đang gửi...'
-                : rec.approveLabel(deviceType: _targetOf(provider, rec).type),
+                : rec.approveLabel(
+                    deviceType: target.type,
+                    deviceName: target.name,
+                  ),
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
           ),
         ),

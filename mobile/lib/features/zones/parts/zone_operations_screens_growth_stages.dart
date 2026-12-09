@@ -20,6 +20,7 @@ class GrowthStagesScreen extends StatefulWidget {
 
 class _GrowthStagesScreenState extends State<GrowthStagesScreen> {
   late String _profileId = widget.profileId;
+  late String? _currentStageId = widget.currentStageId;
   int _version = 0; // đổi key để _AsyncList tải lại
 
   static const _units = {
@@ -70,6 +71,7 @@ class _GrowthStagesScreenState extends State<GrowthStagesScreen> {
     try {
       await CropApi.updateStageDuration('${st['stageId']}', days);
       if (!mounted) return;
+      context.read<FarmProvider>().loadCropProfiles().ignore();
       _toast(context, 'Đã cập nhật số ngày.');
       setState(() => _version++);
     } catch (e) {
@@ -227,11 +229,23 @@ class _GrowthStagesScreenState extends State<GrowthStagesScreen> {
       );
       if (!mounted) return;
       final cloned = res['clonedFromSystem'] == true;
+      final effProfileId = res['effectiveProfileId']?.toString().trim();
+      final effStageId = res['effectiveStageId']?.toString().trim();
+      final editedStageId = '${st['stageId']}'.toLowerCase();
       setState(() {
-        if (cloned && res['effectiveProfileId'] != null)
-          _profileId = '${res['effectiveProfileId']}';
+        if (effProfileId != null &&
+            effProfileId.isNotEmpty &&
+            effProfileId.toLowerCase() != _profileId.toLowerCase()) {
+          _profileId = effProfileId;
+        }
+        if (effStageId != null &&
+            effStageId.isNotEmpty &&
+            (_currentStageId ?? '').toLowerCase() == editedStageId) {
+          _currentStageId = effStageId;
+        }
         _version++;
       });
+      context.read<FarmProvider>().loadCropProfiles().ignore();
       _toast(
         context,
         cloned
@@ -279,7 +293,7 @@ class _GrowthStagesScreenState extends State<GrowthStagesScreen> {
               final st = stages[i];
               final current =
                   '${st['stageId']}'.toLowerCase() ==
-                  (widget.currentStageId ?? '').toLowerCase();
+                  (_currentStageId ?? '').toLowerCase();
               final draft = StageDraft.fromJson(st);
               return Card(
                 elevation: 0,

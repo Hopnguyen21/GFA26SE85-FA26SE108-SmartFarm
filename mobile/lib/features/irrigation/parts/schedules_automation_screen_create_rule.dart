@@ -9,8 +9,9 @@ extension _SchedulesAutomationScreenStateCreateRule
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.all(20),
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -30,7 +31,7 @@ extension _SchedulesAutomationScreenStateCreateRule
                   child: const Icon(Icons.flash_on, color: Color(0xFF10B981)),
                 ),
                 title: const Text(
-                  'Thêm AutoRule (IF-THEN)',
+                  'Thêm luật tự động (Nếu – Thì)',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 subtitle: const Text(
@@ -51,7 +52,7 @@ extension _SchedulesAutomationScreenStateCreateRule
                   child: const Icon(Icons.schedule, color: Color(0xFF0B5E56)),
                 ),
                 title: const Text(
-                  'Thêm Lịch Tưới Định Kỳ (Cron)',
+                  'Thêm lịch tưới định kỳ',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 subtitle: const Text(
@@ -64,6 +65,7 @@ extension _SchedulesAutomationScreenStateCreateRule
               ),
             ],
           ),
+          ),
         );
       },
     );
@@ -71,11 +73,18 @@ extension _SchedulesAutomationScreenStateCreateRule
 
   void _showCreateRuleDialog(BuildContext context) {
     final provider = Provider.of<FarmProvider>(context, listen: false);
-    final zones = provider.zones;
+    final zones = provider.allZones
+        .where(
+          (z) =>
+              provider.selectedFarmId.isEmpty ||
+              z.farmId.toLowerCase() == provider.selectedFarmId.toLowerCase(),
+        )
+        .toList();
     final preferredZoneId = _selectedZoneId ?? provider.currentZone.zoneId;
-    String? selectedZoneId = zones.any((z) => z.zoneId == preferredZoneId)
-        ? preferredZoneId
-        : zones.firstOrNull?.zoneId;
+    final matchedZone = zones
+        .where((z) => z.zoneId.toLowerCase() == preferredZoneId.toLowerCase())
+        .firstOrNull;
+    String? selectedZoneId = matchedZone?.zoneId ?? zones.firstOrNull?.zoneId;
 
     List<ActuatorModel> actuatorsOf(String? zId) {
       if (zId == null || zId.isEmpty) return const [];
@@ -103,6 +112,7 @@ extension _SchedulesAutomationScreenStateCreateRule
     final thresholdCtrl = TextEditingController(text: '60');
     final nameCtrl = TextEditingController();
     final durationCtrl = TextEditingController(text: '15');
+    final conditionDurationCtrl = TextEditingController(text: '5');
     final cooldownCtrl = TextEditingController(text: '60');
     final priorityCtrl = TextEditingController(text: '1');
     String? thresholdError;
@@ -152,7 +162,7 @@ extension _SchedulesAutomationScreenStateCreateRule
                     ),
                     const SizedBox(height: 14),
                     const Text(
-                      'Thiết Lập AutoRule Mới',
+                      'Thiết lập luật tự động mới',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -253,7 +263,7 @@ extension _SchedulesAutomationScreenStateCreateRule
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'ĐIỀU KIỆN KÍCH HOẠT (IF):',
+                            'ĐIỀU KIỆN KÍCH HOẠT (NẾU):',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
@@ -459,7 +469,7 @@ extension _SchedulesAutomationScreenStateCreateRule
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'HÀNH ĐỘNG THỰC THI (THEN):',
+                            'HÀNH ĐỘNG THỰC THI (THÌ):',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
@@ -505,7 +515,9 @@ extension _SchedulesAutomationScreenStateCreateRule
                                           child: Text(
                                             a.name.isNotEmpty
                                                 ? a.name
-                                                : a.actuatorType,
+                                                : displayDeviceType(
+                                                    a.actuatorType,
+                                                  ),
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
                                               fontSize: 12,
@@ -607,28 +619,43 @@ extension _SchedulesAutomationScreenStateCreateRule
                     ),
                     const SizedBox(height: 10),
 
-                    // Tùy chọn an toàn: Hoãn mưa & Cooldown (khớp Backend AutoRuleRequest)
+                    // Tùy chọn an toàn: Hoãn mưa, Duy trì điều kiện, Cooldown & Ưu tiên
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text(
+                        'Hoãn khi mưa',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      value: enableRainDelay,
+                      onChanged: saving
+                          ? null
+                          : (v) => setModalState(
+                              () => enableRainDelay = v ?? true,
+                            ),
+                    ),
+                    const SizedBox(height: 6),
                     Row(
                       children: [
                         Expanded(
-                          child: CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            title: const Text(
-                              'Hoãn khi mưa',
-                              style: TextStyle(fontSize: 12),
+                          child: TextField(
+                            key: const Key('rule_condition_duration'),
+                            controller: conditionDurationCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              labelText: 'Duy trì (p)',
+                              hintText: '1–1440',
+                              labelStyle: const TextStyle(fontSize: 11),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
                             ),
-                            value: enableRainDelay,
-                            onChanged: saving
-                                ? null
-                                : (v) => setModalState(
-                                    () => enableRainDelay = v ?? true,
-                                  ),
                           ),
                         ),
-                        SizedBox(
-                          width: 96,
+                        const SizedBox(width: 8),
+                        Expanded(
                           child: TextField(
                             controller: cooldownCtrl,
                             keyboardType: TextInputType.number,
@@ -643,8 +670,7 @@ extension _SchedulesAutomationScreenStateCreateRule
                           ),
                         ),
                         const SizedBox(width: 8),
-                        SizedBox(
-                          width: 96,
+                        Expanded(
                           child: TextField(
                             controller: priorityCtrl,
                             keyboardType: TextInputType.number,
@@ -676,13 +702,13 @@ extension _SchedulesAutomationScreenStateCreateRule
                           flex: 2,
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF10B981),
+                              backgroundColor: const Color(0xFF047857),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
                             ),
                             icon: const Icon(Icons.check, size: 18),
                             label: Text(
-                              saving ? 'Đang lưu...' : 'Kích Hoạt AutoRule',
+                              saving ? 'Đang lưu...' : 'Kích hoạt luật tự động',
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                               ),
@@ -709,7 +735,7 @@ extension _SchedulesAutomationScreenStateCreateRule
                                       messenger.showSnackBar(
                                         const SnackBar(
                                           content: Text(
-                                            'Zone này chưa có thiết bị chấp hành phù hợp nên chưa tạo được rule.',
+                                            'Zone này chưa có thiết bị chấp hành phù hợp nên chưa tạo được luật tự động.',
                                           ),
                                         ),
                                       );
@@ -733,6 +759,13 @@ extension _SchedulesAutomationScreenStateCreateRule
                                                 ) ??
                                                 15)
                                             .clamp(1, 30);
+                                    final conditionDuration =
+                                        (int.tryParse(
+                                                  conditionDurationCtrl.text
+                                                      .trim(),
+                                                ) ??
+                                                5)
+                                            .clamp(1, 1440);
                                     final cooldown =
                                         (int.tryParse(
                                                   cooldownCtrl.text.trim(),
@@ -753,9 +786,17 @@ extension _SchedulesAutomationScreenStateCreateRule
                                         : selectedParam.contains('HUMIDITY')
                                         ? 'AirHumidity'
                                         : 'LightIntensity';
+                                    final cleanAction = selectedAction
+                                        .replaceAll(' (ON)', '')
+                                        .replaceAll(' (OFF)', '');
+                                    final cleanParam = selectedParam.split(' (').first;
+                                    final cleanThreshold =
+                                        threshold == threshold.roundToDouble()
+                                        ? '${threshold.toInt()}'
+                                        : '$threshold';
                                     final ruleName = nameCtrl.text.trim().isNotEmpty
                                         ? nameCtrl.text.trim()
-                                        : '$selectedAction ${actuator.name} khi $selectedParam $selectedOp $threshold';
+                                        : '$cleanAction ${actuator.name} khi $cleanParam $selectedOp $cleanThreshold';
                                     setModalState(() => saving = true);
                                     final error = await provider
                                         .addAutomationRule(zone.zoneId, {
@@ -768,6 +809,8 @@ extension _SchedulesAutomationScreenStateCreateRule
                                             _ => 'GreaterThan',
                                           },
                                           'threshold': threshold,
+                                          'conditionDurationMinutes':
+                                              conditionDuration,
                                           'actuatorId': actuator.actuatorId,
                                           'action': selectedAction.contains(
                                                 'OFF',
@@ -802,7 +845,7 @@ extension _SchedulesAutomationScreenStateCreateRule
                                     messenger.showSnackBar(
                                       const SnackBar(
                                         content: Text(
-                                          '✅ Đã tạo và kích hoạt AutoRule.',
+                                          'Đã tạo và kích hoạt luật tự động.',
                                         ),
                                         backgroundColor: Color(0xFF047857),
                                       ),
@@ -824,6 +867,7 @@ extension _SchedulesAutomationScreenStateCreateRule
         thresholdCtrl.dispose();
         nameCtrl.dispose();
         durationCtrl.dispose();
+        conditionDurationCtrl.dispose();
         cooldownCtrl.dispose();
         priorityCtrl.dispose();
       });
@@ -846,6 +890,9 @@ extension _SchedulesAutomationScreenStateCreateRule
     final durationCtrl = TextEditingController(
       text: rule.actionDurationMinutes.clamp(1, 30).toString(),
     );
+    final conditionDurationCtrl = TextEditingController(
+      text: '${(raw['conditionDurationMinutes'] as num?)?.toInt() ?? 5}',
+    );
     final cooldownCtrl = TextEditingController(
       text: '${(raw['cooldownMinutes'] as num?)?.toInt() ?? 60}',
     );
@@ -864,7 +911,7 @@ extension _SchedulesAutomationScreenStateCreateRule
       builder: (_) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: const Text(
-            'Chỉnh sửa AutoRule',
+            'Chỉnh sửa luật tự động',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           content: SingleChildScrollView(
@@ -950,14 +997,34 @@ extension _SchedulesAutomationScreenStateCreateRule
                   ],
                 ),
                 const SizedBox(height: 10),
-                TextField(
-                  controller: priorityCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Độ ưu tiên (1–100, số nhỏ ưu tiên cao hơn)',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('edit_rule_condition_duration'),
+                        controller: conditionDurationCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Duy trì điều kiện (phút)',
+                          hintText: '1–1440',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: priorityCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Độ ưu tiên (1–100)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -1033,6 +1100,16 @@ extension _SchedulesAutomationScreenStateCreateRule
                         );
                         return;
                       }
+                      final condDur = int.tryParse(
+                        conditionDurationCtrl.text.trim(),
+                      );
+                      if (condDur == null || condDur < 1 || condDur > 1440) {
+                        setLocal(
+                          () => error =
+                              'Thời gian duy trì điều kiện phải từ 1 đến 1440 phút.',
+                        );
+                        return;
+                      }
                       final prio = int.tryParse(priorityCtrl.text.trim());
                       if (prio == null || prio < 1 || prio > 100) {
                         setLocal(
@@ -1051,6 +1128,7 @@ extension _SchedulesAutomationScreenStateCreateRule
                           ...raw,
                           'name': name,
                           'threshold': threshold,
+                          'conditionDurationMinutes': condDur,
                           'action': action,
                           'durationSeconds': dur * 60,
                           'priority': prio,
@@ -1080,7 +1158,7 @@ extension _SchedulesAutomationScreenStateCreateRule
                       if (ctx.mounted) Navigator.pop(ctx);
                       messenger.showSnackBar(
                         SnackBar(
-                          content: Text('✅ Đã cập nhật luật "$name".'),
+                          content: Text('Đã cập nhật luật "$name".'),
                           backgroundColor: const Color(0xFF047857),
                         ),
                       );
@@ -1095,6 +1173,7 @@ extension _SchedulesAutomationScreenStateCreateRule
         nameCtrl.dispose();
         thresholdCtrl.dispose();
         durationCtrl.dispose();
+        conditionDurationCtrl.dispose();
         cooldownCtrl.dispose();
         priorityCtrl.dispose();
       });

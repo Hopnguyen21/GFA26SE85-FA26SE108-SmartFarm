@@ -260,21 +260,12 @@ void main() {
         await tester.pumpAndSettle();
       }, () => MockClient(handler));
       // Luồng như web: Mục 1 (cọc 30%) có form ký ngay trong màn; Mục 2 khóa cho đến khi cọc.
+      expect(find.text('1. Ký hợp đồng & tạm ứng 30%'), findsOneWidget);
+      expect(find.text('2. Nghiệm thu & quyết toán 70%'), findsOneWidget);
+      expect(find.text('Đang khóa'), findsOneWidget);
       expect(
-        find.textContaining(
-          '1. Hợp đồng Báo giá Thiết bị & Thanh toán Tạm ứng 30%',
-        ),
+        find.textContaining('Mở sau khi ký hợp đồng, khai báo tạm ứng 30%'),
         findsOneWidget,
-      );
-      expect(
-        find.textContaining(
-          '2. Biên bản Nghiệm thu Công trình & Thanh toán 70%',
-        ),
-        findsNothing,
-      );
-      expect(
-        find.textContaining('Bước này bị khóa. Cần ký Hợp đồng'),
-        findsNothing,
       );
       // Bảng hạng mục và tổng như web (cột Mã hàng ... Thành tiền, "Tổng cộng (gồm VAT)").
       expect(find.text('Mã hàng'), findsOneWidget);
@@ -289,8 +280,8 @@ void main() {
       // Chưa tích đồng ý điều khoản thì nút bị khóa.
       expect(
         tester
-            .widget<FilledButton>(
-              find.ancestor(of: signBtn, matching: find.byType(FilledButton)),
+            .widget<OutlinedButton>(
+              find.ancestor(of: signBtn, matching: find.byType(OutlinedButton)),
             )
             .onPressed,
         isNull,
@@ -335,10 +326,7 @@ void main() {
       expect(body['transactionReference'], 'PT-0012');
       expect(body['signerFullName'], 'Lê Văn An');
       // Phiếu khai báo hiện sau khi lưu.
-      expect(
-        find.text('Phiếu khai báo thanh toán'),
-        findsOneWidget,
-      );
+      expect(find.text('Phiếu khai báo thanh toán'), findsOneWidget);
       expect(find.textContaining('Tiền mặt'), findsWidgets);
       await tester.tap(find.text('Đóng'));
       await tester.pumpAndSettle();
@@ -379,9 +367,7 @@ void main() {
       }
 
       await open();
-      final btn = find.textContaining(
-        'KÝ NGHIỆM THU & KHAI BÁO ĐÃ TRẢ 70%',
-      );
+      final btn = find.textContaining('KÝ NGHIỆM THU & KHAI BÁO ĐÃ TRẢ 70%');
       expect(
         btn,
         findsNothing,
@@ -428,10 +414,7 @@ void main() {
       final body = jsonDecode(signPosts.single.body) as Map<String, dynamic>;
       expect(body['paymentMethod'], 'BANK_TRANSFER');
       expect(body['transactionReference'], 'FT26311001');
-      expect(
-        find.text('Phiếu khai báo thanh toán'),
-        findsOneWidget,
-      );
+      expect(find.text('Phiếu khai báo thanh toán'), findsOneWidget);
       await tester.tap(find.text('Đóng'));
       await tester.pumpAndSettle();
       expect(

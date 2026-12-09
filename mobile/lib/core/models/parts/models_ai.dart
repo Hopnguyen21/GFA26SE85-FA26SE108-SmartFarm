@@ -102,8 +102,8 @@ class AiRecCard {
   }
 
   /// Chữ trên nút duyệt, gọi đúng loại thiết bị sẽ được điều khiển.
-  String approveLabel({String? deviceType}) {
-    final noun = aiDeviceNoun(deviceType);
+  String approveLabel({String? deviceType, String? deviceName}) {
+    final noun = deviceName ?? aiDeviceNoun(deviceType);
     // Chỉ ghi thời lượng khi đề xuất có thời lượng thật; dưới một phút ghi bằng giây.
     final seconds = durationSeconds;
     final time = seconds == null
@@ -112,7 +112,8 @@ class AiRecCard {
     return switch (proposedAction) {
       'TurnOn' => 'Duyệt bật $noun$time',
       'TurnOff' => 'Duyệt tắt $noun',
-      _ => 'Duyệt ${actionLabel(deviceType: deviceType)}',
+      _ =>
+        'Duyệt ${actionLabel(deviceType: deviceType, deviceName: deviceName)}',
     };
   }
 }

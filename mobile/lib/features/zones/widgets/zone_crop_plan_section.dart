@@ -237,6 +237,8 @@ class _ZoneCropPlanSectionState extends State<ZoneCropPlanSection> {
       DropdownButtonFormField<String>(
         initialValue: s.cropId,
         isExpanded: true,
+        isDense: false,
+        itemHeight: null,
         decoration: const InputDecoration(
           labelText: 'Cây trồng *',
           prefixIcon: Icon(Icons.grass, size: 20),
@@ -245,7 +247,7 @@ class _ZoneCropPlanSectionState extends State<ZoneCropPlanSection> {
           for (final cr in c.crops)
             DropdownMenuItem(
               value: '${cr['cropId']}',
-              child: Text('${cr['name']}', overflow: TextOverflow.ellipsis),
+              child: Text('${cr['name']}'),
             ),
         ],
         onChanged: c.chooseCrop,
@@ -269,6 +271,8 @@ class _ZoneCropPlanSectionState extends State<ZoneCropPlanSection> {
         ] else ...[
           const SizedBox(height: 10),
           DropdownButtonFormField<String?>(
+            isDense: false,
+            itemHeight: null,
             initialValue: s.varietyId,
             isExpanded: true,
             decoration: const InputDecoration(
@@ -345,7 +349,11 @@ class _ZoneCropPlanSectionState extends State<ZoneCropPlanSection> {
     final selected = s.profileId == id;
     final system = p['isSystemDefined'] == true;
     final vName = c.varietyNameOf(p);
-    final stages = (p['stages'] as List? ?? const []).length;
+    final stages = (p['stages'] as List? ?? const []);
+    final days = stages.whereType<Map>().fold<int>(
+      0,
+      (sum, stage) => sum + (int.tryParse('${stage['durationDays']}') ?? 0),
+    );
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
@@ -372,71 +380,87 @@ class _ZoneCropPlanSectionState extends State<ZoneCropPlanSection> {
                 ),
               ],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: selected
-                  ? const Color(0xFFD1FAE5)
-                  : const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              selected ? Icons.check_circle_rounded : Icons.menu_book_rounded,
-              size: 20,
-              color: selected ? _green : _muted,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${p['name']}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: _ink,
-                  ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? const Color(0xFFD1FAE5)
+                      : const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
+                child: Icon(
+                  selected
+                      ? Icons.check_circle_rounded
+                      : Icons.menu_book_rounded,
+                  size: 20,
+                  color: selected ? _green : _muted,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _badge(
-                      system ? 'Hệ thống' : 'Của trang trại',
-                      system ? const Color(0xFF0284C7) : _green,
+                    Text(
+                      '${p['name']}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: _ink,
+                      ),
                     ),
-                    _badge(
-                      vName == null ? 'Dùng chung mọi giống' : 'Giống $vName',
-                      const Color(0xFF7C3AED),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _badge(
+                          system ? 'Hệ thống' : 'Của trang trại',
+                          system ? const Color(0xFF0284C7) : _green,
+                        ),
+                        _badge(
+                          vName == null
+                              ? 'Dùng chung mọi giống'
+                              : 'Giống $vName',
+                          const Color(0xFF7C3AED),
+                        ),
+                        _badge(
+                          days > 0
+                              ? '${stages.length} giai đoạn · $days ngày'
+                              : '${stages.length} giai đoạn',
+                          _muted,
+                        ),
+                        if (selected) _badge('Đã chọn', _green),
+                      ],
                     ),
-                    _badge('$stages giai đoạn', _muted),
-                    if (selected) _badge('Đã chọn', _green),
                   ],
                 ),
-              ],
-            ),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(
-              minimumSize: const Size(48, 44),
-              foregroundColor: _green,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
               ),
-            ),
-            onPressed: () => _openDetail(context, p),
-            child: const Text(
-              'Xem chi tiết',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ],
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 44),
+                foregroundColor: _green,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: () => _openDetail(context, p),
+              child: const Text(
+                'Xem chi tiết',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
             ),
           ),
         ],

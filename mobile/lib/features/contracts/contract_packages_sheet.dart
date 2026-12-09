@@ -247,11 +247,6 @@ class _ContractPackagesSheetState extends State<ContractPackagesSheet> {
                                             '${p.durationMonths} tháng',
                                             Icons.calendar_month_outlined,
                                           ),
-                                          const SizedBox(width: 8),
-                                          _tag(
-                                            'Tối đa ${p.maxZones} Zone',
-                                            Icons.grid_view_outlined,
-                                          ),
                                           const Spacer(),
                                           if (widget.onSelect != null)
                                             FilledButton.icon(

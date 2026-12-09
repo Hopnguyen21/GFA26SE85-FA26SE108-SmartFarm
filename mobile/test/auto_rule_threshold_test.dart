@@ -90,8 +90,8 @@ void main() {
     await t.pump(const Duration(milliseconds: 100));
     await t.tap(find.byType(FloatingActionButton));
     await t.pumpAndSettle();
-    if (find.text('Thiết Lập AutoRule Mới').evaluate().isEmpty) {
-      await t.tap(find.text('Thêm AutoRule (IF-THEN)'));
+    if (find.text('Thiết lập luật tự động mới').evaluate().isEmpty) {
+      await t.tap(find.text('Thêm luật tự động (Nếu – Thì)'));
       await t.pumpAndSettle();
     }
     return p;
@@ -105,7 +105,7 @@ void main() {
   }
 
   Future<void> submit(WidgetTester t) async {
-    await t.tap(find.text('Kích Hoạt AutoRule'));
+    await t.tap(find.text('Kích hoạt luật tự động'));
     await t.pump(const Duration(milliseconds: 200));
   }
 

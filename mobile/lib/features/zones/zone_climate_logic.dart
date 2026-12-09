@@ -8,7 +8,9 @@ import 'zone_crop_plan_logic.dart';
 
 /// Mã tham số chuẩn hóa: 'light' → 'lightintensity', bỏ dấu gạch dưới, chữ thường.
 String normalizeParameterCode(Object? raw) {
-  final code = '$raw'.replaceAll('_', '').toLowerCase();
+  final code = raw is String
+      ? raw.trim().replaceAll('_', '').toLowerCase()
+      : '';
   return switch (code) {
     'light' => 'lightintensity',
     'soilph' => 'ph',
@@ -72,7 +74,7 @@ class ZoneTelemetrySnapshot {
       if (m is! Map) continue;
       final value = jsonNumber(jsonField(m, 'value'));
       final code = normalizeParameterCode(jsonField(m, 'parameterCode'));
-      if (value == null || code.isEmpty) continue; // không bịa số đo
+      if (value == null || !value.isFinite || code.isEmpty) continue;
       metrics[code] = TelemetryMetric(
         code: code,
         value: value,

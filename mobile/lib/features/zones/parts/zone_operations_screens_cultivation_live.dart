@@ -12,21 +12,40 @@ class ZoneCultivationLive extends StatefulWidget {
 }
 
 class _ZoneCultivationLiveState extends State<ZoneCultivationLive> {
-  late final Future<(Map<String, dynamic>?, List<Map<String, dynamic>>)>
-  _season = _loadSeason();
-  late final Future<List<ScheduleModel>> _schedules =
-      AutomationApi.fetchZoneSchedules(widget.zoneId);
+  late Future<(Map<String, dynamic>?, List<Map<String, dynamic>>)> _season;
+  late Future<List<ScheduleModel>> _schedules;
 
-  Future<(Map<String, dynamic>?, List<Map<String, dynamic>>)>
-  _loadSeason() async {
-    final seasons = await CropApi.getPlantingSeasons(zoneId: widget.zoneId);
+  @override
+  void initState() {
+    super.initState();
+    _season = _loadSeason(widget.zoneId);
+    _schedules = AutomationApi.fetchZoneSchedules(widget.zoneId);
+  }
+
+  @override
+  void didUpdateWidget(ZoneCultivationLive old) {
+    super.didUpdateWidget(old);
+    if (old.zoneId != widget.zoneId) {
+      setState(() {
+        _season = _loadSeason(widget.zoneId);
+        _schedules = AutomationApi.fetchZoneSchedules(widget.zoneId);
+      });
+    }
+  }
+
+  Future<(Map<String, dynamic>?, List<Map<String, dynamic>>)> _loadSeason(
+    String zoneId,
+  ) async {
+    final seasons = await CropApi.getPlantingSeasons(zoneId: zoneId);
     final active =
         seasons.where((s) => '${s['status']}' == 'InProgress').firstOrNull ??
         seasons.where((s) => '${s['status']}' == 'Planned').firstOrNull;
     if (active == null) return (null, <Map<String, dynamic>>[]);
-    final stages = await CropApi.getGrowthStages(
-      '${active['growthProfileId']}',
-    );
+    final profileId = '${active['growthProfileId'] ?? ''}'.trim();
+    if (profileId.isEmpty || profileId.toLowerCase() == 'null') {
+      return (active, <Map<String, dynamic>>[]);
+    }
+    final stages = await CropApi.getGrowthStages(profileId);
     stages.sort(
       (a, b) => ((a['stageOrder'] as num?) ?? 0).compareTo(
         (b['stageOrder'] as num?) ?? 0,
@@ -153,10 +172,13 @@ class _ZoneCultivationLiveState extends State<ZoneCultivationLive> {
               ),
             );
           }
+          final isRunning = '${season['status']}' == 'InProgress';
           final currentId = '${season['currentGrowthStageId']}'.toLowerCase();
-          final currentIdx = stages.indexWhere(
-            (s) => '${s['stageId']}'.toLowerCase() == currentId,
-          );
+          final currentIdx = isRunning
+              ? stages.indexWhere(
+                  (s) => '${s['stageId']}'.toLowerCase() == currentId,
+                )
+              : -1;
           final rows = <Widget>[];
           var dayFrom = 0;
           for (var i = 0; i < stages.length; i++) {
@@ -165,8 +187,8 @@ class _ZoneCultivationLiveState extends State<ZoneCultivationLive> {
               _stageRow(
                 stages[i],
                 '${dayFrom + 1}–${dayFrom + days}',
-                done: currentIdx >= 0 && i < currentIdx,
-                current: i == currentIdx,
+                done: isRunning && currentIdx >= 0 && i < currentIdx,
+                current: isRunning && i == currentIdx,
                 last: i == stages.length - 1,
               ),
             );
@@ -177,7 +199,7 @@ class _ZoneCultivationLiveState extends State<ZoneCultivationLive> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${season['name']} · ${displayCropName(season['cropName']?.toString())}',
+                  '${season['name']} · ${displayCropName(season['cropName']?.toString())}${isRunning ? '' : ' (Dự kiến)'}',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13,

@@ -37,7 +37,7 @@ extension _SchedulesAutomationScreenStateLists
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Tự Động Hóa Thực Sự (Closed-Loop Automation)',
+                      'Tự động hóa khép kín',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: Color(0xFF0B5E56),
@@ -46,9 +46,9 @@ extension _SchedulesAutomationScreenStateLists
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Các AutoRule bên dưới chạy 100% tự động trên Cloud/Edge ngay khi cảm biến vi phạm ngưỡng, KHÔNG cần con người nhấn xác nhận. Chỉ có khuyến nghị AI phức tạp mới yêu cầu duyệt.',
+                      'Các luật bên dưới tự động bật/tắt thiết bị ngay khi cảm biến vượt ngưỡng, không cần xác nhận thủ công. Chỉ khuyến nghị AI phức tạp mới yêu cầu duyệt.',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 11.5,
                         color: Colors.blueGrey[700],
                         height: 1.4,
                       ),
@@ -71,7 +71,7 @@ extension _SchedulesAutomationScreenStateLists
         itemBuilder: (context, i) {
           if (i == 0) return banner;
           if (i == (rows.isEmpty ? 1 : rows.length) + 1) {
-            return const SizedBox(height: 70);
+            return const SizedBox(height: 96);
           }
           if (rows.isEmpty) {
             return _emptyCard(
@@ -241,6 +241,7 @@ extension _SchedulesAutomationScreenStateLists
     final canConfig = _canConfigSchedule(provider);
     final raw = rule.raw;
     final rainDelay = raw?['enableRainDelay'] == true;
+    final conditionDuration = (raw?['conditionDurationMinutes'] as num?)?.toInt();
     final cooldown = (raw?['cooldownMinutes'] as num?)?.toInt();
 
     return Container(
@@ -335,6 +336,11 @@ extension _SchedulesAutomationScreenStateLists
                   'Hoãn mưa ≥ ${(raw?['rainThresholdPercent'] as num?)?.toInt() ?? 70}%',
                   const Color(0xFF0284C7),
                 ),
+              if (conditionDuration != null)
+                _miniChip(
+                  'Duy trì $conditionDuration phút',
+                  const Color(0xFF0F766E),
+                ),
               if (cooldown != null)
                 _miniChip('Chờ $cooldown phút', const Color(0xFF475569)),
             ],
@@ -361,7 +367,7 @@ extension _SchedulesAutomationScreenStateLists
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: const Text(
-                        'IF (NẾU)',
+                        'NẾU',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 11,
@@ -372,7 +378,7 @@ extension _SchedulesAutomationScreenStateLists
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '${rule.parameterCode} ${rule.operator} ${rule.thresholdValue}',
+                        '${rule.parameterCode} ${rule.operator} ${rule.thresholdValue == rule.thresholdValue.roundToDouble() ? rule.thresholdValue.toInt() : rule.thresholdValue}',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -395,7 +401,7 @@ extension _SchedulesAutomationScreenStateLists
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: const Text(
-                        'THEN (THÌ)',
+                        'THÌ',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 11,
@@ -406,7 +412,7 @@ extension _SchedulesAutomationScreenStateLists
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '${rule.actionType} ${rule.actuatorName}${rule.actionDurationMinutes > 0 ? " trong ${rule.actionDurationMinutes} phút" : ""}',
+                        '${rule.actionType.replaceAll(' (ON)', '').replaceAll(' (OFF)', '')} ${rule.actuatorName}${rule.actionDurationMinutes > 0 ? " trong ${rule.actionDurationMinutes} phút" : ""}',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -483,7 +489,7 @@ extension _SchedulesAutomationScreenStateLists
                 )
               else
                 Text(
-                  'AutoRule • Cloud Engine',
+                  'Tự động theo cảm biến',
                   style: TextStyle(fontSize: 11, color: Colors.grey[500]),
                 ),
             ],

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartfarm_mobile/core/models/models.dart';
 import 'package:smartfarm_mobile/core/providers/farm_provider.dart';
 import 'package:smartfarm_mobile/core/services/api_service.dart';
+import 'package:smartfarm_mobile/features/support/support_requests_screen.dart';
 import 'package:smartfarm_mobile/features/zones/widgets/zone_contracts_section.dart';
 import 'package:smartfarm_mobile/features/zones/widgets/zone_seasons_section.dart';
 import 'package:smartfarm_mobile/features/zones/widgets/zone_support_section.dart';
@@ -42,7 +43,9 @@ Future<void> _pump(WidgetTester tester, Widget child) async {
     ChangeNotifierProvider.value(
       value: provider,
       child: MaterialApp(
-        home: Scaffold(body: SingleChildScrollView(child: child)),
+        home: child is SupportRequestsScreen
+            ? child
+            : Scaffold(body: SingleChildScrollView(child: child)),
       ),
     ),
   );
@@ -109,7 +112,7 @@ void main() {
                 'status': 'Cancelled',
                 'cropName': 'Cà chua',
                 'growthProfileId': null,
-                'startDate': '2026-01-01',
+                'startDate': '2020-01-01',
                 'expectedEndDate': '2026-03-01',
               },
               {
@@ -237,20 +240,108 @@ void main() {
 
   group('hợp đồng của Zone', () {
     testWidgets(
+      'báo giá Confirmed của phiếu cũ hiện là Hợp đồng đang áp dụng khớp Web',
+      (tester) async {
+        handler = (r) async => switch (r.url.path) {
+          '/api/v1/service-requests' => utf8Json([
+            {
+              'id': 'legacy',
+              'zoneId': 'z1',
+              'failureCode': 'MAINTENANCE_PREVENTIVE',
+              'status': 'Closed',
+            },
+          ]),
+          '/api/v1/service-requests/legacy/quotation' => utf8Json({
+            'id': '82000000-0000-0000-0000-000000000001',
+            'status': 'Confirmed',
+            'totalAmount': 5400000,
+            'deposit30Percent': 1620000,
+            'vatPercent': 8,
+            'vatAmount': 400000,
+          }),
+          _ => utf8Json([]),
+        };
+        await _pump(
+          tester,
+          ZoneContractsSection(zone: _zone, canManage: true),
+        );
+        expect(find.text('Hợp đồng đang áp dụng'), findsOneWidget);
+        expect(find.text('HD-SR-82000000'), findsOneWidget);
+        expect(find.text('ĐANG HOẠT ĐỘNG'), findsOneWidget);
+        expect(find.text('Báo giá / yêu cầu đang xử lý'), findsNothing);
+        await _dispose(tester);
+      },
+    );
+
+    testWidgets(
+      'báo giá chưa ký (SentToOwner) ở mục chờ xử lý, không đẩy hợp đồng đang áp dụng xuống lịch sử',
+      (tester) async {
+        handler = (r) async => switch (r.url.path) {
+          '/api/v1/zones/z1/contracts' => utf8Json([
+            {
+              'id': 'current',
+              'zoneId': 'z1',
+              'contractNumber': 'HD-ZONE-01-2026',
+              'status': 'Active',
+              'endDate': '2099-12-31',
+            },
+          ]),
+          '/api/v1/service-requests' => utf8Json([
+            {'id': 'mine', 'zoneId': 'z1', 'failureCode': 'NEW_INSTALL'},
+            {'id': 'other', 'zoneId': 'z2', 'failureCode': 'NEW_INSTALL'},
+          ]),
+          '/api/v1/service-requests/mine/quotation' => utf8Json({
+            'id': '82000000-0000-0000-0000-000000000001',
+            'status': 'SentToOwner',
+            'totalAmount': 5400000,
+          }),
+          _ => utf8Json([]),
+        };
+        await _pump(
+          tester,
+          ZoneContractsSection(zone: _zone, canManage: true),
+        );
+        expect(find.text('Hợp đồng đang áp dụng'), findsOneWidget);
+        expect(find.text('HD-ZONE-01-2026'), findsOneWidget);
+        expect(find.text('Báo giá / yêu cầu đang xử lý'), findsOneWidget);
+        expect(find.text('HD-SR-82000000'), findsOneWidget);
+        expect(
+          find.textContaining('Chờ ký và tạm ứng · 5.400.000'),
+          findsOneWidget,
+        );
+        expect(find.text('Lịch sử hợp đồng'), findsOneWidget);
+        expect(
+          calls.any((c) => c.url.path.contains('/other/quotation')),
+          isFalse,
+        );
+        await _dispose(tester);
+      },
+    );
+
+    testWidgets(
       'gọi API theo zoneId, lọc đúng Zone, hiển thị dữ liệu thật và nút tạo cho Owner',
       (tester) async {
         handler = (r) async {
           if (r.url.path == '/api/v1/zones/z1/contracts') {
             return utf8Json([
               {
+                'id': 'old',
+                'zoneId': 'z1',
+                'contractNumber': 'HD-CU',
+                'status': 'Expired',
+                'totalContractValueVnd': 60000000,
+              },
+              {
                 'id': 'c1',
                 'zoneId': 'z1',
                 'contractNumber': 'HD-2026-001',
-                'startDate': '2026-01-01',
-                'endDate': '2026-12-31',
+                'startDate': '2020-01-01',
+                'endDate': '2099-12-31',
                 'status': 'Active',
                 'statusText': 'Đang hiệu lực',
+                'contractPackageId': 'package-1',
                 'lesseeName': 'Công ty A',
+                'totalContractValueVnd': 5400000,
               },
               {'id': 'c2', 'zoneId': 'khac', 'contractNumber': 'HD-KHAC'},
             ]);
@@ -260,6 +351,14 @@ void main() {
         await _pump(tester, ZoneContractsSection(zone: _zone, canManage: true));
         expect(find.text('HD-2026-001'), findsOneWidget);
         expect(find.text('HD-KHAC'), findsNothing);
+        expect(find.text('Hợp đồng đang áp dụng'), findsOneWidget);
+        expect(find.text('Lịch sử hợp đồng'), findsOneWidget);
+        expect(find.text('Giá gốc trước chiết khấu'), findsNothing);
+        expect(find.textContaining('60.000.000'), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.text('HD-2026-001')).dy,
+          lessThan(tester.getTopLeft(find.text('HD-CU')).dy),
+        );
         expect(find.text('Đang hiệu lực'), findsOneWidget);
         expect(find.text('Gửi yêu cầu hỗ trợ kỹ thuật'), findsOneWidget);
         expect(
@@ -271,6 +370,18 @@ void main() {
           isFalse,
           reason: 'không tải toàn bộ hợp đồng',
         );
+        expect(find.text('Gia hạn gói'), findsOneWidget);
+        await tester.tap(find.text('Yêu cầu mở rộng'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Yêu cầu mở rộng hợp đồng cho Nhà màng 1'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('mở rộng hợp đồng HD-2026-001'),
+          findsOneWidget,
+        );
+        expect(calls.where((req) => req.method == 'POST'), isEmpty);
         await _dispose(tester);
       },
     );
@@ -281,6 +392,8 @@ void main() {
         handler = (_) async => utf8Json([]);
         await _pump(tester, ZoneContractsSection(zone: _zone, canManage: true));
         expect(find.textContaining('Zone chưa có hợp đồng.'), findsOneWidget);
+        expect(find.text('Lịch sử hợp đồng'), findsOneWidget);
+        expect(find.textContaining('Chưa có hợp đồng cũ'), findsOneWidget);
         expect(find.text('Gửi yêu cầu hỗ trợ kỹ thuật'), findsOneWidget);
         await _dispose(tester);
 
@@ -304,6 +417,28 @@ void main() {
   });
 
   group('hỗ trợ kỹ thuật của Zone', () {
+    testWidgets('lối tắt khấu hao mở form bảo trì đúng thiết bị', (
+      tester,
+    ) async {
+      ApiService.setTokens(accessToken: 'demo', role: 'FarmOwner');
+      handler = (_) async => utf8Json([]);
+      await _pump(
+        tester,
+        SupportRequestsScreen(
+          zone: _zone,
+          openCreateForm: true,
+          maintenanceDevice: 'Bơm số 1 · PUMP-01',
+          maintenanceDeviceId: 'device-1',
+        ),
+      );
+      expect(
+        find.textContaining('Kiểm tra hoặc thay thiết bị Bơm số 1'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('type-z1')), findsOneWidget);
+      expect(calls.where((req) => req.method == 'POST'), isEmpty);
+      await _dispose(tester);
+    });
     Future<void> openForm(WidgetTester tester) async {
       await tester.tap(find.text('Gửi yêu cầu hỗ trợ kỹ thuật'));
       await tester.pumpAndSettle();

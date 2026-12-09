@@ -58,7 +58,7 @@ class _SchedulesAutomationScreenState extends State<SchedulesAutomationScreen>
             SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Dừng khẩn cấp (STOP ALL)?',
+                'Dừng khẩn cấp toàn bộ?',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
             ),
@@ -130,8 +130,13 @@ class _SchedulesAutomationScreenState extends State<SchedulesAutomationScreen>
               ),
             ),
             Text(
-              'Lịch định kỳ & luật tự động (nếu – thì)',
-              style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+              'Lịch tưới định kỳ & luật nếu – thì',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                color: Color(0xFFD1FAE5),
+              ),
             ),
           ],
         ),
@@ -141,42 +146,47 @@ class _SchedulesAutomationScreenState extends State<SchedulesAutomationScreen>
             onPressed: provider.refreshSchedulesAndRules,
             icon: const Icon(Icons.refresh, color: Colors.white, size: 20),
           ),
-          IconButton(
-            key: const Key('emergency_stop_btn'),
-            tooltip: 'Hủy khẩn (STOP ALL)',
-            onPressed: _emergencyBusy
-                ? null
-                : () => _confirmEmergencyStop(provider),
-            icon: _emergencyBusy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
+          if (provider.canEmergencyStop &&
+              (_selectedZoneId == null ||
+                  provider.canControlZone(_selectedZoneId!)))
+            IconButton(
+              key: const Key('emergency_stop_btn'),
+              tooltip: 'Dừng khẩn cấp',
+              onPressed: _emergencyBusy
+                  ? null
+                  : () => _confirmEmergencyStop(provider),
+              icon: _emergencyBusy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.report_gmailerrorred_rounded,
+                      color: Color(0xFFF87171),
+                      size: 22,
                     ),
-                  )
-                : const Icon(
-                    Icons.report_gmailerrorred_rounded,
-                    color: Color(0xFFF87171),
-                    size: 22,
-                  ),
-          ),
+            ),
         ],
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: const Color(0xFF10B981),
+          indicatorColor: const Color(0xFF6EE7B7),
+          indicatorSize: TabBarIndicatorSize.tab,
           indicatorWeight: 3,
-          labelColor: const Color(0xFF10B981),
-          unselectedLabelColor: const Color(0xFF94A3B8),
+          dividerColor: Colors.white.withValues(alpha: 0.14),
+          labelColor: Colors.white,
+          unselectedLabelColor: const Color(0xFFD5E5E7),
           tabs: const [
             Tab(
               icon: Icon(Icons.flash_on, size: 18),
-              text: 'Auto-Rules (IF-THEN)',
+              text: 'Luật tự động',
             ),
             Tab(
               icon: Icon(Icons.schedule, size: 18),
-              text: 'Lịch Cron Định kỳ',
+              text: 'Lịch định kỳ',
             ),
           ],
         ),

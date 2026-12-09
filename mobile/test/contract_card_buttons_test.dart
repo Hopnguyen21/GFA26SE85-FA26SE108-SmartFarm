@@ -10,6 +10,7 @@ import 'package:smartfarm_mobile/core/models/models.dart';
 import 'package:smartfarm_mobile/core/providers/farm_provider.dart';
 import 'package:smartfarm_mobile/core/services/api_service.dart';
 import 'package:smartfarm_mobile/features/contracts/contracts_depreciation_screen.dart';
+import 'package:smartfarm_mobile/features/contracts/zone_contract_forms.dart';
 
 http.Response _json(Object o) => http.Response.bytes(
   utf8.encode(jsonEncode(o)),
@@ -31,6 +32,7 @@ Map<String, dynamic> _contract(String no, String status, DateTime end) => {
   'daysRemaining': end.difference(DateTime.now()).inDays,
   'lesseeName': 'Owner',
   'monthlyRentVnd': 1000000,
+  if (no != 'HD-HET-HAN') 'contractPackageId': 'package-1',
   'depositVnd': 0,
   'totalContractValueVnd': 12000000,
 };
@@ -41,6 +43,20 @@ void main() {
 
   Future<http.Response> handler(http.Request r) async {
     if (r.url.path == '/api/v1/zones/z1/contracts') return _json(contracts);
+    if (r.url.path.endsWith('/renewal-quote')) {
+      return _json({
+        'packageName': 'Gói Cơ bản',
+        'months': 12,
+        'packagePrice': 1000000,
+        'discountPercent': 10,
+        'amount': 900000,
+        'currentEndDate': '2027-11-25',
+        'newEndDate': '2028-11-25',
+      });
+    }
+    if (r.method == 'POST' && r.url.path.endsWith('/renew')) {
+      return _json({'billId': 'bill-1', 'billCode': 'GH-DEMO'});
+    }
     return http.Response('[]', 200);
   }
 
@@ -62,7 +78,7 @@ void main() {
   });
 
   testWidgets(
-    'Owner: hợp đồng còn hạn có nút "Yêu cầu gia hạn"; hợp đồng đã hết hạn chỉ có "Tạo yêu cầu mới"',
+    'Owner: hợp đồng có gói gia hạn được sau khi hết hạn; hợp đồng cũ thiếu gói tạo yêu cầu mới',
     (tester) async {
       contracts = [
         _contract(
@@ -74,6 +90,11 @@ void main() {
           'HD-HET-HAN',
           'Expired',
           DateTime.now().subtract(const Duration(days: 30)),
+        ),
+        _contract(
+          'HD-HET-HAN-CO-GOI',
+          'Expired',
+          DateTime.now().subtract(const Duration(days: 60)),
         ),
       ];
       tester.view.physicalSize = const Size(600, 3000);
@@ -99,7 +120,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('HD-CON-HAN'), findsWidgets);
         expect(find.textContaining('HD-HET-HAN'), findsWidgets);
-        expect(find.text('Yêu cầu gia hạn'), findsOneWidget);
+        expect(find.text('Gia hạn gói'), findsNWidgets(2));
         expect(find.text('Tạo yêu cầu mới'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
         provider.dispose();
@@ -107,4 +128,55 @@ void main() {
       }, () => MockClient(handler));
     },
   );
+
+  testWidgets('Owner xem giá gia hạn gói trước khi lập hóa đơn', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final contract = ZoneContractModel.fromJson(
+      _contract('HD-DEMO', 'Active', DateTime(2027, 11, 25)),
+    );
+    final provider = FarmProvider()..switchRole('OWNER');
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: provider,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showRenewalSheet(context, contract),
+                child: const Text('Mở gia hạn'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Mở gia hạn'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gói đang dùng: Gói Cơ bản'), findsOneWidget);
+    expect(find.text('Thời hạn cộng thêm: 12 tháng'), findsOneWidget);
+    expect(find.text('Hạn mới nếu trả hôm nay: 25/11/2028'), findsOneWidget);
+    expect(find.textContaining('900.000'), findsOneWidget);
+    expect(find.text('Lập hóa đơn và thanh toán'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.text('Lập hóa đơn và thanh toán'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField).first).controller?.text,
+      'GH-DEMO',
+    );
+    await tester.tap(find.byTooltip('Xóa bộ lọc tìm kiếm'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField).first).controller?.text,
+      isEmpty,
+    );
+    await tester.pumpWidget(const SizedBox());
+    provider.dispose();
+    await tester.pump(const Duration(seconds: 12));
+  });
 }

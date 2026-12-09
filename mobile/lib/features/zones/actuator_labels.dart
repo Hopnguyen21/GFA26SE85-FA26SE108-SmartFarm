@@ -15,7 +15,7 @@ String? actuatorNotReadyReason(ActuatorModel a) {
   if (!_notReadyStatuses.contains(s)) return null;
   return switch (s) {
     'MAINTENANCE' => 'Đang bảo trì/node chưa sẵn sàng nhận lệnh',
-    'OFFLINE' => 'Node đang offline',
+    'OFFLINE' => 'Node đang mất kết nối',
     _ => 'Thiết bị đang lỗi hoặc đã ngừng',
   };
 }

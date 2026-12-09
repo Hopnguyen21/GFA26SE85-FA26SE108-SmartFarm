@@ -7,13 +7,16 @@ extension FarmProviderCropsAutomation on FarmProvider {
     String profileId, {
     String? targetZoneId,
   }) async {
+    final targetPid = profileId.toLowerCase();
     final profile = defaultCropProfiles
-        .where((p) => p.cropId == profileId)
+        .where((p) => p.cropId.toLowerCase() == targetPid)
         .firstOrNull;
     if (profile == null) return 'Không tìm thấy hồ sơ cây trồng.';
     final zId = targetZoneId ?? (_zones.isEmpty ? '' : currentZone.zoneId);
     if (zId.isEmpty) return 'Chưa chọn Zone.';
-    final zone = _zones.where((z) => z.zoneId == zId).firstOrNull;
+    final zone = _zones
+        .where((z) => z.zoneId.toLowerCase() == zId.toLowerCase())
+        .firstOrNull;
     try {
       await FarmApi.updateZone(
         zId,
@@ -22,7 +25,7 @@ extension FarmProviderCropsAutomation on FarmProvider {
         growthProfileId: profile.profileId,
       );
       _appliedCropId = profileId;
-      await fetchFromApi();
+      await fetchFromApi(force: true);
       return null;
     } catch (e) {
       return userFacingError(e);
@@ -59,11 +62,13 @@ extension FarmProviderCropsAutomation on FarmProvider {
     if (raw == null || rule.zoneId == null)
       return 'Rule này chưa có trên hệ thống.';
     try {
+      final nextActive = !rule.isActive;
       await AutomationApi.updateAutoRule(rule.zoneId!, ruleId, {
         ...raw,
-        'isActive': !rule.isActive,
+        'isActive': nextActive,
       });
-      rule.isActive = !rule.isActive;
+      rule.isActive = nextActive;
+      raw['isActive'] = nextActive;
       _notify();
       return null;
     } catch (e) {
@@ -120,12 +125,15 @@ extension FarmProviderCropsAutomation on FarmProvider {
     }
   }
 
-  /// Cập nhật dải ngưỡng tự động cho Zone và tự động sinh / cập nhật AutoRule tương ứng
+  /// Cập nhật ngưỡng môi trường mục tiêu của Zone (`PUT /control/environmental-configs`),
+  /// đồng bộ lại `appliedRequirements` trên `FarmProvider` để đồng hồ đo & cảnh báo cập nhật ngay.
   Future<String?> updateZoneThresholds({
     required String zoneId,
     required double maxTemp,
     required double minSoil,
     required double maxSoil,
+    double? targetHumidity,
+    double? targetLux,
   }) async {
     try {
       await AutomationApi.updateEnvironmentalThresholds(
@@ -133,7 +141,10 @@ extension FarmProviderCropsAutomation on FarmProvider {
         minSoil: minSoil,
         maxSoil: maxSoil,
         maxTemp: maxTemp,
+        targetHumidity: targetHumidity,
+        targetLux: targetLux,
       );
+      await fetchFromApi(force: true);
       unawaited(refreshSchedulesAndRules());
       return null;
     } catch (e) {

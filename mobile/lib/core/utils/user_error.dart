@@ -32,6 +32,10 @@ String userFacingError(Object error) {
   }
   final msg = error.toString().replaceFirst('Exception: ', '').trim();
   final low = msg.toLowerCase();
+  if (low == 'an unexpected error occurred' ||
+      low == 'an unexpected error occurred.') {
+    return 'Máy chủ gặp lỗi. Vui lòng thử lại.';
+  }
 
   // 1. Lỗi tài khoản & xác thực
   if (low.contains('the account is temporarily locked')) {
@@ -80,6 +84,11 @@ String userFacingError(Object error) {
       low.contains('deadline exceeded')) {
     return 'Yêu cầu kết nối quá thời gian chờ (timeout). Vui lòng thử lại.';
   }
+  if (low.contains('chưa nhận được handshake từ gateway') ||
+      low.contains('gateway bootstrap handshake') ||
+      low.contains('gateway mqtt/bootstrap handshake')) {
+    return 'Chưa nhận được handshake từ Gateway. Kiểm tra kết nối Wi-Fi và nguồn của Gateway rồi thử lại.';
+  }
   if (low.contains('handshake') || low.contains('certificate')) {
     return 'Lỗi chứng chỉ bảo mật hoặc kết nối TLS/SSL không an toàn.';
   }
@@ -92,7 +101,10 @@ String userFacingError(Object error) {
     return 'Bạn không có quyền thực hiện thao tác này.';
   }
   if (!low.contains('was not found') &&
-      (low == 'not found' || low == '404' || low == 'http 404' || low == '404 not found')) {
+      (low == 'not found' ||
+          low == '404' ||
+          low == 'http 404' ||
+          low == '404 not found')) {
     return 'Không tìm thấy tài nguyên hoặc dịch vụ yêu cầu.';
   }
   if (low == 'internal server error' || low == '500') {

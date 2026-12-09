@@ -799,6 +799,16 @@ abstract final class DeploymentApi {
     },
   );
 
+  static Future<List<Map<String, dynamic>>> listFirmwareInstallations(
+    String preparationId,
+  ) async => ApiService._listOf(
+    ApiService._decodeOrThrow(
+      await ApiService._getWithAuth(
+        '${ApiService.baseUrl}/api/v1/technician/hardware-preparations/$preparationId/firmware',
+      ),
+    ),
+  );
+
   static Future<List<Map<String, dynamic>>> getTechnicianSpareParts() async =>
       ApiService._listOf(
         ApiService._decodeOrThrow(

@@ -28,6 +28,7 @@ String _msg(Object e) => userFacingError(e);
 Future<ZoneProfilePrepareResult> prepareZoneProfile({
   required ZoneCropSelection selection,
   String? reuseCloneId,
+  bool dropVariety = false,
 }) async {
   if (!selection.active || selection.profileId == null)
     return const ZoneProfilePrepareResult();
@@ -39,7 +40,7 @@ Future<ZoneProfilePrepareResult> prepareZoneProfile({
   if (profileId == null) {
     try {
       created = await CropApi.createGrowthProfile(
-        buildCloneProfilePayload(selection),
+        buildCloneProfilePayload(selection, dropVariety: dropVariety),
       );
     } catch (e) {
       return ZoneProfilePrepareResult(

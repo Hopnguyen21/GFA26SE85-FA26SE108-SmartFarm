@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'core/providers/farm_provider.dart';
 import 'core/services/api_service.dart';
 import 'core/services/app_role.dart';
+import 'core/services/push_notification_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/home/home_screen.dart';
 import 'features/ai/ai_screen.dart';
@@ -57,10 +58,11 @@ class DebugLocalHttpOverrides extends HttpOverrides {
 }
 
 Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   if (!kReleaseMode) {
-    WidgetsFlutterBinding.ensureInitialized();
     await ApiService.loadDebugBaseUrl();
   }
+  await PushNotificationService.init();
   // Bản release TUYỆT ĐỐI không dùng HttpOverrides, tuân thủ xác minh TLS chuẩn của hệ điều hành
   if (kDebugMode) {
     HttpOverrides.global = DebugLocalHttpOverrides();
@@ -235,6 +237,21 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   ValueNotifier<String?>? _commandAlert;
 
   @override
+  void initState() {
+    super.initState();
+    PushNotificationService.syncBackgroundMonitor();
+    PushNotificationService.incomingPushTick.addListener(_onIncomingPush);
+  }
+
+  void _onIncomingPush() {
+    if (!mounted) return;
+    final p = Provider.of<FarmProvider>(context, listen: false);
+    if (p.isApiConnected && !p.isLoadingApi) {
+      p.fetchFromApi();
+    }
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final alert = Provider.of<FarmProvider>(
@@ -248,6 +265,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
   @override
   void dispose() {
+    PushNotificationService.incomingPushTick.removeListener(_onIncomingPush);
     _commandAlert?.removeListener(_showCommandAlert);
     super.dispose();
   }
@@ -313,11 +331,13 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     final screens = isFarmer
         ? _farmerScreens
         : (isTech ? _technicianScreens : _ownerScreens);
+    final safeIndex = _currentIndex.clamp(0, screens.length - 1);
+    _visitedTabs.add(safeIndex);
     final unreadNotifications = farmProvider.unreadNotificationCount;
     final farmerInboxCount = farmProvider.unreadBellCount;
 
     return PopScope(
-      canPop: _currentIndex == 0,
+      canPop: safeIndex == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) setState(() => _currentIndex = 0);
       },
@@ -376,7 +396,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               ),
             Expanded(
               child: IndexedStack(
-                index: _currentIndex,
+                index: safeIndex,
                 children: [
                   for (var i = 0; i < screens.length; i++)
                     _visitedTabs.contains(i)
@@ -388,7 +408,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           ],
         ),
         bottomNavigationBar: NavigationBar(
-          selectedIndex: _currentIndex,
+          selectedIndex: safeIndex,
           onDestinationSelected: (index) {
             AppHaptics.selection();
             setState(() => _currentIndex = index);
@@ -479,7 +499,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                   ),
                   const NavigationDestination(
                     icon: Icon(Icons.map_outlined),
-                    selectedIcon: Icon(Icons.map, color: Color(0xFF0B5E56)),
+                    selectedIcon: Icon(Icons .map, color: Color(0xFF0B5E56)),
                     label: 'Bản Đồ',
                   ),
                   NavigationDestination(

@@ -106,6 +106,7 @@ class _DeviceHealthScreenState extends State<DeviceHealthScreen> {
           children: [
             // Nút Trang trước
             IconButton(
+              tooltip: 'Trang trước',
               icon: const Icon(Icons.chevron_left_rounded),
               onPressed: currentPage > 1
                   ? () => _goToPage(currentPage - 1)
@@ -182,6 +183,7 @@ class _DeviceHealthScreenState extends State<DeviceHealthScreen> {
             const SizedBox(width: 8),
             // Nút Trang sau
             IconButton(
+              tooltip: 'Trang sau',
               icon: const Icon(Icons.chevron_right_rounded),
               onPressed: currentPage < totalPages
                   ? () => _goToPage(currentPage + 1)
@@ -583,7 +585,7 @@ class _DeviceCard extends StatelessWidget {
                       device.nodeId,
                       style: const TextStyle(
                         fontSize: 11,
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF64748B),
                         fontFamily: 'monospace',
                       ),
                     ),
@@ -680,7 +682,7 @@ class _DeviceCard extends StatelessWidget {
           children: [
             Text(
               label,
-              style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+              style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
             ),
             Text(
               value,

@@ -5,11 +5,12 @@ part of '../zone_contract_forms.dart';
 // ═══════════════════════════════════════════════════════════════════════════
 class ZoneContractDetailScreen extends StatefulWidget {
   final ZoneContractModel contract;
-  final bool canRenew;
+  final bool reloadFromApi;
+
   const ZoneContractDetailScreen({
     super.key,
     required this.contract,
-    this.canRenew = false,
+    this.reloadFromApi = true,
   });
 
   @override
@@ -19,20 +20,21 @@ class ZoneContractDetailScreen extends StatefulWidget {
 
 class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
   late ZoneContractModel _c = widget.contract;
-  bool _loading = true;
-  String? _error;
+  late bool _loading = widget.reloadFromApi;
   bool _changed = false;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    BusinessParametersStore.refresh().then((_) {
-      if (mounted) setState(() {});
-    });
-    _reload();
+    if (widget.reloadFromApi) _reload();
   }
 
   Future<void> _reload() async {
+    if (!widget.reloadFromApi) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -142,7 +144,9 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
   Widget _statusBanner(ZoneContractModel c) {
     final ended = c.status == 'Renewed' || c.status == 'Terminated';
     final expired = !ended && (c.daysRemaining < 0 || c.status == 'Expired');
-    final soon = !ended && !expired && c.daysRemaining <= 30;
+    final warningDays = BusinessParameters.active.contractExpiryWarningDays
+        .round();
+    final soon = !ended && !expired && c.daysRemaining <= warningDays;
     final color = ended
         ? const Color(0xFF64748B)
         : expired
@@ -240,16 +244,75 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
     );
   }
 
-  Widget _highlight(Color bg, Color border, Widget child) => Container(
-    margin: const EdgeInsets.only(top: 6),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(
-      color: bg,
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: border),
-    ),
-    child: child,
-  );
+  List<Widget> _paymentRows(ZoneContractModel c) {
+    final total = c.totalContractValueVnd;
+    final deposit = c.depositVnd;
+    final hasAmounts = total > 0 && deposit >= 0 && deposit <= total;
+    final percent = NumberFormat('0.##', 'vi_VN');
+    final depositPct = hasAmounts ? deposit / total * 100 : null;
+    final vatLabel = c.vatPercent > 0
+        ? 'Thuế VAT (${percent.format(c.vatPercent)}%)'
+        : 'Thuế VAT';
+    final afterDiscount = (c.subtotalVnd > 0)
+        ? (c.subtotalVnd - c.discountVnd).clamp(0.0, double.infinity)
+        : 0.0;
+    return [
+      if (c.monthlyRentVnd > 0)
+        _row('Đơn giá thuê tháng', '${_vnd.format(c.monthlyRentVnd)}/tháng'),
+      if (c.subtotalVnd > 0)
+        _row('Giá gốc trước CK', _vnd.format(c.subtotalVnd)),
+      if (c.discountVnd > 0 || c.discountPercent > 0) ...[
+        _row(
+          c.discountPercent > 0
+              ? 'Chiết khấu (${percent.format(c.discountPercent)}%)'
+              : 'Chiết khấu',
+          c.discountVnd > 0 ? '-${_vnd.format(c.discountVnd)}' : '0 đ',
+          color: const Color(0xFF047857),
+        ),
+        if (afterDiscount > 0)
+          _row('Sau chiết khấu', _vnd.format(afterDiscount)),
+      ],
+      _row(
+        vatLabel,
+        c.vatAmountVnd > 0
+            ? '${_vnd.format(c.vatAmountVnd)}\nĐã gồm trong tổng'
+            : _vnd.format(c.vatAmountVnd),
+      ),
+      _row(
+        'Tổng giá trị hợp đồng',
+        total > 0 ? _vnd.format(total) : 'Chưa ghi nhận',
+        bold: true,
+      ),
+      _paymentLine(
+        depositPct == null
+            ? 'Tạm ứng khi ký'
+            : 'Tạm ứng khi ký (${percent.format(depositPct)}%)',
+        _vnd.format(deposit),
+        const Color(0xFFFFFBEB),
+        const Color(0xFFFDE68A),
+      ),
+      _paymentLine(
+        depositPct == null
+            ? 'Giá trị sau tạm ứng'
+            : 'Giá trị sau tạm ứng (${percent.format(100 - depositPct)}%)',
+        hasAmounts ? _vnd.format(total - deposit) : 'Chưa xác định',
+        const Color(0xFFF8FAFC),
+        const Color(0xFFE2E8F0),
+      ),
+    ];
+  }
+
+  Widget _paymentLine(String label, String value, Color bg, Color border) =>
+      Container(
+        margin: const EdgeInsets.only(top: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: border),
+        ),
+        child: _row(label, value, bold: true),
+      );
 
   Widget _equipmentRow(ZoneContractEquipmentModel e) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
@@ -295,27 +358,16 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final c = _c;
-    final total = c.totalContractValueVnd;
-    final bp = BusinessParametersStore.current;
-    final deposit = c.depositVnd > 0
-        ? c.depositVnd
-        : total * bp.depositPercent / 100;
-    final remaining = (total - deposit).clamp(0, double.infinity).toDouble();
+    final renewals = [...c.renewals]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final totalDevices = c.equipment.fold<int>(0, (s, e) => s + e.quantity);
-    // Tỷ lệ cọc và VAT của HỢP ĐỒNG NÀY lấy theo số đã chốt khi ký, không theo cấu hình Platform hiện hành (đổi cấu hình chỉ áp cho hợp đồng chưa cọc).
-    final depPct = total > 0 && c.depositVnd > 0
-        ? double.parse((c.depositVnd / total * 100).toStringAsFixed(2))
-        : bp.depositPercent;
-    final depLabel = BusinessParameters.pct(depPct);
-    final remLabel = BusinessParameters.remainingOf(depPct);
-    final netBeforeVat = total - c.vatAmountVnd;
-    final double? vatPercent = c.vatPercent > 0
-        ? c.vatPercent
-        : (c.vatAmountVnd > 0 && netBeforeVat > 0
-              ? double.parse(
-                  (c.vatAmountVnd / netBeforeVat * 100).toStringAsFixed(2),
-                )
-              : null);
+    var isOwner = false;
+    try {
+      isOwner = context.watch<FarmProvider>().currentRole == 'OWNER';
+    } catch (_) {
+      isOwner = false;
+    }
+    final canRenew = isOwner && c.canRenewPackage;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -343,28 +395,6 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
             ),
           ],
         ),
-        floatingActionButton:
-            widget.canRenew &&
-                (c.status == 'Active' ||
-                    c.status == 'Expired' ||
-                    c.isExpiringSoon)
-            ? FloatingActionButton.extended(
-                backgroundColor: const Color(0xFF047857),
-                foregroundColor: Colors.white,
-                icon: const Icon(Icons.autorenew),
-                label: const Text('Gia hạn'),
-                onPressed: () async {
-                  final updated = await showRenewContractSheet(context, c);
-                  if (updated == null || !mounted) return;
-                  _changed = true;
-                  setState(() => _c = updated);
-                  _snack(
-                    this.context,
-                    'Đã gia hạn đến ${_d(updated.endDate)}.',
-                  );
-                },
-              )
-            : null,
         body: RefreshIndicator(
           onRefresh: _reload,
           child: ListView(
@@ -384,6 +414,30 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
                   ),
                 ),
               _statusBanner(c),
+              if (canRenew)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFD97706),
+                        minimumSize: const Size.fromHeight(44),
+                      ),
+                      onPressed: () async {
+                        await showRenewalSheet(context, c);
+                        if (!mounted) return;
+                        _changed = true;
+                        await _reload();
+                      },
+                      icon: const Icon(Icons.autorenew_rounded, size: 18),
+                      label: const Text(
+                        'Gia hạn gói dịch vụ',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ),
               _card(Icons.sell_outlined, 'Thông tin Vị trí & Cây trồng', [
                 _row('Trang trại (Farm)', c.farmName),
                 _row('Phân khu (Zone)', c.zoneName),
@@ -397,8 +451,10 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
                   ),
                 _row(
                   'Cây trồng áp dụng',
-                  (c.cropType ?? '').isEmpty ? 'Rau màu' : c.cropType!,
-                  color: const Color(0xFF119653),
+                  (c.cropType ?? '').trim().isEmpty
+                      ? 'Chưa ghi nhận'
+                      : c.cropType!,
+                  color: const Color(0xFF047857),
                 ),
                 _row('Ngày bắt đầu', _d(c.startDate)),
                 _row('Ngày kết thúc', _d(c.endDate), bold: true),
@@ -422,61 +478,15 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
                     'Ngày ký kết',
                     c.signedAtUtc != null
                         ? _d(c.signedAtUtc!)
-                        : _d(c.startDate),
+                        : 'Chưa ghi nhận',
                   ),
                 ],
               ),
               _card(
                 Icons.payments_outlined,
-                'Bảng tính tiền & thanh toán',
+                'Bảng tính giá trị hợp đồng & thanh toán',
                 white: true,
-                trailing: 'Đơn vị: VNĐ',
-                [
-                  _row(
-                    '1. Phí dịch vụ / tháng',
-                    c.monthlyRentVnd > 0
-                        ? '${_vnd.format(c.monthlyRentVnd)}/tháng'
-                        : 'Chưa thiết lập',
-                  ),
-                  _row(
-                    '2. Tổng giá trị hợp đồng',
-                    _vnd.format(total),
-                    bold: true,
-                  ),
-                  if (c.discountVnd > 0)
-                    _row(
-                      'Chiết khấu (${c.discountPercent}%)',
-                      '-${_vnd.format(c.discountVnd)}',
-                      color: const Color(0xFF047857),
-                    ),
-                  _row(
-                    vatPercent == null
-                        ? '3. Thuế VAT'
-                        : '3. Thuế VAT (${BusinessParameters.fmt(vatPercent)}%)',
-                    c.vatAmountVnd > 0
-                        ? _vnd.format(c.vatAmountVnd)
-                        : 'Đã bao gồm trong tổng gói',
-                  ),
-                  _highlight(
-                    const Color(0xFFFFFBEB),
-                    const Color(0xFFFDE68A),
-                    _row(
-                      '4. Tạm ứng $depLabel khi ký',
-                      _vnd.format(deposit),
-                      bold: true,
-                      color: const Color(0xFF78350F),
-                    ),
-                  ),
-                  _highlight(
-                    const Color(0xFFF8FAFC),
-                    const Color(0xFFE2E8F0),
-                    _row(
-                      '5. Còn lại khi nghiệm thu ($remLabel)',
-                      _vnd.format(remaining),
-                      bold: true,
-                    ),
-                  ),
-                ],
+                _paymentRows(c),
               ),
               _card(
                 Icons.memory,
@@ -494,6 +504,31 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
                   for (final e in c.equipment) _equipmentRow(e),
                 ],
               ),
+              if (renewals.isNotEmpty || (!_loading && _error == null))
+                _card(Icons.history, 'Lịch sử gia hạn', [
+                  if (renewals.isEmpty) const Text('Chưa có lần gia hạn nào.'),
+                  for (final (index, renewal) in renewals.indexed) ...[
+                    if (index > 0) const Divider(),
+                    _row('Ngày gia hạn', _d(renewal.createdAt), bold: true),
+                    _row('Hạn mới', _d(renewal.newEndDate)),
+                    _row(
+                      'Giá trị gia hạn',
+                      _vnd.format(renewal.renewalValueVnd),
+                    ),
+                    if ((renewal.notes ?? '').trim().isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          renewal.notes!.trim(),
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFF64748B),
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                  ],
+                ]),
               if ((c.specialTerms ?? '').isNotEmpty ||
                   (c.notes ?? '').isNotEmpty)
                 _card(Icons.gavel_outlined, 'Điều khoản đặc biệt & Ghi chú', [

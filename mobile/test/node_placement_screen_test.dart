@@ -1170,7 +1170,7 @@ void main() {
     'Gateway ngoài Zone: hiện trạng thái MQTT thật từ backend; chưa online thì CHƯA KẾT NỐI',
     (tester) async {
       await pump(tester, width: 1200);
-      expect(find.text('MQTT ONLINE'), findsOneWidget);
+      expect(find.text('MQTT TRỰC TUYẾN'), findsOneWidget);
       mqttOn = false;
       await pump(tester, width: 1200);
       expect(find.text('CHƯA KẾT NỐI'), findsOneWidget);

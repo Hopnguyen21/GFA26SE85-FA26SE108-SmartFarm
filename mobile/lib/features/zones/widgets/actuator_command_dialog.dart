@@ -67,7 +67,7 @@ class _ActuatorCommandDialogState extends State<_ActuatorCommandDialog> {
                   Icon(
                     on ? Icons.power_settings_new : Icons.power_off_outlined,
                     color: on
-                        ? const Color(0xFF119653)
+                        ? const Color(0xFF047857)
                         : const Color(0xFFDC2626),
                   ),
                   const SizedBox(width: 10),
@@ -242,7 +242,7 @@ class _ActuatorCommandDialogState extends State<_ActuatorCommandDialog> {
           key: const ValueKey('actuator-confirm'),
           style: FilledButton.styleFrom(
             backgroundColor: on
-                ? const Color(0xFF119653)
+                ? const Color(0xFF047857)
                 : const Color(0xFFDC2626),
           ),
           onPressed: interlock != null

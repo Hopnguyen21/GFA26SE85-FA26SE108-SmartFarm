@@ -93,7 +93,7 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                           const Icon(
                             Icons.grid_view_rounded,
                             size: 13,
-                            color: Color(0xFF119653),
+                            color: Color(0xFF047857),
                           ),
                           const SizedBox(width: 5),
                           ConstrainedBox(
@@ -142,7 +142,7 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                 const Icon(
                   Icons.location_on,
                   size: 13,
-                  color: Color(0xFF119653),
+                  color: Color(0xFF047857),
                 ),
                 const SizedBox(width: 5),
                 ConstrainedBox(
@@ -227,7 +227,7 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: isActive ? const Color(0xFF119653) : Colors.transparent,
+          color: isActive ? const Color(0xFF047857) : Colors.transparent,
           borderRadius: BorderRadius.circular(5),
         ),
         child: Text(
@@ -400,7 +400,7 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                   vertical: 7.5,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF119653),
+                  color: const Color(0xFF047857),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: const Color(0xFF34D399).withValues(alpha: 0.9),
@@ -408,7 +408,7 @@ extension _MiniGISMapPickerStateOverlays on _MiniGISMapPickerState {
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF119653).withValues(alpha: 0.35),
+                      color: const Color(0xFF047857).withValues(alpha: 0.35),
                       blurRadius: 8,
                       offset: const Offset(0, 2),
                     ),

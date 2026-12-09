@@ -202,6 +202,8 @@ Future<bool?> showHarvestYieldDialog(
                 ),
                 decoration: InputDecoration(
                   labelText: 'Sản lượng thu hoạch thực tế (kg) *',
+                  helperText: 'Nếu thu nhiều đợt, nhập tổng sản lượng đã thu.',
+                  helperMaxLines: 2,
                   hintText: 'VD: 1250',
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
@@ -233,20 +235,23 @@ Future<bool?> showHarvestYieldDialog(
                 ),
               ),
               const SizedBox(height: 10),
-              OutlinedButton.icon(
-                key: const Key('yield_date'),
-                icon: const Icon(Icons.event, size: 18),
-                label: Text('Ngày thu hoạch: ${_vnDay(date)}'),
-                onPressed: () async {
-                  final picked = await showDatePicker(
-                    context: ctx,
-                    initialDate: date,
-                    firstDate: firstDate,
-                    lastDate: today,
-                  );
-                  if (picked != null) setLocal(() => date = picked);
-                },
-              ),
+              if (!running || isOwner)
+                OutlinedButton.icon(
+                  key: const Key('yield_date'),
+                  icon: const Icon(Icons.event, size: 18),
+                  label: Text('Ngày kết thúc vụ: ${_vnDay(date)}'),
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: date,
+                      firstDate: firstDate,
+                      lastDate: today,
+                    );
+                    if (picked != null && ctx.mounted) {
+                      setLocal(() => date = picked);
+                    }
+                  },
+                ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 key: const Key('yield_quality'),

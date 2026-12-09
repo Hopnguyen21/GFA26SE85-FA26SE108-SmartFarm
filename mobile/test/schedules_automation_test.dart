@@ -115,6 +115,24 @@ void main() {
       ]);
       expect(c, isEmpty);
     });
+    test('phát hiện lịch qua nửa đêm và ranh giới tuần', () {
+      for (final (first, next) in [('T2', 'T3'), ('CN', 'T2')]) {
+        expect(
+          conflictingScheduleIds([
+            _sch('a', 'Zone A', '23:45', minutes: 30, days: [first]),
+            _sch('b', 'Zone A', '00:05', days: [next]),
+          ]),
+          {'a', 'b'},
+        );
+        expect(
+          conflictingScheduleIds([
+            _sch('a', 'Zone A', '23:45', minutes: 30, days: [first]),
+            _sch('b', 'Zone A', '00:15', days: [next]),
+          ]),
+          isEmpty,
+        );
+      }
+    });
     test('trùng theo Zone (như backend), kể cả khi khác thiết bị', () {
       final c = conflictingScheduleIds([
         _sch('a', 'Zone A', '06:00', minutes: 30),

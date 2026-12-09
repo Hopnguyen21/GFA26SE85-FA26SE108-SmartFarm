@@ -28,7 +28,7 @@ void main() {
   });
 
   testWidgets(
-    'TechnicianDevicesScreen chỉ còn 2 tab: Gateway ESP32 và Kho & Xuất kho',
+    'TechnicianDevicesScreen hiển thị Gateway, Kho và Chuẩn bị phần cứng',
     (tester) async {
       _custom = null;
       final client = MockClient((r) async {
@@ -48,7 +48,7 @@ void main() {
 
         expect(find.text('Gateway ESP32'), findsOneWidget);
         expect(find.text('Kho & Xuất kho'), findsOneWidget);
-        expect(find.text('Chuẩn bị phần cứng'), findsNothing);
+        expect(find.text('Chuẩn bị phần cứng'), findsOneWidget);
         expect(find.text('Chẩn đoán Node'), findsNothing);
         expect(find.text('Quản Lý Thiết Bị & Phần Cứng'), findsOneWidget);
 

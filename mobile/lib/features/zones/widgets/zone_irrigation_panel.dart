@@ -357,6 +357,7 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
                           isDense: true,
                           border: const OutlineInputBorder(),
                           suffixIcon: IconButton(
+                            tooltip: 'Chọn giờ tưới',
                             icon: const Icon(Icons.access_time, size: 18),
                             onPressed: () async {
                               final p = timeC.text.split(':');
@@ -375,7 +376,7 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
                                 ),
                                 title: 'Chọn giờ bắt đầu',
                               );
-                              if (picked != null) {
+                              if (picked != null && ctx.mounted) {
                                 setLocal(() {
                                   timeC.text =
                                       '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';

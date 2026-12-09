@@ -184,7 +184,7 @@ class _TaskActionsState extends State<TaskActions> {
                         child: Text(
                           '${idx + 1}',
                           style: const TextStyle(
-                            fontSize: 9,
+                            fontSize: 10.5,
                             fontWeight: FontWeight.bold,
                             color: Colors.white,
                           ),
@@ -741,7 +741,7 @@ class _AssigneesSheetState extends State<_AssigneesSheet> {
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      'Không còn Farmer nào để giao.',
+                      'Không còn Nông dân nào để giao.',
                       style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                     ),
                   ),
@@ -776,7 +776,7 @@ class _AssigneesSheetState extends State<_AssigneesSheet> {
                     onPressed: _busy || _toAdd.isEmpty ? null : _add,
                     child: Text(
                       _toAdd.isEmpty
-                          ? 'Chọn Farmer để giao'
+                          ? 'Chọn Nông dân để giao'
                           : 'Giao cho ${_toAdd.length} người',
                     ),
                   ),

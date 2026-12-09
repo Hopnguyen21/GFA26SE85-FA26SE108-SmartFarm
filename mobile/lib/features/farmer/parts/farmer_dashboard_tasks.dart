@@ -380,7 +380,7 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                       minHeight: 6,
                       backgroundColor: const Color(0xFFE2E8F0),
                       valueColor: const AlwaysStoppedAnimation<Color>(
-                        Color(0xFF119653),
+                        Color(0xFF047857),
                       ),
                     ),
                   ),

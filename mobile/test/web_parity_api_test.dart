@@ -365,22 +365,19 @@ void main() {
       },
     );
 
-    test('renewZoneContract gửi CUSTOM + customEndDate', () async {
-      handler = (_) => utf8Json({
-        'id': 'c1',
-        'contractNumber': 'HD-1',
-        'endDate': '2027-09-30',
-      });
-      await ContractApi.renewZoneContract('c1', {
-        'durationPreset': 'CUSTOM',
-        'customEndDate': '2027-09-30',
-        'discountAmount': 500000,
-      });
-      final b = body(calls.single);
-      expect(calls.single.url.path, '/api/v1/zone-contracts/c1/renew');
-      expect(b['durationPreset'], 'CUSTOM');
-      expect(b['customEndDate'], '2027-09-30');
-    });
+    test(
+      'gia hạn: lấy báo giá rồi lập hóa đơn, không gửi giá từ app',
+      () async {
+        handler = (_) => utf8Json({'contractId': 'c1', 'amount': 900000});
+        final quote = await ContractApi.getRenewalQuote('c1');
+        await ContractApi.createRenewalBill('c1');
+        expect(quote['amount'], 900000);
+        expect(calls.first.url.path, '/api/v1/zone-contracts/c1/renewal-quote');
+        expect(calls.last.method, 'POST');
+        expect(calls.last.url.path, '/api/v1/zone-contracts/c1/renew');
+        expect(body(calls.last), isEmpty);
+      },
+    );
 
     test(
       'createDeviceDepreciation lỗi "thiết bị không thuộc Zone" được báo lên',

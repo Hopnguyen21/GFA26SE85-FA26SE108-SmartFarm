@@ -43,7 +43,7 @@ class FarmsManagementScreen extends StatelessWidget {
             ),
             Text(
               'Hệ thống quản lý nông trại & khu vực canh tác',
-              style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+              style: TextStyle(fontSize: 11, color: Color(0xFFD5E5E7)),
             ),
           ],
         ),

@@ -18,6 +18,7 @@ import '../../core/services/app_role.dart';
 import '../../core/widgets/paged_list.dart';
 import '../../core/widgets/state_views.dart';
 import 'service_board_logic.dart';
+import 'service_request_payos_sheet.dart';
 import '../../core/utils/user_error.dart';
 import 'technician_maintenance_screen.dart'
     show serviceStatusLabels, serviceStatusColor, serviceStatusOf;
@@ -56,12 +57,16 @@ class SupportRequestsScreen extends StatefulWidget {
   final bool openCreateForm;
   final String? maintenanceDevice;
   final String? maintenanceDeviceId;
+  final String? expansionContractNumber;
+  final VoidCallback? onRequestCreated;
   const SupportRequestsScreen({
     super.key,
     this.zone,
     this.openCreateForm = false,
     this.maintenanceDevice,
     this.maintenanceDeviceId,
+    this.expansionContractNumber,
+    this.onRequestCreated,
   });
 
   @override
@@ -174,10 +179,13 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
     String zoneNameOf(String id) =>
         zones.where((z) => z.zoneId == id).firstOrNull?.name ??
         zones.first.name;
-    String defaultTitle(String name) =>
-        'Khảo sát & báo giá thiết bị IoT cho $name';
-    String defaultDescription(String name) =>
-        'Đề nghị khảo sát và thống nhất thiết bị cần lắp đặt/bổ sung cho $name.';
+    final contractNumber = widget.expansionContractNumber;
+    String defaultTitle(String name) => contractNumber != null
+        ? 'Yêu cầu mở rộng hợp đồng cho $name'
+        : 'Khảo sát & báo giá thiết bị IoT cho $name';
+    String defaultDescription(String name) => contractNumber != null
+        ? 'Đề nghị khảo sát và báo giá mở rộng hợp đồng $contractNumber cho Zone $name.'
+        : 'Đề nghị khảo sát và thống nhất thiết bị cần lắp đặt/bổ sung cho $name.';
     final title = TextEditingController(
       text:
           saved?.title ??
@@ -274,22 +282,26 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
           return PopScope(
             canPop: !isUploadingImage,
             child: AlertDialog(
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 20,
+              ),
+              constraints: const BoxConstraints(maxWidth: 600),
+              contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               title: const Text('Tạo yêu cầu hỗ trợ'),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  spacing: 10,
                   children: [
                     if (locked != null)
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            '${locked.farmName} · ${locked.name} (cố định theo Zone đang xem)',
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
+                        child: Text(
+                          '${locked.farmName} · ${locked.name}',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       )
@@ -404,7 +416,6 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
                         labelText: 'Mô tả chi tiết *',
                       ),
                     ),
-                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
@@ -624,7 +635,9 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
           }
         } catch (_) {}
       }
-      final farmId = zones.firstWhere((z) => z.zoneId == zoneId).farmId;
+      final farmId =
+          zones.where((z) => z.zoneId == zoneId).firstOrNull?.farmId ??
+          zones.first.farmId;
       // Bảo trì: Zone có nhiều thiết bị thì phải chọn thiết bị cần bảo trì (backend không đoán thiết bị nữa).
       String? deviceId;
       if (type == 'MAINTENANCE' && zoneId == widget.zone?.zoneId) {
@@ -647,7 +660,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
                     key: ValueKey('maint-device-${d['deviceId']}'),
                     onPressed: () => Navigator.pop(ctx, '${d['deviceId']}'),
                     child: Text(
-                      '${d['hardwareAddress']} · ${d['deviceType']} · ${d['status']}',
+                      '${d['hardwareAddress']} · ${displayDeviceType('${d['deviceType'] ?? ''}')} · ${displayDeviceStatus('${d['status'] ?? ''}')}',
                     ),
                   ),
               ],
@@ -665,6 +678,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
         deviceId: deviceId,
       );
       sent = true;
+      widget.onRequestCreated?.call();
       if (mounted) await _load();
     } catch (e) {
       if (mounted) {
@@ -794,6 +808,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
                                     ),
                                     selected: _statusFilter == code,
                                     selectedColor: const Color(0xFF0B5E56),
+                                    checkmarkColor: Colors.white,
                                     backgroundColor: const Color(0xFFF1F5F9),
                                     side: BorderSide(
                                       color: _statusFilter == code
@@ -1649,6 +1664,51 @@ class _QuotationPanelState extends State<QuotationPanel> {
     super.dispose();
   }
 
+  Future<void> _payWithPayOS({required bool deposit}) async {
+    final q = _quotation;
+    if (q == null || _busy) return;
+    if (deposit && !_agreed) {
+      setState(
+        () => _signError =
+            'Vui lòng tích đồng ý điều khoản trước khi thanh toán PayOS.',
+      );
+      return;
+    }
+    if (!deposit && !_acceptanceConfirmed) {
+      setState(
+        () => _signError =
+            'Hãy xem biên bản và bấm "Xác nhận nghiệm thu" trước khi thanh toán.',
+      );
+      return;
+    }
+    final signer = (deposit ? _signer30 : _signer70).text.trim();
+    if (signer.isEmpty) {
+      setState(() => _signError = 'Cần nhập họ tên người ký.');
+      return;
+    }
+    setState(() => _signError = null);
+    final ref = await showServiceRequestPayOSSheet(
+      context,
+      serviceRequestId: widget.serviceRequestId,
+      stage: deposit ? 'DEPOSIT_30' : 'FINAL_70',
+      title: deposit
+          ? 'Thanh toán cọc $_dep qua PayOS'
+          : 'Thanh toán quyết toán $_rem qua PayOS',
+      amount: deposit ? q.deposit30 : q.remaining70,
+    );
+    if (!mounted || ref == null || ref.trim().isEmpty) return;
+    setState(() {
+      if (deposit) {
+        _method30 = 'BANK_TRANSFER';
+        _reference30.text = ref.trim();
+      } else {
+        _method70 = 'BANK_TRANSFER';
+        _reference70.text = ref.trim();
+      }
+    });
+    await _sign(deposit: deposit);
+  }
+
   Future<void> _sign({required bool deposit}) async {
     if (!deposit && !_acceptanceConfirmed) {
       setState(
@@ -2153,7 +2213,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
 
   /// Mục 1 như web: ký hợp đồng + thanh toán tạm ứng 30%.
   Widget _ownerDepositSection(Quotation q) {
-    final title = '1. Hợp đồng Báo giá Thiết bị & Thanh toán Tạm ứng $_dep';
+    final title = '1. Ký hợp đồng & tạm ứng $_dep';
     final paid = q.status != 'SentToOwner';
     if (paid) {
       return Container(
@@ -2182,9 +2242,10 @@ class _QuotationPanelState extends State<QuotationPanel> {
     }
     final amber = const Color(0xFFD97706);
     return _sectionCard(amber, title, [
-      Text(
-        'SỐ TIỀN TẠM ỨNG $_dep CẦN THANH TOÁN TẠI ĐÂY: ${_money(q.deposit30)}',
-        style: TextStyle(fontWeight: FontWeight.w800, color: amber),
+      _noteBox(
+        'Tạm ứng $_dep · ${_money(q.deposit30)}',
+        'Tổng giá trị lắp đặt ${_money(q.totalAmount)}. '
+            'Quyết toán khi nghiệm thu $_rem · ${_money(q.remaining70)}.',
       ),
       const SizedBox(height: 8),
       _paymentForm(
@@ -2192,13 +2253,17 @@ class _QuotationPanelState extends State<QuotationPanel> {
         reference: _reference30,
         method: _method30,
         onMethod: (m) => _method30 = m,
+        signerLabel: 'Họ tên người đại diện ký hợp đồng *',
       ),
       const SizedBox(height: 8),
-      for (final t in _terms)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 3),
-          child: Text(t, style: const TextStyle(fontSize: 12.5, height: 1.35)),
-        ),
+      _noteBox(
+        'Điều khoản hợp đồng',
+        [
+          ..._terms,
+          if (q.contractTerms?.trim().isNotEmpty == true)
+            q.contractTerms!.trim(),
+        ].join('\n\n'),
+      ),
       Material(
         type: MaterialType.transparency,
         child: CheckboxListTile(
@@ -2222,7 +2287,24 @@ class _QuotationPanelState extends State<QuotationPanel> {
       const SizedBox(height: 8),
       SizedBox(
         width: double.infinity,
-        child: FilledButton(
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF047857),
+          ),
+          onPressed: _busy || !_agreed
+              ? null
+              : () => _payWithPayOS(deposit: true),
+          icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+          label: Text(
+            'THANH TOÁN PAYOS (VIETQR) $_dep (${_money(q.deposit30)})',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      SizedBox(
+        width: double.infinity,
+        child: OutlinedButton(
           onPressed: _busy || !_agreed ? null : () => _sign(deposit: true),
           child: Text(
             'KÝ HỢP ĐỒNG & KHAI BÁO ĐÃ CỌC $_dep (${_money(q.deposit30)})',
@@ -2230,18 +2312,24 @@ class _QuotationPanelState extends State<QuotationPanel> {
           ),
         ),
       ),
-    ]);
+    ], badge: 'Chờ ký');
   }
 
   /// Mục 2 như web: nghiệm thu + thanh toán 70% còn lại.
   Widget _ownerFinalSection(Quotation q) {
-    // Chỉ hiện khi kỹ thuật viên đã bấm "Hoàn tất lắp đặt" (backend: triển khai Completed) hoặc đã nghiệm thu xong.
-    if (q.status != 'Completed' && _deploymentStatus != 'Completed') {
-      return const SizedBox.shrink();
-    }
-    final title =
-        '2. Biên bản Nghiệm thu Công trình & Thanh toán $_rem còn lại';
+    final title = '2. Nghiệm thu & quyết toán $_rem';
     const green = Color(0xFF047857);
+    final signed = q.status != 'SentToOwner';
+    if (q.status != 'Completed' &&
+        (!signed || _deploymentStatus != 'Completed')) {
+      return _sectionCard(green, title, [
+        Text(
+          signed
+              ? 'Mở khi kỹ thuật viên xác nhận hoàn tất lắp đặt.'
+              : 'Mở sau khi ký hợp đồng, khai báo tạm ứng $_dep và hoàn tất lắp đặt.',
+        ),
+      ], badge: 'Đang khóa');
+    }
     if (q.status == 'Completed') {
       return Container(
         margin: const EdgeInsets.only(top: 12),
@@ -2274,33 +2362,13 @@ class _QuotationPanelState extends State<QuotationPanel> {
         ),
       );
     }
-    final signed = q.status != 'SentToOwner';
     return _sectionCard(green, title, [
-      if (signed && _report != null) ...[
+      if (_report != null) ...[
         AcceptanceReportView(report: _report!),
         const SizedBox(height: 8),
       ],
-      if (!signed)
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF1F5F9),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(
-            'Bước này bị khóa. Cần ký Hợp đồng & thanh toán $_dep cọc tại Bước 1 trước khi nghiệm thu.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              fontStyle: FontStyle.italic,
-              color: Color(0xFF64748B),
-            ),
-          ),
-        )
-      else
-        ..._finalForm(q),
-    ], badge: signed ? 'Chờ Nghiệm Thu' : 'Khóa Nghiệm thu');
+      ..._finalForm(q),
+    ], badge: 'Chờ nghiệm thu');
   }
 
   /// Bước "Xác nhận nghiệm thu": Owner xem biên bản KTV lập (Node, vị trí, kết nối, ghi chú) rồi xác nhận; sau đó mới mở thanh toán phần còn lại.
@@ -2479,14 +2547,28 @@ class _QuotationPanelState extends State<QuotationPanel> {
               ),
             _errorBox(),
             const SizedBox(height: 10),
-            if (!ready || _acceptanceConfirmed)
+            if (!ready || _acceptanceConfirmed) ...[
               SizedBox(
                 width: double.infinity,
-                child: FilledButton(
+                child: FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: green,
                     disabledBackgroundColor: const Color(0xFFCBD5E1),
                   ),
+                  onPressed: _busy || !ready
+                      ? null
+                      : () => _payWithPayOS(deposit: false),
+                  icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                  label: Text(
+                    'THANH TOÁN PAYOS (VIETQR) $_rem (${_money(q.remaining70)})',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
                   onPressed: _busy || !ready
                       ? null
                       : () => _sign(deposit: false),
@@ -2498,6 +2580,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
                   ),
                 ),
               ),
+            ],
           ],
         ),
       ),
@@ -2530,6 +2613,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
       MaterialPageRoute(
         builder: (_) => QuotationEditor(
           initial: _quotation,
+          serviceRequestId: widget.serviceRequestId,
           estimateItems: fromEstimate,
           proposalError: proposalError,
           proposalNote: proposalNote,
@@ -2552,6 +2636,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
         discountCode: draft.discountCode,
         discountAmount: draft.discountAmount,
         discountPercent: draft.discountPercent,
+        contractPackageId: draft.contractPackageId,
       );
       // Gửi hợp đồng cũng là xác nhận kế hoạch: tự đưa triển khai gắn với phiếu tới "Đã xác nhận kế hoạch".
       final depId = widget.deploymentRequestId;
@@ -2661,7 +2746,9 @@ class _QuotationPanelState extends State<QuotationPanel> {
           _contractPanel(q),
           if (q.notes?.isNotEmpty == true)
             _noteBox('Trao đổi / bổ sung', q.notes!),
-          if (q.contractTerms != null && q.contractTerms!.isNotEmpty)
+          if ((!_isOwner || signed) &&
+              q.contractTerms != null &&
+              q.contractTerms!.isNotEmpty)
             _noteBox('Điều khoản', q.contractTerms!),
           if (q.status != 'SentToOwner')
             const Padding(
@@ -2757,8 +2844,8 @@ class _QuotationPanelState extends State<QuotationPanel> {
     final signed = q.status != 'SentToOwner';
     // Owner đã có tiêu đề "1. …" và số tiền cọc ở khối ký bên dưới nên không lặp lại.
     final ownerUnsigned = _isOwner && !signed;
-    final vatPct = q.subtotal > 0
-        ? (q.vatAmount / q.subtotal * 100).round()
+    final vatPct = q.subtotal > (q.packagePrice ?? 0)
+        ? (q.vatAmount / (q.subtotal - (q.packagePrice ?? 0)) * 100).round()
         : (q.items.isNotEmpty ? q.items.first.vatPercent.round() : 0);
     const head = Color(0xFF451A03);
     return Container(
@@ -2835,6 +2922,17 @@ class _QuotationPanelState extends State<QuotationPanel> {
             clipBehavior: Clip.antiAlias,
             child: _contractTable(q),
           ),
+          if (q.contractPackageName != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Gói dịch vụ: ${q.contractPackageName} · ${_money(q.packagePrice ?? 0)} (không VAT)',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: head,
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(12),
@@ -2975,7 +3073,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
                     style: const TextStyle(
                       fontSize: 10,
                       fontStyle: FontStyle.italic,
-                      color: Color(0xFF94A3B8),
+                      color: Color(0xFF64748B),
                     ),
                   ),
               ],
@@ -3167,7 +3265,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
               style: const TextStyle(
                 fontSize: 10.5,
                 fontStyle: FontStyle.italic,
-                color: Color(0xFF94A3B8),
+                color: Color(0xFF64748B),
               ),
             ),
         ],

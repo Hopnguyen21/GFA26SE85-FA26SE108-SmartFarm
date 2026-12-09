@@ -70,6 +70,10 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
     final stage = ctx?['growthStageName']?.toString();
     final days = ctx?['seasonAgeDays'] ?? ctx?['daysSinceStart'];
     final telemetry = (ctx?['telemetry'] as List<dynamic>?) ?? const [];
+    final oldReadings = telemetry
+        .whereType<Map>()
+        .where((t) => t['isFresh'] == false)
+        .length;
     final requirements = (ctx?['requirements'] as List<dynamic>?) ?? const [];
     final weather = ctx?['weather'] as Map<String, dynamic>?;
     final weatherOk = weather?['available'] == true;
@@ -234,6 +238,19 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
               ),
             ),
           ),
+          if (!_showSensors && oldReadings > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              oldReadings == telemetry.length
+                  ? 'Chưa có số đo mới cho Zone này'
+                  : '$oldReadings/${telemetry.length} số đo đã cũ',
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFF92400E),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
           if (_showSensors && (telemetry.isNotEmpty || weatherOk)) ...[
             const SizedBox(height: 8),
             Wrap(
@@ -381,6 +398,13 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
     };
     final minV = req?['minValue'];
     final maxV = req?['maxValue'];
+    final fresh = t['isFresh'];
+    final measured = DateTime.tryParse(
+      '${t['capturedAtUtc'] ?? ''}',
+    )?.toLocal();
+    final measuredAt = measured == null
+        ? null
+        : '${measured.day}/${measured.month} ${measured.hour.toString().padLeft(2, '0')}:${measured.minute.toString().padLeft(2, '0')}';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
@@ -406,6 +430,21 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
                 style: const TextStyle(
                   color: Color(0xFF047857),
                   fontWeight: FontWeight.w500,
+                ),
+              ),
+            if (fresh is bool || measuredAt != null)
+              TextSpan(
+                text:
+                    '\n${fresh == true
+                        ? 'Số đo mới'
+                        : fresh == false
+                        ? 'Số đo cũ'
+                        : 'Đo lúc'}${measuredAt == null ? '' : ' · $measuredAt'}',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: fresh == false
+                      ? const Color(0xFF92400E)
+                      : const Color(0xFF475569),
                 ),
               ),
           ],

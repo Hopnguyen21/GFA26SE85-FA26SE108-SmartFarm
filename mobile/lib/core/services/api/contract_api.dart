@@ -48,30 +48,43 @@ abstract final class ContractApi {
         as Map<String, dynamic>,
   );
 
-  /// Gia hạn hợp đồng (durationPreset: 6_MONTHS | 1_YEAR | 3_YEARS | CUSTOM + customEndDate).
-  static Future<ZoneContractModel> renewZoneContract(
+  /// Giá gia hạn gói đang dùng của Zone (backend tính, chỉ Chủ trang trại).
+  static Future<Map<String, dynamic>> getRenewalQuote(
     String contractId,
-    Map<String, dynamic> data,
-  ) async => ZoneContractModel.fromJson(
-    ApiService._decodeUtf8OrThrow(
-          await ApiService._postWithAuth(
-            '${ApiService.baseUrl}/api/v1/zone-contracts/$contractId/renew',
-            data,
-          ),
-        )
-        as Map<String, dynamic>,
-  );
+  ) async =>
+      ApiService._decodeUtf8OrThrow(
+            await ApiService._getWithAuth(
+              '${ApiService.baseUrl}/api/v1/zone-contracts/$contractId/renewal-quote',
+            ),
+          )
+          as Map<String, dynamic>;
 
-  /// Cảnh báo hợp đồng sắp hết hạn.
+  /// Lập hóa đơn gia hạn; thời hạn chỉ được cộng sau khi thanh toán đủ.
+  static Future<Map<String, dynamic>> createRenewalBill(
+    String contractId,
+  ) async =>
+      ApiService._decodeUtf8OrThrow(
+            await ApiService._postWithAuth(
+              '${ApiService.baseUrl}/api/v1/zone-contracts/$contractId/renew',
+              <String, dynamic>{},
+            ),
+          )
+          as Map<String, dynamic>;
+
+  /// Cảnh báo hợp đồng sắp hết hạn (mặc định dùng cấu hình contract.expiry_warning_days trên server).
   static Future<List<ExpiringContractAlertModel>> getExpiringContracts({
     String? farmId,
     String? zoneId,
-    int daysThreshold = 30,
+    int? daysThreshold,
   }) async {
-    var url =
-        '${ApiService.baseUrl}/api/v1/zone-contracts/expiring?daysThreshold=$daysThreshold';
-    if (farmId != null) url += '&farmId=$farmId';
-    if (zoneId != null) url += '&zoneId=$zoneId';
+    final params = <String>[
+      if (daysThreshold != null && daysThreshold > 0)
+        'daysThreshold=$daysThreshold',
+      if (farmId != null) 'farmId=$farmId',
+      if (zoneId != null) 'zoneId=$zoneId',
+    ];
+    final query = params.isEmpty ? '' : '?${params.join('&')}';
+    final url = '${ApiService.baseUrl}/api/v1/zone-contracts/expiring$query';
     return [
       for (final m in ApiService._listOf(
         ApiService._decodeUtf8OrThrow(await ApiService._getWithAuth(url)),

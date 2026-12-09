@@ -15,14 +15,18 @@ extension _ContractsDepreciationScreenStateActions
     final changed = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            ZoneContractDetailScreen(contract: contract, canRenew: false),
+        builder: (_) => ZoneContractDetailScreen(contract: contract),
       ),
     );
     if (changed == true && mounted) _loadData();
   }
 
   Future<void> _showRenewContractDialog(ZoneContractModel contract) async {
+    if (contract.canRenewPackage) {
+      await showContractRenewalInfo(context, contract);
+      if (mounted) await _loadData();
+      return;
+    }
     final provider = context.read<FarmProvider>();
     final zone = provider.allZones
         .where((z) => z.zoneId == contract.zoneId)
@@ -35,7 +39,9 @@ extension _ContractsDepreciationScreenStateActions
     }
     await Navigator.push<void>(
       context,
-      MaterialPageRoute(builder: (_) => SupportRequestsScreen(zone: zone)),
+      MaterialPageRoute(
+        builder: (_) => SupportRequestsScreen(zone: zone, openCreateForm: true),
+      ),
     );
     if (mounted) _loadData();
   }
@@ -121,27 +127,6 @@ extension _ContractsDepreciationScreenStateActions
   }
 
   void _openIotEstimate(ZoneModel zone) {
-    final polygon = zone.polygon;
-    Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: Text('Triển khai IoT · ${zone.name}')),
-          body: ZoneIotPlanTab(
-            zoneId: zone.zoneId,
-            farmId: zone.farmId,
-            zoneName: zone.name,
-            areaM2: zone.areaM2,
-            cropName: zone.currentCrop,
-            perimeterM: polygon == null
-                ? null
-                : convexHullPerimeterM([
-                    for (final point in polygon)
-                      (lat: point.latitude, lng: point.longitude),
-                  ]),
-          ),
-        ),
-      ),
-    );
+    openZoneIotEstimate(context, zone);
   }
 }

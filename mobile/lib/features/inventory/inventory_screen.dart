@@ -67,7 +67,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
             ),
             Text(
               'Trang trại: ${provider.currentFarm.name}',
-              style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+              style: const TextStyle(fontSize: 11, color: Color(0xFFD5E5E7)),
             ),
           ],
         ),
@@ -263,7 +263,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       hintText: 'Tìm kiếm vật tư, mã hàng, vị trí lưu...',
                       hintStyle: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF64748B),
                       ),
                       prefixIcon: Icon(
                         Icons.search,
@@ -378,7 +378,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       floatingActionButton: provider.currentRole == 'OWNER'
           ? FloatingActionButton.extended(
               onPressed: () => _showAddMaterialModal(context, provider),
-              backgroundColor: const Color(0xFF10B981),
+              backgroundColor: const Color(0xFF047857),
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add),
               label: const Text(

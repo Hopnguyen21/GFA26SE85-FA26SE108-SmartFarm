@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smartfarm_mobile/core/models/models.dart';
 import 'package:smartfarm_mobile/core/providers/farm_provider.dart';
 import 'package:smartfarm_mobile/core/services/api_service.dart';
 
@@ -62,6 +63,31 @@ void main() {
       expect((b['idempotencyKey'] as String).startsWith('mob_'), isTrue);
     },
   );
+
+  test('Giữ khóa khi thử lại sau khi mất kết nối', () async {
+    Future<ActuatorCommandResult> send({int duration = 600}) =>
+        AutomationApi.sendActuatorCommand(
+          zoneId: 'retry-zone',
+          actuatorId: 'pump',
+          action: 'TurnOn',
+          durationSeconds: duration,
+        );
+
+    handler = (_) => throw http.ClientException('Connection lost');
+    await expectLater(send(), throwsA(isA<http.ClientException>()));
+    handler = (_) => http.Response('', 202);
+    await send();
+    await send();
+    handler = (_) => throw http.ClientException('Connection lost');
+    await expectLater(send(), throwsA(isA<http.ClientException>()));
+    handler = (_) => http.Response('', 202);
+    await send(duration: 300);
+
+    final keys = calls.map((r) => jsonDecode(r.body)['idempotencyKey']).toList();
+    expect(keys[1], keys[0]);
+    expect(keys[2], isNot(keys[1]));
+    expect(keys[4], isNot(keys[3]));
+  });
 
   test(
     'sendActuatorCommand bị từ chối → ném lỗi kèm lý do của backend',

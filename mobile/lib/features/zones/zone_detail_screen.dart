@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart' show LatLngBounds;
@@ -20,12 +21,14 @@ import 'zone_operations_screens.dart';
 import 'widgets/zone_node_summary_card.dart';
 import 'widgets/zone_cultivation_info_card.dart';
 import 'widgets/zone_climate_panel.dart';
+import 'widgets/zone_threshold_settings_modal.dart';
 import 'widgets/zone_seasons_section.dart';
 import 'widgets/zone_yield_card.dart';
 import 'actuator_labels.dart';
 import '../alerts/zone_alert_center_screen.dart';
 import 'widgets/zone_workers_section.dart';
 import 'widgets/zone_contracts_section.dart';
+import 'widgets/zone_depreciation_section.dart';
 import 'widgets/zone_support_section.dart';
 import 'widgets/zone_profile_page.dart';
 import 'widgets/zone_irrigation_page.dart';
@@ -57,7 +60,13 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
 
   late TabController _tabController;
   late final bool _showAdminTab;
+  int _supportRefreshVersion = 0;
+
+  void _refreshZoneSupport() {
+    if (mounted) setState(() => _supportRefreshVersion++);
+  }
   late final bool _isFarmer;
+  Timer? _actuatorRefreshTimer;
   // Custom simulation items edited by owner
   List<LatLng>? _editedPolygon;
   bool _isEditingGis = false;
@@ -87,11 +96,37 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
       });
     }
     _loadNodeMarkers();
-    // Quay lại tab Vi khí hậu thì tải lại (toạ độ có thể vừa được cập nhật ở màn Node).
+    // Quay lại tab Vi khí hậu thì tải lại toạ độ; sang tab Thiết bị thì đồng bộ trạng thái rơ-le tức thì & định kỳ 3s;
+    // sang tab Canh tác thì đồng bộ lại thông tin Zone (giai đoạn/vụ trồng có thể vừa đổi từ Web).
     _tabController.addListener(() {
-      if (!_tabController.indexIsChanging && _tabController.index == 0) {
+      if (_tabController.indexIsChanging) return;
+      if (_tabController.index == 0) {
         _loadNodeMarkers();
+      } else if (_tabController.index == 2 && mounted) {
+        final p = context.read<FarmProvider>();
+        if (p.isApiConnected) {
+          p.fetchFromApi(force: true);
+        }
+        setState(() => _cultivationVersion++);
       }
+      _syncDevicesTabPolling(role);
+    });
+  }
+
+  void _syncDevicesTabPolling(String role) {
+    _actuatorRefreshTimer?.cancel();
+    _actuatorRefreshTimer = null;
+    if (role == 'TECHNICIAN' || _tabController.index != 1) return;
+    if (mounted) {
+      context.read<FarmProvider>().refreshCurrentZoneActuators(
+        zoneId: widget.zone.zoneId,
+      );
+    }
+    _actuatorRefreshTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!mounted || _tabController.index != 1) return;
+      context.read<FarmProvider>().refreshCurrentZoneActuators(
+        zoneId: widget.zone.zoneId,
+      );
     });
   }
 
@@ -107,6 +142,7 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
 
   @override
   void dispose() {
+    _actuatorRefreshTimer?.cancel();
     _tabController.dispose();
     super.dispose();
   }
@@ -312,7 +348,7 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                                         ),
                                         const SizedBox(width: 3.5),
                                         Text(
-                                          zone.currentStage,
+                                          displayStageName(zone.currentStage),
                                           style: const TextStyle(
                                             color: Color(0xFF6EE7B7),
                                             fontSize: 11,
@@ -468,11 +504,12 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
               tabAlignment: (!_isFarmer && _showAdminTab)
                   ? TabAlignment.start
                   : null,
-              indicatorColor: const Color(0xFF34D399),
+              indicatorColor: const Color(0xFF6EE7B7),
               indicatorWeight: 3,
+              dividerColor: Colors.white.withValues(alpha: 0.14),
               indicatorSize: TabBarIndicatorSize.tab,
-              labelColor: const Color(0xFF34D399),
-              unselectedLabelColor: const Color(0xFF94A3B8),
+              labelColor: Colors.white,
+              unselectedLabelColor: const Color(0xFFD5E5E7),
               labelStyle: const TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.bold,

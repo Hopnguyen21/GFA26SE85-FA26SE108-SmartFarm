@@ -150,6 +150,7 @@ class _ReportExportSheetState extends State<_ReportExportSheet> {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Đóng',
                   icon: const Icon(Icons.close, color: Color(0xFF64748B)),
                   onPressed: () => Navigator.pop(context),
                 ),

@@ -149,10 +149,11 @@ class AlertsTasksScreen extends StatelessWidget {
             ),
           ],
           bottom: TabBar(
-            indicatorColor: const Color(0xFF10B981),
+            indicatorColor: const Color(0xFF6EE7B7),
             indicatorWeight: 3,
-            labelColor: const Color(0xFF10B981),
-            unselectedLabelColor: const Color(0xFF94A3B8),
+            dividerColor: Colors.white.withValues(alpha: 0.14),
+            labelColor: Colors.white,
+            unselectedLabelColor: const Color(0xFFD5E5E7),
             labelStyle: const TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 12,

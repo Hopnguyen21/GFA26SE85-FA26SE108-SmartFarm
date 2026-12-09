@@ -296,7 +296,7 @@ void main() {
     );
     await tester.tap(find.text('Thêm Mới'));
     await settle(tester);
-    await tester.tap(find.text('Thêm Lịch Tưới Định Kỳ (Cron)'));
+    await tester.tap(find.text('Thêm lịch tưới định kỳ'));
     await settle(tester);
 
     await tester.tap(find.byKey(const Key('schedule_zone')));

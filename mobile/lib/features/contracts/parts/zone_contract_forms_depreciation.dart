@@ -168,7 +168,7 @@ class _DepreciationSheetState extends State<_DepreciationSheet> {
                       DropdownMenuItem(
                         value: '${d['deviceId']}',
                         child: Text(
-                          '${d['hardwareAddress']} · ${d['deviceType']} · ${d['status']}',
+                          '${d['hardwareAddress']} · ${displayDeviceType('${d['deviceType'] ?? ''}')} · ${displayDeviceStatus('${d['status'] ?? ''}')}',
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),

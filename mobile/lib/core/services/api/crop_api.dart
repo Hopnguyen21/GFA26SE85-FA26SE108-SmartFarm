@@ -9,15 +9,21 @@ abstract final class CropApi {
   }) async {
     final q = <String, String>{'farmId': ?farmId, 'zoneId': ?zoneId};
     final query = q.isEmpty ? '' : '?${Uri(queryParameters: q).query}';
-    return withDisplayProfileNames(
-      ApiService._listOf(
-        ApiService._decodeOrThrow(
-          await ApiService._getWithAuth(
-            '${ApiService.baseUrl}/api/v1/planting-seasons$query',
-          ),
+    final raw = ApiService._listOf(
+      ApiService._decodeOrThrow(
+        await ApiService._getWithAuth(
+          '${ApiService.baseUrl}/api/v1/planting-seasons$query',
         ),
       ),
     );
+    final targetZone = zoneId?.trim().toLowerCase();
+    final scoped = (targetZone != null && targetZone.isNotEmpty)
+        ? raw.where((s) {
+            final sZone = s['zoneId']?.toString().trim().toLowerCase();
+            return sZone == null || sZone.isEmpty || sZone == targetZone;
+          }).toList()
+        : raw;
+    return withDisplaySeasonNames(scoped);
   }
 
   /// PUT /zones/{z}/planting-seasons/{s}/yield (Owner, Farmer): ghi sản lượng thực tế.

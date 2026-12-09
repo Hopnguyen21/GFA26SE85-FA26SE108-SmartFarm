@@ -264,7 +264,7 @@ void main() {
   );
 
   testWidgets(
-    'hiển thị thông tin Zone và nội dung yêu cầu (thông số, dự toán, ghi chú, tóm tắt) trước khi gửi',
+    'Owner thấy dự toán và ghi chú trước khi gửi, ẩn danh sách thông số đo',
     (tester) async {
       await pumpScreen(tester);
       expect(find.text('1. Thông tin Zone'), findsOneWidget);
@@ -278,8 +278,9 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('2. Nội dung yêu cầu sẽ gửi'), findsOneWidget);
-      expect(find.text('Nhiệt độ'), findsWidgets);
-      expect(find.text('Độ ẩm đất'), findsWidgets);
+      expect(find.textContaining('Thông số cần đo'), findsNothing);
+      expect(find.text('Nhiệt độ'), findsNothing);
+      expect(find.text('Độ ẩm đất'), findsNothing);
       expect(find.textContaining('Thiết bị đề xuất & dự toán'), findsOneWidget);
       expect(find.text('3. Tóm tắt trước khi gửi'), findsOneWidget);
       expect(find.textContaining('Lưu kèm yêu cầu:'), findsOneWidget);

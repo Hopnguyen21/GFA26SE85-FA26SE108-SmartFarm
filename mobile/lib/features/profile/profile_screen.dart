@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/farm_provider.dart';
@@ -479,7 +480,7 @@ class ProfileScreen extends StatelessWidget {
 
                   // Role & Permissions – chỉ hiện switcher trong chế độ DEMO (khi chưa đăng nhập bằng tài khoản thật)
                   // Khi đăng nhập bằng JWT token thật thì role được xác thực bởi server và không cho đổi
-                  if (!ApiService.isAuthenticated) ...[
+                  if (!kReleaseMode && !ApiService.isAuthenticated) ...[
                     _buildSectionHeader('VAI TRÒ & PHÂN QUYỀN'),
                     const SizedBox(height: 10),
                     Container(
@@ -605,97 +606,6 @@ class ProfileScreen extends StatelessWidget {
                   const SizedBox(height: 10),
                   _buildMenuItems(context, provider),
 
-                  const SizedBox(height: 16),
-
-                  // App version
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFECFDF5),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(
-                                Icons.eco,
-                                color: Color(0xFF10B981),
-                                size: 22,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'SmartFarm Mobile',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  Text(
-                                    'FA26SE108 • Capstone 2026',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: Color(0xFF64748B),
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF0F9FF),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: const Text(
-                                'v1.0.0',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF0284C7),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        const Divider(height: 1),
-                        const SizedBox(height: 12),
-                        const Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            _TechChip('Flutter 3.x'),
-                            _TechChip('Provider'),
-                            _TechChip('LoRa SX1278'),
-                            _TechChip('MQTT Broker'),
-                            _TechChip('TimescaleDB'),
-                            _TechChip('Gemini AI'),
-                            _TechChip('VietGAP'),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-
                   const SizedBox(height: 20),
 
                   // Logout
@@ -727,33 +637,6 @@ class ProfileScreen extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _TechChip extends StatelessWidget {
-  final String label;
-  const _TechChip(this.label);
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0B5E56).withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: const Color(0xFF0B5E56).withValues(alpha: 0.12),
-        ),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: Color(0xFF0B5E56),
-        ),
       ),
     );
   }

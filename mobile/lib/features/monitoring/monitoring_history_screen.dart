@@ -265,7 +265,7 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
             ),
             Text(
               '6 thông số vi khí hậu & ngưỡng an toàn cây trồng',
-              style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+              style: TextStyle(fontSize: 11, color: Color(0xFFD5E5E7)),
             ),
           ],
         ),
@@ -372,9 +372,11 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                     Expanded(
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String?>(
-                          value: _selectedDeviceId != null &&
+                          value:
+                              _selectedDeviceId != null &&
                                   _zoneDevices.any(
-                                    (d) => '${d['deviceId']}' == _selectedDeviceId,
+                                    (d) =>
+                                        '${d['deviceId']}' == _selectedDeviceId,
                                   )
                               ? _selectedDeviceId
                               : null,
@@ -590,10 +592,13 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                                 color: Color(0xFF64748B),
                               ),
                             )
-                          : Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          : Wrap(
+                              spacing: 16,
+                              runSpacing: 8,
+                              alignment: WrapAlignment.spaceAround,
                               children: [
                                 Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Container(
                                       width: 12,
@@ -611,6 +616,7 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                                   ],
                                 ),
                                 Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Container(
                                       width: 12,
@@ -637,159 +643,160 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                       height: 220,
                       child: RepaintBoundary(
                         child: LineChart(
-                        LineChartData(
-                          lineTouchData: LineTouchData(
-                            enabled: true,
-                            handleBuiltInTouches: true,
-                            touchTooltipData: LineTouchTooltipData(
-                              getTooltipColor: (_) => const Color(0xFF0F172A),
-                              tooltipBorderRadius: BorderRadius.circular(8),
-                              tooltipPadding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              getTooltipItems: (touchedSpots) {
-                                return touchedSpots.map((spot) {
-                                  final idx = spot.spotIndex;
-                                  final timeStr =
-                                      (idx >= 0 && idx < currentLabels.length)
-                                      ? currentLabels[idx]
-                                      : '';
-                                  return LineTooltipItem(
-                                    '${timeStr.isNotEmpty ? '$timeStr\n' : ''}${spot.y}$unit',
-                                    const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
-                                    ),
-                                  );
-                                }).toList();
-                              },
-                            ),
-                          ),
-                          gridData: FlGridData(
-                            show: true,
-                            drawVerticalLine: false,
-                            horizontalInterval: yInterval,
-                            getDrawingHorizontalLine: (value) {
-                              return const FlLine(
-                                color: Color(0xFFF1F5F9),
-                                strokeWidth: 1,
-                              );
-                            },
-                          ),
-                          extraLinesData: ExtraLinesData(
-                            horizontalLines: [
-                              if (minTarget != null && maxTarget != null) ...[
-                                HorizontalLine(
-                                  y: minTarget,
-                                  color: const Color(
-                                    0xFFE11D48,
-                                  ).withValues(alpha: 0.5),
-                                  strokeWidth: 1,
-                                  dashArray: [4, 4],
+                          LineChartData(
+                            lineTouchData: LineTouchData(
+                              enabled: true,
+                              handleBuiltInTouches: true,
+                              touchTooltipData: LineTouchTooltipData(
+                                getTooltipColor: (_) => const Color(0xFF0F172A),
+                                tooltipBorderRadius: BorderRadius.circular(8),
+                                tooltipPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
                                 ),
-                                HorizontalLine(
-                                  y: maxTarget,
-                                  color: const Color(
-                                    0xFFE11D48,
-                                  ).withValues(alpha: 0.5),
-                                  strokeWidth: 1,
-                                  dashArray: [4, 4],
-                                ),
-                              ],
-                            ],
-                          ),
-                          titlesData: FlTitlesData(
-                            rightTitles: const AxisTitles(
-                              sideTitles: SideTitles(showTitles: false),
-                            ),
-                            topTitles: const AxisTitles(
-                              sideTitles: SideTitles(showTitles: false),
-                            ),
-                            leftTitles: AxisTitles(
-                              sideTitles: SideTitles(
-                                showTitles: true,
-                                reservedSize: _selectedMetric == 'LIGHT'
-                                    ? 44
-                                    : 32,
-                                interval: yInterval,
-                                getTitlesWidget: (value, meta) {
-                                  if (value > maxY || value < minY) {
-                                    return const SizedBox();
-                                  }
-                                  final label =
-                                      (_selectedMetric == 'PH' ||
-                                          _selectedMetric == 'EC')
-                                      ? value.toStringAsFixed(1)
-                                      : value.toInt().toString();
-                                  return Text(
-                                    label,
-                                    style: const TextStyle(
-                                      fontSize: 10,
-                                      color: Color(0xFF94A3B8),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                            bottomTitles: AxisTitles(
-                              sideTitles: SideTitles(
-                                showTitles: true,
-                                interval: currentLabels.length > 8
-                                    ? (currentLabels.length / 5)
-                                          .ceil()
-                                          .toDouble()
-                                    : 2,
-                                getTitlesWidget: (value, meta) {
-                                  int idx = value.toInt();
-                                  if (idx >= 0 && idx < currentLabels.length) {
-                                    return Padding(
-                                      padding: const EdgeInsets.only(top: 6),
-                                      child: Text(
-                                        currentLabels[idx],
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: Color(0xFF94A3B8),
-                                        ),
+                                getTooltipItems: (touchedSpots) {
+                                  return touchedSpots.map((spot) {
+                                    final idx = spot.spotIndex;
+                                    final timeStr =
+                                        (idx >= 0 && idx < currentLabels.length)
+                                        ? currentLabels[idx]
+                                        : '';
+                                    return LineTooltipItem(
+                                      '${timeStr.isNotEmpty ? '$timeStr\n' : ''}${spot.y}$unit',
+                                      const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
                                       ),
                                     );
-                                  }
-                                  return const SizedBox();
+                                  }).toList();
                                 },
                               ),
                             ),
-                          ),
-                          borderData: FlBorderData(show: false),
-                          minX: 0,
-                          maxX: currentData.length > 1
-                              ? (currentData.length - 1).toDouble()
-                              : 1.0,
-                          minY: minY,
-                          maxY: maxY,
-                          lineBarsData: [
-                            LineChartBarData(
-                              spots: List.generate(
-                                currentData.length,
-                                (i) => FlSpot(i.toDouble(), currentData[i]),
+                            gridData: FlGridData(
+                              show: true,
+                              drawVerticalLine: false,
+                              horizontalInterval: yInterval,
+                              getDrawingHorizontalLine: (value) {
+                                return const FlLine(
+                                  color: Color(0xFFF1F5F9),
+                                  strokeWidth: 1,
+                                );
+                              },
+                            ),
+                            extraLinesData: ExtraLinesData(
+                              horizontalLines: [
+                                if (minTarget != null && maxTarget != null) ...[
+                                  HorizontalLine(
+                                    y: minTarget,
+                                    color: const Color(
+                                      0xFFE11D48,
+                                    ).withValues(alpha: 0.5),
+                                    strokeWidth: 1,
+                                    dashArray: [4, 4],
+                                  ),
+                                  HorizontalLine(
+                                    y: maxTarget,
+                                    color: const Color(
+                                      0xFFE11D48,
+                                    ).withValues(alpha: 0.5),
+                                    strokeWidth: 1,
+                                    dashArray: [4, 4],
+                                  ),
+                                ],
+                              ],
+                            ),
+                            titlesData: FlTitlesData(
+                              rightTitles: const AxisTitles(
+                                sideTitles: SideTitles(showTitles: false),
                               ),
-                              isCurved: true,
-                              color: chartColor,
-                              barWidth: 2.5,
-                              isStrokeCapRound: true,
-                              dotData: FlDotData(
-                                show: currentData.length == 1,
+                              topTitles: const AxisTitles(
+                                sideTitles: SideTitles(showTitles: false),
                               ),
-                              belowBarData: BarAreaData(
-                                show: true,
-                                color: chartColor.withValues(alpha: 0.1),
+                              leftTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: _selectedMetric == 'LIGHT'
+                                      ? 44
+                                      : 32,
+                                  interval: yInterval,
+                                  getTitlesWidget: (value, meta) {
+                                    if (value > maxY || value < minY) {
+                                      return const SizedBox();
+                                    }
+                                    final label =
+                                        (_selectedMetric == 'PH' ||
+                                            _selectedMetric == 'EC')
+                                        ? value.toStringAsFixed(1)
+                                        : value.toInt().toString();
+                                    return Text(
+                                      label,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        color: Color(0xFF64748B),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              bottomTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  interval: currentLabels.length > 8
+                                      ? (currentLabels.length / 5)
+                                            .ceil()
+                                            .toDouble()
+                                      : 2,
+                                  getTitlesWidget: (value, meta) {
+                                    int idx = value.toInt();
+                                    if (idx >= 0 &&
+                                        idx < currentLabels.length) {
+                                      return Padding(
+                                        padding: const EdgeInsets.only(top: 6),
+                                        child: Text(
+                                          currentLabels[idx],
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    return const SizedBox();
+                                  },
+                                ),
                               ),
                             ),
-                          ],
+                            borderData: FlBorderData(show: false),
+                            minX: 0,
+                            maxX: currentData.length > 1
+                                ? (currentData.length - 1).toDouble()
+                                : 1.0,
+                            minY: minY,
+                            maxY: maxY,
+                            lineBarsData: [
+                              LineChartBarData(
+                                spots: List.generate(
+                                  currentData.length,
+                                  (i) => FlSpot(i.toDouble(), currentData[i]),
+                                ),
+                                isCurved: true,
+                                color: chartColor,
+                                barWidth: 2.5,
+                                isStrokeCapRound: true,
+                                dotData: FlDotData(
+                                  show: currentData.length == 1,
+                                ),
+                                belowBarData: BarAreaData(
+                                  show: true,
+                                  color: chartColor.withValues(alpha: 0.1),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
                   ],
                 ),
               ),
@@ -821,19 +828,23 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                           color: Color(0xFF047857),
                         ),
                         SizedBox(width: 6),
-                        Text(
-                          'Tổng quan thống kê trong khoảng thời gian',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                            color: Color(0xFF0F172A),
+                        Expanded(
+                          child: Text(
+                            'Tổng quan thống kê trong khoảng thời gian',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              color: Color(0xFF0F172A),
+                            ),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.spaceAround,
                       children: [
                         _buildStatItem(
                           'Cao nhất',

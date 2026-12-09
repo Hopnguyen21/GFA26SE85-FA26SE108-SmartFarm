@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/models/iot_deployment.dart';
-import '../../core/models/models.dart' show BusinessParameters, ZoneModel;
+import '../../core/models/models.dart'
+    show BusinessParameters, ZoneModel, displayDeviceStatus;
 import '../../core/services/api_service.dart';
 import '../../core/services/gps_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -755,7 +756,7 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
   static const _tileFallback =
       'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}';
   bool _tileFailed = false;
-  static const _webGreen = Color(0xFF119653);
+  static const _webGreen = Color(0xFF047857);
 
   String _mapType = 'satellite';
   bool? _mqtt; // null = chưa kiểm tra / không đọc được
@@ -1197,7 +1198,7 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
               ),
             ),
             _mqtt == true
-                ? _pill('MQTT ONLINE', const Color(0xFF047857), Colors.white)
+                ? _pill('MQTT TRỰC TUYẾN', const Color(0xFF047857), Colors.white)
                 : _pill(
                     'CHƯA KẾT NỐI',
                     const Color(0xFFE2E8F0),
@@ -2648,7 +2649,7 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
                   child: FilledButton.icon(
                     onPressed: (_saving || !_hasUnsaved) ? null : _save,
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF10B981),
+                      backgroundColor: const Color(0xFF047857),
                       foregroundColor: const Color(0xFF020617),
                     ),
                     icon: const Icon(Icons.check_circle, size: 18),
@@ -2971,7 +2972,7 @@ class _GatewayDialogState extends State<_GatewayDialog> {
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Text(
-                  'Serial: ${g['gatewaySerial'] ?? '—'}\nMAC: ${g['macAddress'] ?? '—'}\nTrạng thái: ${g['status'] ?? '—'}\nLast seen: ${g['lastSeenAtUtc'] ?? '—'}\nVị trí: Ngoài Zone',
+                  'Serial: ${g['gatewaySerial'] ?? '—'}\nMAC: ${g['macAddress'] ?? '—'}\nTrạng thái: ${displayDeviceStatus('${g['status'] ?? ''}')}\nLần cuối kết nối: ${g['lastSeenAtUtc'] ?? '—'}\nVị trí: Ngoài Zone',
                   style: const TextStyle(fontSize: 12, height: 1.45),
                 ),
               ),

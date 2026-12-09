@@ -104,6 +104,33 @@ abstract final class FarmApi {
   }
 
   // ─── 6. Latest Telemetry ─────────────────────────────────────────────
+  /// Giải mã payload của `GET /zones/{id}/telemetry/latest` sang map số đo cho `FarmProvider`.
+  static Map<String, double>? parseLatestTelemetryMap(
+    Map<String, dynamic> data,
+  ) {
+    final metrics = data['metrics'] as List<dynamic>?;
+    if (metrics == null) return null;
+    final result = <String, double>{
+      '__hasFreshTelemetry': data['hasFreshTelemetry'] == true ? 1.0 : 0.0,
+    };
+    for (var m in metrics) {
+      if (m is! Map || m['isFresh'] != true || m['value'] is! num) continue;
+      final rawCode = m['parameterCode']?.toString() ?? '';
+      final code = rawCode.replaceAll('_', '').toLowerCase();
+      final key = switch (code) {
+        'temperature' => 'TEMPERATURE',
+        'soilmoisture' => 'SOILMOISTURE',
+        'airhumidity' => 'AIRHUMIDITY',
+        'light' || 'lightintensity' => 'LIGHTINTENSITY',
+        'ph' || 'soilph' => 'PH',
+        'ec' || 'soilec' => 'EC',
+        _ => rawCode.toUpperCase(),
+      };
+      result[key] = (m['value'] as num).toDouble();
+    }
+    return result;
+  }
+
   static Future<Map<String, double>?> getLatestTelemetry(String zoneId) async {
     try {
       final resp = await ApiService._getWithAuth(
@@ -111,29 +138,8 @@ abstract final class FarmApi {
       );
       if (resp != null && resp.statusCode == 200) {
         final data = jsonDecode(utf8.decode(resp.bodyBytes));
-        final metrics = data['metrics'] as List<dynamic>?;
-        if (metrics != null) {
-          final result = <String, double>{
-            '__hasFreshTelemetry': data['hasFreshTelemetry'] == true
-                ? 1.0
-                : 0.0,
-          };
-          for (var m in metrics) {
-            if (m['isFresh'] != true || m['value'] is! num) continue;
-            final rawCode = m['parameterCode']?.toString() ?? '';
-            final code = rawCode.replaceAll('_', '').toLowerCase();
-            final key = switch (code) {
-              'temperature' => 'TEMPERATURE',
-              'soilmoisture' => 'SOILMOISTURE',
-              'airhumidity' => 'AIRHUMIDITY',
-              'light' || 'lightintensity' => 'LIGHTINTENSITY',
-              'ph' || 'soilph' => 'PH',
-              'ec' || 'soilec' => 'EC',
-              _ => rawCode.toUpperCase(),
-            };
-            result[key] = (m['value'] as num).toDouble();
-          }
-          return result;
+        if (data is Map<String, dynamic>) {
+          return parseLatestTelemetryMap(data);
         }
       }
     } catch (_) {}
@@ -492,6 +498,7 @@ abstract final class FarmApi {
     required String name,
     required double areaM2,
     required Map<String, dynamic> boundaryGeoJson,
+    String? soilType,
     double? latitude,
     double? longitude,
   }) async {
@@ -501,6 +508,7 @@ abstract final class FarmApi {
         'name': name,
         'areaM2': areaM2,
         'boundaryGeoJson': boundaryGeoJson,
+        'soilType': ?soilType,
         'latitude': ?latitude,
         'longitude': ?longitude,
       },

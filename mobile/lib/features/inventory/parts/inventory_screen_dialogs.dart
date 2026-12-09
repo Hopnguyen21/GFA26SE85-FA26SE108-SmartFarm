@@ -185,7 +185,7 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF10B981),
+                    backgroundColor: const Color(0xFF047857),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
@@ -426,7 +426,7 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
                         style: TextStyle(fontWeight: FontWeight.bold),
                       ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF10B981),
+                        backgroundColor: const Color(0xFF047857),
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
@@ -551,8 +551,15 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
                       final code = item['stockInCode']?.toString() ?? 'PNK';
                       final supplier =
                           item['supplierName']?.toString() ?? 'Nội bộ';
-                      final status =
+                      final rawStatus =
                           item['statusText']?.toString() ?? 'Đã hoàn thành';
+                      final status = switch (rawStatus.trim().toLowerCase()) {
+                        'completed' => 'Đã hoàn thành',
+                        'pending' => 'Đang chờ',
+                        'cancelled' || 'canceled' => 'Đã hủy',
+                        'draft' => 'Nháp',
+                        _ => rawStatus,
+                      };
                       final totalAmount =
                           (item['totalAmount'] as num?)?.toDouble() ?? 0;
                       final details = (item['details'] as List?) ?? [];

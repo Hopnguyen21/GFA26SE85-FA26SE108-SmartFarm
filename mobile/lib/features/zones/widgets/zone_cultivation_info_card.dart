@@ -65,9 +65,12 @@ class _ZoneCultivationInfoCardState extends State<ZoneCultivationInfoCard> {
     }
   }
 
+  int _loadSeq = 0;
+
   Future<void> _load() async {
     final zoneId = widget.zone.zoneId;
-    final profileId = widget.zone.growthProfileId;
+    final seq = ++_loadSeq;
+    final directProfileId = widget.zone.growthProfileId;
     setState(() {
       _loading = true;
       _profileError = null;
@@ -75,7 +78,7 @@ class _ZoneCultivationInfoCardState extends State<ZoneCultivationInfoCard> {
     });
     // Mỗi nguồn tải độc lập: một nguồn lỗi không làm mất nguồn còn lại.
     final results = await Future.wait<Object?>([
-      if (profileId != null)
+      if (directProfileId != null)
         CropApi.getGrowthProfiles()
             .then<Object?>((v) => v)
             .catchError((Object e) => e)
@@ -85,36 +88,56 @@ class _ZoneCultivationInfoCardState extends State<ZoneCultivationInfoCard> {
         zoneId: zoneId,
       ).then<Object?>((v) => v).catchError((Object e) => e),
     ]);
-    if (!mounted || widget.zone.zoneId != zoneId) return;
+    if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
+
+    Map<String, dynamic>? pickedSeason;
+    String? seasonError;
+    final s = results[1];
+    if (s is List<Map<String, dynamic>>) {
+      // Chỉ giữ vụ của đúng Zone này (API có thể trả thêm vụ của Zone khác).
+      final mine = [
+        for (final x in s)
+          if ('${x['zoneId'] ?? zoneId}'.toLowerCase() == zoneId.toLowerCase())
+            x,
+      ];
+      pickedSeason =
+          mine.where((x) => '${x['status']}' == 'InProgress').firstOrNull ??
+          mine.where((x) => '${x['status']}' == 'Planned').firstOrNull;
+    } else if (s != null) {
+      seasonError = _err(s);
+    }
+
+    final rawSeasonPid = '${pickedSeason?['growthProfileId'] ?? ''}'.trim();
+    final seasonProfileId =
+        rawSeasonPid.isEmpty || rawSeasonPid.toLowerCase() == 'null'
+        ? null
+        : rawSeasonPid;
+    final effectiveProfileId = directProfileId ?? seasonProfileId;
+
+    Object? p = results[0];
+    if (p == null && effectiveProfileId != null) {
+      p = await CropApi.getGrowthProfiles()
+          .then<Object?>((v) => v)
+          .catchError((Object e) => e);
+      if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
+    }
+
     setState(() {
-      final s = results[1];
-      _season = null;
-      if (s is List<Map<String, dynamic>>) {
-        // Chỉ giữ vụ của đúng Zone này (API có thể trả thêm vụ của Zone khác).
-        final mine = [
-          for (final x in s)
-            if ('${x['zoneId'] ?? zoneId}'.toLowerCase() ==
-                zoneId.toLowerCase())
-              x,
-        ];
-        _season =
-            mine.where((x) => '${x['status']}' == 'InProgress').firstOrNull ??
-            mine.where((x) => '${x['status']}' == 'Planned').firstOrNull;
-      } else if (s != null) {
-        _seasonError = _err(s);
-      }
-      final p = results[0];
+      _season = pickedSeason;
+      _seasonError = seasonError;
       _profile = null;
-      if (p is List<Map<String, dynamic>>) {
+      if (p is List<Map<String, dynamic>> && effectiveProfileId != null) {
         _profile = p
             .where(
               (x) =>
-                  '${x['profileId']}'.toLowerCase() == profileId!.toLowerCase(),
+                  '${x['profileId']}'.toLowerCase() ==
+                  effectiveProfileId.toLowerCase(),
             )
             .firstOrNull;
-        if (_profile == null)
+        if (_profile == null) {
           _profileError =
               'Không đọc được chi tiết hồ sơ (có thể hồ sơ không còn hiển thị).';
+        }
       } else if (p != null) {
         _profileError = _err(p);
       }
@@ -254,6 +277,22 @@ class _ZoneCultivationInfoCardState extends State<ZoneCultivationInfoCard> {
       'Cancelled': 'Đã hủy',
     };
 
+    final rawSeasonPid = '${season?['growthProfileId'] ?? ''}'.trim();
+    final seasonProfileId =
+        rawSeasonPid.isEmpty || rawSeasonPid.toLowerCase() == 'null'
+        ? null
+        : rawSeasonPid;
+    final hasAnyProfile =
+        zone.growthProfileId != null || seasonProfileId != null;
+    final profileFromSeasonOnly =
+        zone.growthProfileId == null && seasonProfileId != null;
+    final seasonProfileName = displayProfileNameOrNull(
+      '${season?['growthProfileName'] ?? ''}'.trim().isEmpty
+          ? null
+          : '${season!['growthProfileName']}',
+      zoneName: zone.name,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -267,10 +306,12 @@ class _ZoneCultivationInfoCardState extends State<ZoneCultivationInfoCard> {
           _row('Cây của Zone', displayCropName(zoneCrop)),
         ]),
         _section(
-          'HỒ SƠ CANH TÁC (gắn trực tiếp cho Zone)',
+          profileFromSeasonOnly
+              ? 'HỒ SƠ CANH TÁC (theo vụ của Zone)'
+              : 'HỒ SƠ CANH TÁC (gắn trực tiếp cho Zone)',
           Icons.menu_book_outlined,
           [
-            if (zone.growthProfileId == null)
+            if (!hasAnyProfile)
               const Text(
                 'Zone chưa gắn hồ sơ canh tác. Gắn hồ sơ không tạo vụ trồng; vụ trồng tạo riêng ở mục "Vụ trồng".',
                 style: TextStyle(fontSize: 12, color: _muted, height: 1.4),
@@ -284,7 +325,8 @@ class _ZoneCultivationInfoCardState extends State<ZoneCultivationInfoCard> {
                           : '${_profile!['name']}',
                       zoneName: zone.name,
                     ) ??
-                    zone.growthProfileName,
+                    zone.growthProfileName ??
+                    seasonProfileName,
               ),
               _row(
                 'Nguồn',

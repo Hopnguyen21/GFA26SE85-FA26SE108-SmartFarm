@@ -42,7 +42,7 @@ extension _ContractsDepreciationScreenStateAlertsTab
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Các hợp đồng còn dưới 30 ngày cần liên hệ khách hàng để tiến hành gia hạn hoặc chuẩn bị bàn giao.',
+                        'Các hợp đồng còn dưới ${BusinessParameters.active.contractExpiryWarningDays.round()} ngày cần liên hệ để tiến hành gia hạn hoặc chuẩn bị bàn giao.',
                         style: TextStyle(fontSize: 11, color: Colors.red[800]),
                       ),
                     ],
@@ -55,7 +55,7 @@ extension _ContractsDepreciationScreenStateAlertsTab
 
           if (_expiringAlerts.isEmpty)
             _buildEmptyState(
-              'Hiện tại không có hợp đồng nào sắp hết hạn trong 30 ngày tới.',
+              'Hiện tại không có hợp đồng nào sắp hết hạn trong ${BusinessParameters.active.contractExpiryWarningDays.round()} ngày tới.',
               Icons.check_circle_outline,
             )
           else

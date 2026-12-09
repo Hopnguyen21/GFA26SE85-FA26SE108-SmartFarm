@@ -303,7 +303,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Yêu cầu: Ít nhất 8 ký tự, có đủ chữ hoa (A-Z), chữ thường (a-z), chữ số (0-9) và ký tự đặc biệt (@#\\\$!...).',
+                  'Yêu cầu: Ít nhất 8 ký tự, có đủ chữ hoa (A-Z), chữ thường (a-z), chữ số (0-9) và ký tự đặc biệt (@#\$!...).',
                   style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
                 ),
 

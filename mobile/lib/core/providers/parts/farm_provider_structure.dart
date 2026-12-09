@@ -53,6 +53,7 @@ extension FarmProviderStructure on FarmProvider {
       _selectedZoneIndex = index;
       _notify();
       refreshCurrentZoneActuators();
+      unawaited(refreshZoneTelemetry(visible[index].zoneId));
     }
   }
 
@@ -201,10 +202,12 @@ extension FarmProviderStructure on FarmProvider {
     try {
       // KHÔNG tự sửa diện tích trang trại: nếu thửa đất vượt diện tích còn lại,
       // backend từ chối và người dùng thấy lỗi để tự quyết định.
+      final trimmedSoil = description.trim();
       final created = await FarmApi.createField(
         farmId: farmId,
         name: name,
         areaM2: areaM2,
+        soilType: trimmedSoil.isEmpty ? null : trimmedSoil,
         boundaryGeoJson: FarmApi.polygonGeoJson([
           for (final p in polygon) [p.latitude, p.longitude],
         ]),

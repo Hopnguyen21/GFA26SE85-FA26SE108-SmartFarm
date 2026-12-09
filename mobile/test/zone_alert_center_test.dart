@@ -249,7 +249,7 @@ void main() {
       );
       expect(find.text('TRUNG TÂM CẢNH BÁO NÔNG NGHIỆP'), findsOneWidget);
       expect(find.text('Tham số: Độ ẩm đất'), findsOneWidget);
-      expect(find.text('WARNING'), findsOneWidget);
+      expect(find.text('CẢNH BÁO'), findsOneWidget);
       expect(find.textContaining('[70 – 80] %'), findsOneWidget);
       expect(find.text('Thực tế: 50 %'), findsOneWidget);
       expect(find.text('⚡ ĐANG VI PHẠM'), findsOneWidget);
@@ -424,6 +424,7 @@ void main() {
       rulesStatus = 409;
       p = await pump(t);
       expect(find.byKey(const Key('rules_note')), findsOneWidget);
+      expect(find.textContaining('0 luật phù hợp'), findsNothing);
       expect(find.textContaining('no active Planting Season'), findsOneWidget);
       // vẫn xem được nhật ký
       expect(find.byKey(const Key('alert_log_title')), findsOneWidget);
@@ -535,7 +536,7 @@ void main() {
       await t.enterText(find.byKey(const Key('rule_cooldown')), '45');
       await t.tap(find.byKey(const Key('rule_severity')));
       await t.pumpAndSettle();
-      await t.tap(find.text('Nguy hiểm khẩn cấp (CRITICAL)').last);
+      await t.tap(find.text('Nguy hiểm khẩn cấp').last);
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('rule_save')));
       await t.pumpAndSettle();

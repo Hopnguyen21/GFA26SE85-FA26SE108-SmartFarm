@@ -16,7 +16,7 @@ part 'parts/ai_screen_context_banner.dart';
 part 'parts/ai_screen_messages.dart';
 part 'parts/ai_screen_widgets.dart';
 
-const Color _kAiGreen = Color(0xFF119653);
+const Color _kAiGreen = Color(0xFF047857);
 
 /// Trợ lý AI Nông học VietGAP của Owner: cùng bố cục và thao tác với web (`AIAssistantPage`).
 class AiAssistantScreen extends StatefulWidget {
@@ -27,8 +27,7 @@ class AiAssistantScreen extends StatefulWidget {
   State<AiAssistantScreen> createState() => _AiAssistantScreenState();
 }
 
-class _AiAssistantScreenState extends State<AiAssistantScreen>
-    with WidgetsBindingObserver {
+class _AiAssistantScreenState extends State<AiAssistantScreen> {
   /// Cho phép code trong các file part (extension) cập nhật state.
   void _rebuild(VoidCallback fn) => setState(fn);
 
@@ -89,6 +88,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final provider = Provider.of<FarmProvider>(context, listen: false);
+      if (provider.currentRole != 'OWNER') return;
       final requested = widget.initialZoneId;
       if (requested != null && requested.isNotEmpty) {
         provider.selectZoneById(requested);

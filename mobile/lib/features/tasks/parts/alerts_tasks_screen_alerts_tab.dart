@@ -669,6 +669,7 @@ class _AlertsTabViewState extends State<_AlertsTabView> {
         ),
         selected: active,
         selectedColor: const Color(0xFF0B5E56),
+        checkmarkColor: Colors.white,
         backgroundColor: Colors.white,
         side: BorderSide(
           color: active ? const Color(0xFF0B5E56) : const Color(0xFFE2E8F0),

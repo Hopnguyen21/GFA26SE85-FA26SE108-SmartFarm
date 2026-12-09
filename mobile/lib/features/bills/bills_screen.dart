@@ -9,7 +9,7 @@ import 'discount_codes_sheet.dart';
 import 'payos_payment_sheet.dart';
 import '../../core/utils/user_error.dart';
 
-const _kGreen = Color(0xFF119653);
+const _kGreen = Color(0xFF047857);
 
 const _statusFilters = <(String, String)>[
   ('ALL', 'Tất cả'),
@@ -61,7 +61,9 @@ String billDate(DateTime? d) => d == null
 /// Hóa đơn & thu phí theo hợp đồng Zone (như web `BillsPage`).
 /// Owner chỉ xem lịch sử; kỹ thuật viên tạo hóa đơn, thu tiền, hủy, sửa, xóa.
 class BillsScreen extends StatefulWidget {
-  const BillsScreen({super.key});
+  const BillsScreen({super.key, this.initialBillCode});
+
+  final String? initialBillCode;
 
   @override
   State<BillsScreen> createState() => _BillsScreenState();
@@ -74,7 +76,7 @@ class _BillsScreenState extends State<BillsScreen> {
   String? _error;
   String _status = 'ALL';
   String _contractId = 'ALL';
-  final _search = TextEditingController();
+  late final _search = TextEditingController(text: widget.initialBillCode);
 
   bool get _isManager =>
       context.read<FarmProvider>().currentRole == 'TECHNICIAN';
@@ -177,7 +179,7 @@ class _BillsScreenState extends State<BillsScreen> {
   Future<void> _create() async {
     if (_blockedByWrite()) return;
     final r = await showCreateBillDialog(context, _contracts);
-    if (r == null) return;
+    if (!mounted || r == null) return;
     await _act(
       () => BillApi.createFromContract(
         contractId: r.contractId,
@@ -193,7 +195,7 @@ class _BillsScreenState extends State<BillsScreen> {
   Future<bool> _collect(BillModel b) async {
     if (_blockedByWrite()) return false;
     final r = await showPaymentDialog(context, b);
-    if (r == null) return false;
+    if (!mounted || r == null) return false;
     return _act(
       () => BillApi.recordPayment(
         b.id,
@@ -207,7 +209,7 @@ class _BillsScreenState extends State<BillsScreen> {
 
   Future<bool> _edit(BillModel b) async {
     final r = await showEditBillDialog(context, b);
-    if (r == null) return false;
+    if (!mounted || r == null) return false;
     return _act(
       () => BillApi.update(
         b.id,
@@ -227,7 +229,7 @@ class _BillsScreenState extends State<BillsScreen> {
       message: 'Hóa đơn ${b.billCode} sẽ chuyển sang trạng thái Đã hủy.',
       action: 'Hủy hóa đơn',
     );
-    if (!ok) return false;
+    if (!mounted || !ok) return false;
     return _act(
       () => BillApi.updateStatus(
         b.id,
@@ -246,7 +248,7 @@ class _BillsScreenState extends State<BillsScreen> {
           'Hóa đơn ${b.billCode} sẽ bị xóa và không thể hoàn tác. Chỉ hóa đơn nháp hoặc đã hủy mới xóa được.',
       action: 'Xóa',
     );
-    if (!ok) return false;
+    if (!mounted || !ok) return false;
     return _act(() => BillApi.delete(b.id), 'Đã xóa hóa đơn.');
   }
 
@@ -383,6 +385,13 @@ class _BillsScreenState extends State<BillsScreen> {
               decoration: InputDecoration(
                 hintText: 'Tìm mã hóa đơn, mã hợp đồng, khách hàng...',
                 prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: _search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Xóa bộ lọc tìm kiếm',
+                        onPressed: () => setState(_search.clear),
+                        icon: const Icon(Icons.clear),
+                      ),
                 isDense: true,
                 filled: true,
                 fillColor: Colors.white,
@@ -438,6 +447,7 @@ class _BillsScreenState extends State<BillsScreen> {
                         ),
                         selected: _status == key,
                         selectedColor: _kGreen,
+                        checkmarkColor: Colors.white,
                         labelStyle: TextStyle(
                           color: _status == key
                               ? Colors.white
@@ -970,13 +980,13 @@ class _PayOSTransactionsSectionState extends State<_PayOSTransactionsSection> {
               final badgeBg = isPaid
                   ? const Color(0xFFECFDF5)
                   : (isPending
-                      ? const Color(0xFFFEF3C7)
-                      : const Color(0xFFF1F5F9));
+                        ? const Color(0xFFFEF3C7)
+                        : const Color(0xFFF1F5F9));
               final badgeFg = isPaid
                   ? const Color(0xFF047857)
                   : (isPending
-                      ? const Color(0xFFB45309)
-                      : const Color(0xFF64748B));
+                        ? const Color(0xFFB45309)
+                        : const Color(0xFF64748B));
               final statusText = payOSStatusLabel(tx.status);
               final timeStr = tx.createdAtUtc != null
                   ? '${tx.createdAtUtc!.toLocal().hour.toString().padLeft(2, '0')}:${tx.createdAtUtc!.toLocal().minute.toString().padLeft(2, '0')} ${tx.createdAtUtc!.toLocal().day}/${tx.createdAtUtc!.toLocal().month}/${tx.createdAtUtc!.toLocal().year}'

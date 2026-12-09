@@ -119,14 +119,13 @@ class EstimateSnapshotDialog extends StatelessWidget {
                     ),
                   ),
                   IconButton(
+                    tooltip: 'Đóng',
                     icon: const Icon(
                       Icons.close,
                       size: 20,
                       color: Color(0xFF64748B),
                     ),
                     onPressed: () => Navigator.of(context).pop(),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
                   ),
                 ],
               ),

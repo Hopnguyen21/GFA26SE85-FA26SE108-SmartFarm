@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../../core/models/models.dart';
+import '../../../core/providers/farm_provider.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/utils/json_utils.dart';
 import '../../../core/widgets/auto_refresh.dart';
@@ -123,6 +125,8 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
   String? _profileName;
   String? _loadedProfileId;
 
+  int _telemetryRequest = 0;
+  int _profileRequest = 0;
   String? _loadingZoneId; // Zone đang có lượt tải số đo chưa xong
   DateTime? _telemetryOkAt;
   int _telemetryMisses = 0;
@@ -166,11 +170,16 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
     final zoneId = widget.zone.zoneId;
     // Lượt chạy nền bỏ qua khi lượt trước của cùng Zone chưa xong (mạng chậm), tránh dồn yêu cầu.
     if (silent && _loadingZoneId == zoneId) return;
+    final request = ++_telemetryRequest;
     _loadingZoneId = zoneId;
     if (!silent) setState(() => _telemetryLoading = true);
     try {
       final json = await FarmApi.getZoneTelemetry(zoneId);
-      if (!mounted || widget.zone.zoneId != zoneId) return;
+      if (!mounted || request != _telemetryRequest) return;
+      // Đồng bộ ngược trạng thái tín hiệu & số đo mới nhất về FarmProvider để Dashboard luôn khớp với Chi tiết Zone.
+      try {
+        context.read<FarmProvider>().syncZoneTelemetryFromRaw(zoneId, json);
+      } catch (_) {}
       setState(() {
         _telemetry = ZoneTelemetrySnapshot.fromJson(json);
         _telemetryError = null;
@@ -179,7 +188,7 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
         _telemetryMisses = 0;
       });
     } catch (e) {
-      if (!mounted || widget.zone.zoneId != zoneId) return;
+      if (!mounted || request != _telemetryRequest) return;
       setState(() {
         // Giữ số đo đã có nhưng báo lỗi làm mới; không coi là "mới nhất".
         _telemetryError = _err(e);
@@ -187,13 +196,30 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
         _telemetryMisses++;
       });
     } finally {
-      if (_loadingZoneId == zoneId) _loadingZoneId = null;
+      if (request == _telemetryRequest) _loadingZoneId = null;
     }
   }
 
   Future<void> _loadProfile() async {
-    final profileId = widget.zone.growthProfileId;
+    final request = ++_profileRequest;
+    var profileId = widget.zone.growthProfileId;
+    if (profileId == null && widget.zone.seasonStatus == 'InProgress') {
+      try {
+        final seasons = await CropApi.getPlantingSeasons(
+          zoneId: widget.zone.zoneId,
+        );
+        if (!mounted || request != _profileRequest) return;
+        final running = seasons
+            .where((s) => '${s['status']}' == 'InProgress')
+            .firstOrNull;
+        final rawPid = '${running?['growthProfileId'] ?? ''}'.trim();
+        if (rawPid.isNotEmpty && rawPid.toLowerCase() != 'null') {
+          profileId = rawPid;
+        }
+      } catch (_) {}
+    }
     if (profileId == null) {
+      if (!mounted || request != _profileRequest) return;
       setState(() {
         _stages = [];
         _profileName = null;
@@ -203,16 +229,24 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
       });
       return;
     }
+    final resolvedProfileId = profileId;
     setState(() {
       _profileLoading = true;
       _profileError = null;
+      if (_loadedProfileId != resolvedProfileId) {
+        _stages = [];
+        _profileName = null;
+        _loadedProfileId = null;
+      }
     });
     try {
       final all = await CropApi.getGrowthProfiles();
-      if (!mounted || widget.zone.growthProfileId != profileId) return;
+      if (!mounted || request != _profileRequest) return;
       final p = all
           .where(
-            (x) => '${x['profileId']}'.toLowerCase() == profileId.toLowerCase(),
+            (x) =>
+                '${x['profileId']}'.toLowerCase() ==
+                resolvedProfileId.toLowerCase(),
           )
           .firstOrNull;
       setState(() {
@@ -235,7 +269,7 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
         _profileLoading = false;
       });
     } catch (e) {
-      if (!mounted || widget.zone.growthProfileId != profileId) return;
+      if (!mounted || request != _profileRequest) return;
       setState(() {
         _profileError = _err(e);
         _profileLoading = false;
@@ -661,17 +695,18 @@ class _ZoneClimatePanelState extends State<ZoneClimatePanel> {
               letterSpacing: -0.5,
             ),
           ),
-          if (metric != null && !metric.isFresh) ...[
-            const SizedBox(height: 2),
-            Text(
-              'cũ · ${ageText(metric.capturedAtUtc, now) ?? 'không rõ thời điểm'}',
-              style: const TextStyle(
-                fontSize: 10.5,
-                color: _amber,
-                fontWeight: FontWeight.w600,
-              ),
+          const SizedBox(height: 2),
+          Text(
+            metric == null
+                ? 'Chưa nhận mẫu'
+                : 'Đo ${ageText(metric.capturedAtUtc, now) ?? 'không rõ thời điểm'}',
+            style: TextStyle(
+              fontSize: 11,
+              color: metric?.isFresh == false ? _amber : _muted,
             ),
-          ],
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           const SizedBox(height: 6),
           Text(
             threshold,

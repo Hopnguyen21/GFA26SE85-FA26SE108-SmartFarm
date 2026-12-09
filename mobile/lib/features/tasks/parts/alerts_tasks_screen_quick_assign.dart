@@ -295,8 +295,9 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                                     const Duration(days: 90),
                                   ),
                                 );
-                                if (picked != null)
+                                if (picked != null && modalCtx.mounted) {
                                   setModalState(() => dueDate = picked);
+                                }
                               },
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
@@ -364,7 +365,7 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                         flex: 2,
                         child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF10B981),
+                            backgroundColor: const Color(0xFF047857),
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             shape: RoundedRectangleBorder(

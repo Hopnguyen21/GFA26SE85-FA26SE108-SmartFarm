@@ -7,7 +7,9 @@ import '../../core/services/api_service.dart';
 import '../zones/zone_operations_screens.dart';
 import 'widgets/device_actions_sheet.dart' show promptText;
 import 'widgets/device_config_dialogs.dart';
+import '../../core/utils/profile_name.dart';
 import '../../core/utils/user_error.dart';
+import '../../core/widgets/dispose_later.dart';
 
 /// Công cụ kỹ thuật viên trước đây chỉ có trên Web: cấu hình gateway, cấu hình cảm biến node,
 /// xem cấu hình firmware, thử kết nối, cập nhật toạ độ node hàng loạt và kho linh kiện cá nhân.
@@ -92,9 +94,9 @@ class _TechnicianGatewayToolsScreenState
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           bottom: const TabBar(
-            indicatorColor: Color(0xFF10B981),
+            indicatorColor: Color(0xFF6EE7B7),
             labelColor: Colors.white,
-            unselectedLabelColor: Color(0xFF94A3B8),
+            unselectedLabelColor: Color(0xFFD5E5E7),
             indicatorWeight: 3,
             tabs: [
               Tab(text: 'Gateway / Node'),
@@ -339,7 +341,7 @@ class _GatewayCardState extends State<_GatewayCard> {
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: Text(
-                                  job.status,
+                                  displayDeviceStatus(job.status),
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
@@ -568,8 +570,10 @@ class _GatewayCardState extends State<_GatewayCard> {
                           ? selected.add(d.deviceId)
                           : selected.remove(d.deviceId),
                     ),
-                    title: Text('${d.hardwareAddress} · ${d.deviceType}'),
-                    subtitle: Text(d.status),
+                    title: Text(
+                      '${d.hardwareAddress} · ${displayDeviceType(d.deviceType)}',
+                    ),
+                    subtitle: Text(displayDeviceStatus(d.status)),
                   ),
                 const SizedBox(height: 8),
                 FilledButton(
@@ -616,9 +620,7 @@ class _GatewayCardState extends State<_GatewayCard> {
         ),
       ),
     );
-    intervalC.dispose();
-    samplesC.dispose();
-    locC.dispose();
+    disposeControllersLater([intervalC, samplesC, locC]);
     if (saved == true && mounted) {
       _snack(context, 'Đã lưu cấu hình gateway.');
       await widget.onChanged();
@@ -660,7 +662,7 @@ class _GatewayCardState extends State<_GatewayCard> {
                   ),
                 ),
                 Text(
-                  b.gateway.status,
+                  displayDeviceStatus(b.gateway.status),
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
@@ -721,10 +723,13 @@ class _GatewayCardState extends State<_GatewayCard> {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.sensors, size: 18),
                 title: Text(
-                  '${d.hardwareAddress} · ${d.deviceType}',
+                  '${d.hardwareAddress} · ${displayDeviceType(d.deviceType)}',
                   style: const TextStyle(fontSize: 12),
                 ),
-                subtitle: Text(d.status, style: const TextStyle(fontSize: 11)),
+                subtitle: Text(
+                  displayDeviceStatus(d.status),
+                  style: const TextStyle(fontSize: 11),
+                ),
                 // Backend chỉ nhận cấu hình cảm biến cho SensorNode.
                 trailing: d.deviceType == 'SensorNode'
                     ? TextButton(

@@ -106,8 +106,8 @@ void main() {
         find.text('Nhà màng 01 · Nông trại CNC Lâm Đồng'),
         findsNWidgets(2),
       );
-      expect(find.textContaining('dự toán ~4.300.000 đ'), findsOneWidget);
-      expect(find.textContaining('Cần đo 2 thông số'), findsNWidgets(2));
+      expect(find.textContaining('Dự toán ~4.300.000 đ'), findsOneWidget);
+      expect(find.textContaining('Cần đo'), findsNothing);
       expect(find.byType(DropdownButtonFormField<String>), findsNothing);
       expect(find.textContaining('Chọn Zone'), findsNothing);
       expect(find.textContaining('Tạo bản nháp'), findsNothing);

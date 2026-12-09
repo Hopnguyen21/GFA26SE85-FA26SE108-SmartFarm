@@ -225,7 +225,9 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
       setState(() => _error = 'Hóa đơn này đã hoàn tất thanh toán.');
       return;
     }
-    final raw = parseMoney(_amountController.text);
+    final raw = widget.bill.isRenewal
+        ? widget.bill.remainingAmount
+        : parseMoney(_amountController.text);
     if (raw == null) {
       setState(
         () => _error =
@@ -549,6 +551,7 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
         const SizedBox(height: 6),
         TextField(
           controller: _amountController,
+          readOnly: widget.bill.isRenewal,
           keyboardType: TextInputType.number,
           style: const TextStyle(
             fontSize: 16,
@@ -570,26 +573,29 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
           ),
         ),
         const SizedBox(height: 4),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: () {
-              setState(() {
-                _amountController.text = widget.bill.remainingAmount
-                    .round()
-                    .toString();
-              });
-            },
-            child: Text(
-              'Thanh toán hết còn lại (${formatMoney(widget.bill.remainingAmount)})',
-              style: const TextStyle(
-                fontSize: 12,
-                color: Color(0xFF047857),
-                fontWeight: FontWeight.w600,
+        if (widget.bill.isRenewal)
+          const Text('Hóa đơn gia hạn thanh toán toàn bộ trong một lần.')
+        else
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () {
+                setState(() {
+                  _amountController.text = widget.bill.remainingAmount
+                      .round()
+                      .toString();
+                });
+              },
+              child: Text(
+                'Thanh toán hết còn lại (${formatMoney(widget.bill.remainingAmount)})',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF047857),
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
-        ),
 
         if (widget.bill.remainingAmount <= 0) ...[
           const SizedBox(height: 8),
@@ -722,13 +728,15 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
     // Lấy đúng nội dung ghi trong mã QR để người chuyển tay không ghi sai.
     final transferContent =
         vietQrTransferContent(qrPayload) ?? data.description;
-    final stale = _exceedsDebt(data.amount);
+    final stale =
+        _exceedsDebt(data.amount) ||
+        (widget.bill.isRenewal && data.amount < widget.bill.remainingAmount);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (stale)
           _noticeBox(
-            'Mã này đòi ${formatMoney(data.amount)} trong khi chỉ còn nợ ${formatMoney(widget.bill.remainingAmount)}. KHÔNG chuyển tiền: mở link PayOS, huỷ trên trang đó rồi bấm "Kiểm tra ngay".',
+            'Mã này đòi ${formatMoney(data.amount)} trong khi ${widget.bill.isRenewal ? 'cần trả đủ' : 'chỉ còn nợ'} ${formatMoney(widget.bill.remainingAmount)}. KHÔNG chuyển tiền: mở link PayOS, huỷ trên trang đó rồi bấm "Kiểm tra ngay".',
             icon: Icons.warning_amber_rounded,
           )
         else
@@ -1038,6 +1046,8 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
 
   /// Bước 3: Thông báo thanh toán thành công
   Widget _buildSuccessView() {
+    final paid = _paymentData?.amount ?? widget.bill.amount;
+    final hasRemaining = paid < widget.bill.remainingAmount;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 24),
       child: Column(
@@ -1056,9 +1066,11 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
             ),
           ),
           const SizedBox(height: 14),
-          const Text(
-            'Thanh toán thành công qua PayOS!',
-            style: TextStyle(
+          Text(
+            hasRemaining
+                ? 'Đã ghi nhận thanh toán một phần'
+                : 'Thanh toán thành công qua PayOS',
+            style: const TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.bold,
               color: Color(0xFF0F172A),
@@ -1067,10 +1079,18 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
           ),
           const SizedBox(height: 6),
           Text(
-            'Đã ghi nhận số tiền ${formatMoney(_paymentData?.amount ?? widget.bill.amount)} vào Hóa đơn #${widget.bill.billCode}.',
+            'Đã ghi nhận ${formatMoney(paid)} vào hóa đơn #${widget.bill.billCode}.',
             style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
             textAlign: TextAlign.center,
           ),
+          if (hasRemaining)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Xem số tiền còn phải trả trên hóa đơn.',
+                textAlign: TextAlign.center,
+              ),
+            ),
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,

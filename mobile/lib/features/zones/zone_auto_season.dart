@@ -13,8 +13,11 @@ String autoSeasonDate(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 /// Ngày kết thúc dự kiến sớm nhất hợp lệ cho một ngày bắt đầu.
-DateTime minSeasonEnd(DateTime start) =>
-    DateTime(start.year, start.month, start.day + minSeasonDays);
+DateTime minSeasonEnd(DateTime start, {int profileDays = 0}) => DateTime(
+  start.year,
+  start.month,
+  start.day + (profileDays > minSeasonDays ? profileDays : minSeasonDays),
+);
 
 /// Payload tạo vụ trồng kèm Zone vừa tạo, dùng đúng hồ sơ đã gắn cho Zone.
 /// Bỏ trống [name]/[startDate]/[expectedEndDate] thì dùng mặc định: `Vụ <cây> <năm>`, hôm nay, sau [autoSeasonDays] ngày.

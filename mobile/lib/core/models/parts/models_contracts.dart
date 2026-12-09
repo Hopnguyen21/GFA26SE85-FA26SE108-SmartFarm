@@ -42,6 +42,7 @@ class ZoneContractModel {
   final String? parentContractId;
   final String? parentContractNumber;
   final String? contractPackageName;
+  final String? contractPackageId;
   final bool isCustomPackage;
   final String contractNumber;
   final String? cropType;
@@ -73,6 +74,7 @@ class ZoneContractModel {
     this.parentContractId,
     this.parentContractNumber,
     this.contractPackageName,
+    this.contractPackageId,
     this.isCustomPackage = false,
     required this.contractNumber,
     this.cropType,
@@ -130,9 +132,17 @@ class ZoneContractModel {
   bool isLapsed({DateTime? now}) =>
       !isInEffect(now: now) && (status == 'Expired' || isActive);
 
-  /// Sắp hết hạn: chỉ tính hợp đồng đang chạy còn 0–30 ngày (không tính đã tái ký / chấm dứt / hết hạn).
+  bool get canRenewPackage =>
+      (contractPackageId?.isNotEmpty == true ||
+          contractPackageName?.isNotEmpty == true) &&
+      (isInEffect() || isLapsed());
+
+  /// Sắp hết hạn: chỉ tính hợp đồng đang chạy còn 0–N ngày theo cấu hình server (không tính đã tái ký / chấm dứt / hết hạn).
   bool get isExpiringSoon =>
-      isActive && daysRemaining >= 0 && daysRemaining <= 30;
+      isActive &&
+      daysRemaining >= 0 &&
+      daysRemaining <=
+          BusinessParameters.active.contractExpiryWarningDays.round();
 
   factory ZoneContractModel.fromJson(Map<String, dynamic> json) {
     var rawRenewals = json['renewals'];
@@ -172,6 +182,7 @@ class ZoneContractModel {
       parentContractId: json['parentContractId']?.toString(),
       parentContractNumber: json['parentContractNumber']?.toString(),
       contractPackageName: json['contractPackageName']?.toString(),
+      contractPackageId: json['contractPackageId']?.toString(),
       isCustomPackage: json['isCustomPackage'] == true,
       contractNumber: json['contractNumber']?.toString() ?? '',
       cropType: json['cropType']?.toString(),
@@ -382,12 +393,14 @@ class BusinessParameters {
   final double rainGuardThresholdPercent;
   final double repeatPurchaseDiscountPercent;
   final double renewalDiscountPercent;
+  final double contractExpiryWarningDays;
 
   const BusinessParameters({
     required this.depositPercent,
     required this.rainGuardThresholdPercent,
     required this.repeatPurchaseDiscountPercent,
     required this.renewalDiscountPercent,
+    this.contractExpiryWarningDays = 30,
   });
 
   /// Chỉ dùng khi chưa tải xong hoặc server không trả lời; khớp giá trị mặc định ở backend.
@@ -396,6 +409,7 @@ class BusinessParameters {
     rainGuardThresholdPercent: 70,
     repeatPurchaseDiscountPercent: 15,
     renewalDiscountPercent: 10,
+    contractExpiryWarningDays: 30,
   );
 
   /// Giá trị hiện hành dùng cho nhãn / tính nhanh ở các nơi không giữ store API (logic thuần); [BusinessParametersStore.refresh] cập nhật.
@@ -415,6 +429,9 @@ class BusinessParameters {
         renewalDiscountPercent:
             (json['renewalDiscountPercent'] as num?)?.toDouble() ??
             fallback.renewalDiscountPercent,
+        contractExpiryWarningDays:
+            (json['contractExpiryWarningDays'] as num?)?.toDouble() ??
+            fallback.contractExpiryWarningDays,
       );
 
   /// Phần trăm còn lại sau tạm ứng (nghiệm thu).
@@ -434,6 +451,8 @@ class BusinessParameters {
 
 /// Hóa đơn thu phí theo hợp đồng Zone.
 class BillModel {
+  static final _renewalCode = RegExp(r'^GH-[0-9]{6}-[0-9A-F]{6}$');
+  final bool isRenewal;
   final String id;
   final String billCode;
   final String contractId;
@@ -453,6 +472,7 @@ class BillModel {
   final String createdByName;
 
   const BillModel({
+    this.isRenewal = false,
     required this.id,
     required this.billCode,
     required this.contractId,
@@ -481,6 +501,7 @@ class BillModel {
 
   factory BillModel.fromJson(Map<String, dynamic> j) {
     double d(dynamic v) => (v as num?)?.toDouble() ?? 0;
+    final billCode = j['billCode']?.toString() ?? '';
     final rawStatus = j['status'];
     final status = rawStatus is int
         ? (rawStatus >= 0 && rawStatus < _statusByIndex.length
@@ -488,8 +509,9 @@ class BillModel {
               : 'Draft')
         : (rawStatus?.toString() ?? 'Draft');
     return BillModel(
+      isRenewal: _renewalCode.hasMatch(billCode),
       id: j['id']?.toString() ?? '',
-      billCode: j['billCode']?.toString() ?? '',
+      billCode: billCode,
       contractId: j['contractId']?.toString() ?? '',
       contractNumber: j['contractNumber']?.toString() ?? '',
       lesseeName: j['lesseeName']?.toString() ?? '',

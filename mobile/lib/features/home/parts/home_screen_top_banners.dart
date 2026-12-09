@@ -108,7 +108,7 @@ extension _HomeScreenTopBanners on HomeScreen {
                       ),
                       child: Text(
                         farmProvider.currentZone.telemetryIsFresh
-                            ? 'LoRa Live'
+                            ? 'LoRa trực tiếp'
                             : 'Mất tín hiệu',
                         style: TextStyle(
                           color: farmProvider.currentZone.telemetryIsFresh
