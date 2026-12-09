@@ -73,6 +73,11 @@ class ApiService {
     'app.smartfarm.vn',
   };
 
+  static const String _deploymentBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://160.191.50.86',
+  );
+
   /// Base URL mặc định theo môi trường
   static String get defaultBaseUrl {
     if (kReleaseMode) {
@@ -82,12 +87,7 @@ class ApiService {
       );
       return envUrl;
     }
-    // Debug / Development
-    if (kIsWeb || !Platform.isAndroid) {
-      return 'http://localhost:5144';
-    } else {
-      return 'http://10.0.2.2:5144';
-    }
+    return _deploymentBaseUrl;
   }
 
   // Base URL hiện tại
@@ -175,13 +175,25 @@ class ApiService {
 
   static const _debugBaseUrlKey = 'debug_backend_url';
 
+  static bool _isLocalHost(String url) {
+    final host = Uri.tryParse(url.trim())?.host.toLowerCase();
+    return host == 'localhost' || host == '127.0.0.1' || host == '10.0.2.2';
+  }
+
   static Future<void> loadDebugBaseUrl() async {
     if (kReleaseMode) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       final saved =
           prefs.getString(_debugBaseUrlKey) ?? prefs.getString('base_url');
-      if (saved != null) setBaseUrl(saved);
+      if (saved != null && !_isLocalHost(saved)) {
+        setBaseUrl(saved);
+      } else {
+        _baseUrl = defaultBaseUrl;
+        if (saved != null) {
+          await prefs.remove(_debugBaseUrlKey);
+        }
+      }
     } catch (_) {
       _baseUrl = defaultBaseUrl;
     }

@@ -77,66 +77,24 @@ void main() {
     }, () => MockClient(handler));
   }
 
-  testWidgets('chuyển Deployment rồi trở lại Local đổi đúng máy chủ', (
-    tester,
-  ) async {
-    ApiService.setBaseUrl(ApiService.defaultBaseUrl);
-    addTearDown(() => ApiService.setBaseUrl(ApiService.defaultBaseUrl));
-    await pumpLogin(tester);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Deployment'));
-    await tester.pumpAndSettle();
-    expect(ApiService.baseUrl, 'http://160.191.50.86');
-    expect(loginPosts, isEmpty);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Local'));
-    await tester.pumpAndSettle();
-    expect(ApiService.baseUrl, ApiService.defaultBaseUrl);
-    await tester.enterText(find.byType(TextField).first, 'owner@example.test');
-    await tester.ensureVisible(find.text('Đăng nhập ngay'));
-    await tester.tap(find.text('Đăng nhập ngay'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Vui lòng nhập lại mật khẩu sau khi đổi máy chủ.'),
-      findsOneWidget,
-    );
-    expect(loginPosts, isEmpty);
-  });
-
-  testWidgets('chuyển Deployment rồi quay lại Local giữ nguyên URL Local đã lưu', (
-    tester,
-  ) async {
-    ApiService.setBaseUrl('http://127.0.0.1:5144');
-    addTearDown(() => ApiService.setBaseUrl(ApiService.defaultBaseUrl));
-    await pumpLogin(tester);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Deployment'));
-    await tester.pumpAndSettle();
-    expect(ApiService.baseUrl, 'http://160.191.50.86');
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Local'));
-    await tester.pumpAndSettle();
-    expect(ApiService.baseUrl, 'http://127.0.0.1:5144');
-  });
-
-  testWidgets('sửa URL máy chủ rồi đăng nhập yêu cầu nhập lại mật khẩu', (
-    tester,
-  ) async {
-    ApiService.setBaseUrl(ApiService.defaultBaseUrl);
-    addTearDown(() => ApiService.setBaseUrl(ApiService.defaultBaseUrl));
-    await pumpLogin(tester);
-    await tester.tap(find.textContaining('Cấu hình địa chỉ máy chủ'));
-    await tester.pumpAndSettle();
-    final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), 'owner@example.test');
-    await tester.enterText(fields.at(1), 'example-password');
-    await tester.enterText(fields.at(2), 'http://127.0.0.1:5145');
-    await tester.tap(find.text('Đăng nhập ngay'));
-    await tester.pumpAndSettle();
-    expect(ApiService.baseUrl, 'http://127.0.0.1:5145');
-    expect(tester.widget<TextField>(fields.at(1)).controller!.text, isEmpty);
-    expect(
-      find.text('Vui lòng nhập lại mật khẩu sau khi đổi máy chủ.'),
-      findsOneWidget,
-    );
-    expect(loginPosts, isEmpty);
-  });
+  testWidgets(
+    'mặc định dùng máy chủ Deployment và ẩn mục chọn Local / tài khoản demo',
+    (tester) async {
+      ApiService.setBaseUrl(ApiService.defaultBaseUrl);
+      addTearDown(() => ApiService.setBaseUrl(ApiService.defaultBaseUrl));
+      expect(ApiService.defaultBaseUrl, 'http://160.191.50.86');
+      await pumpLogin(tester);
+      expect(find.widgetWithText(ChoiceChip, 'Local'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'Deployment'), findsNothing);
+      expect(find.textContaining('Cấu hình địa chỉ máy chủ'), findsNothing);
+      expect(find.textContaining('CHUYỂN NHANH VAI TRÒ'), findsNothing);
+      final fields = tester
+          .widgetList<TextField>(find.byType(TextField))
+          .toList();
+      expect(fields[0].controller!.text, isEmpty);
+      expect(fields[1].controller!.text, isEmpty);
+    },
+  );
   testWidgets('đăng nhập: bố cục và chữ như web', (tester) async {
     await pumpLogin(tester);
     expect(find.text('SmartFarm SaaS'), findsOneWidget);
