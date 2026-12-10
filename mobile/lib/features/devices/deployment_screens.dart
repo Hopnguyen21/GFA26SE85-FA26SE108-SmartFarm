@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/models/iot_deployment.dart';
 import '../../core/models/models.dart'
-    show BusinessParameters, displayDeviceStatus;
+    show BusinessParameters, displayDeviceStatus, displayDeviceType;
 import '../../core/services/api_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/paging.dart';
@@ -78,8 +78,8 @@ Widget _statusChip(String status) => Container(
 );
 
 PreferredSizeWidget _appBar(String title, {List<Widget>? actions}) => AppBar(
-  backgroundColor: const Color(0xFF0B5E56),
-  foregroundColor: Colors.white,
+  backgroundColor: AppColors.farmCanvas,
+  foregroundColor: AppColors.ink,
   title: Text(
     title,
     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),

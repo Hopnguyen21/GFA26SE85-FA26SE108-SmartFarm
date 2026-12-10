@@ -11,6 +11,7 @@ import 'package:smartfarm_mobile/features/alerts/alert_rules_logic.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = null;
+  ApiService.baseUrl = 'http://localhost:5144';
   for (final acc in [
     ['OWNER', 'owner@smartfarm.demo'],
     ['FARMER', 'farmer@smartfarm.demo'],
@@ -18,20 +19,31 @@ void main() {
     test('alert API thật ${acc[0]}', () async {
       SharedPreferences.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
-      expect(await ApiService.login(acc[1], 'Demo@12345'), isNotNull);
-      // Không cứng mã Zone (mã thay đổi theo từng cơ sở dữ liệu): lấy Zone đầu tiên mà tài khoản này truy cập được.
+      await ApiService.login(acc[1], 'Demo@12345');
+      expect(ApiService.isAuthenticated, isTrue, reason: 'Đăng nhập local');
       final provider = FarmProvider()..switchRole(acc[0]);
       await provider.fetchFromApi();
-      final zone = provider.allZones.firstOrNull?.zoneId;
+      final zones = provider.allZones
+          .map((zone) => zone.zoneId)
+          .where((id) => id.isNotEmpty)
+          .toSet();
       provider.dispose();
-      if (zone == null) {
-        markTestSkipped('Tài khoản ${acc[0]} chưa có Zone nào trong cơ sở dữ liệu này.');
+      if (zones.isEmpty) {
+        markTestSkipped(
+          'Tài khoản ${acc[0]} chưa có Zone nào trong cơ sở dữ liệu này.',
+        );
         return;
       }
-      final rules = await AlertApi.getRules(zone);
-      final alerts = await AlertApi.getZoneAlerts(zone);
+      final rules = <Map<String, dynamic>>[];
+      final alerts = <Map<String, dynamic>>[];
+      for (final zone in zones) {
+        rules.addAll(await AlertApi.getRules(zone));
+        alerts.addAll(await AlertApi.getZoneAlerts(zone));
+      }
       // ignore: avoid_print
-      print('${acc[0]}: ${rules.length} quy tắc, ${alerts.length} cảnh báo');
+      print(
+        '${acc[0]}: ${zones.length} Zone, ${rules.length} quy tắc, ${alerts.length} cảnh báo',
+      );
       for (final r in rules) {
         expect(
           canonicalParameter('${r['parameterCode']}'),
@@ -51,7 +63,26 @@ void main() {
         expect(a['observedValue'], isA<num>());
         expect(DateTime.tryParse('${a['createdAtUtc']}'), isNotNull);
       }
+      final openAlert = alerts
+          .where((alert) => alert['status'] == 'Open')
+          .firstOrNull;
+      if (openAlert != null) {
+        final alertId = openAlert['alertId'] as String;
+        final alertZoneId = openAlert['zoneId'] as String;
+        await expectLater(
+          AlertApi.resolve(alertId, actionTaken: ''),
+          throwsA(isA<Exception>()),
+        );
+        final refreshed = await AlertApi.getZoneAlerts(alertZoneId);
+        expect(
+          refreshed.firstWhere(
+            (alert) => alert['alertId'] == alertId,
+          )['status'],
+          'Open',
+        );
+      }
       // Farmer không được tạo quy tắc (403) và lỗi backend được báo ra đúng
+      final zone = zones.first;
       if (acc[0] == 'FARMER') {
         await expectLater(
           AlertApi.createRule(

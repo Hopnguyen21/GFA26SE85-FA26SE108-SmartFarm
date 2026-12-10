@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import '../../core/widgets/state_views.dart';
 import 'package:latlong2/latlong.dart';
@@ -26,9 +27,9 @@ class FarmsManagementScreen extends StatelessWidget {
     final provider = Provider.of<FarmProvider>(context);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
+        backgroundColor: AppColors.farmCanvas,
         elevation: 0,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -38,19 +39,19 @@ class FarmsManagementScreen extends StatelessWidget {
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: AppColors.ink,
               ),
             ),
             Text(
               'Hệ thống quản lý nông trại & khu vực canh tác',
-              style: TextStyle(fontSize: 11, color: Color(0xFFD5E5E7)),
+              style: TextStyle(fontSize: 11, color: AppColors.ink),
             ),
           ],
         ),
         actions: [
           if (provider.currentRole == 'OWNER') ...[
             IconButton(
-              icon: const Icon(Icons.assignment_outlined, color: Colors.white),
+              icon: const Icon(Icons.assignment_outlined, color: AppColors.ink),
               tooltip: 'Hợp đồng Zone & Khấu hao',
               onPressed: () => Navigator.push(
                 context,
@@ -60,7 +61,7 @@ class FarmsManagementScreen extends StatelessWidget {
               ),
             ),
             IconButton(
-              icon: const Icon(Icons.people_alt_outlined, color: Colors.white),
+              icon: const Icon(Icons.people_alt_outlined, color: AppColors.ink),
               tooltip: 'Quản lý Nông dân & Nhân sự',
               onPressed: () => Navigator.push(
                 context,
@@ -484,19 +485,6 @@ class FarmsManagementScreen extends StatelessWidget {
           ],
         ),
       ),
-      floatingActionButton: provider.currentRole == 'OWNER'
-          ? FloatingActionButton.extended(
-              onPressed: () =>
-                  CropProfilesScreen.showCreateZone(context, provider),
-              backgroundColor: const Color(0xFF0B5E56),
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.add_home_work_outlined, size: 20),
-              label: const Text(
-                'Tạo Zone',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-              ),
-            )
-          : null,
     );
   }
 }

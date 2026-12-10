@@ -63,11 +63,42 @@ void main() {
   };
   var askCode = 201;
   var askDelay = Duration.zero;
+  var conversationDelay = Duration.zero;
   List<Map<String, dynamic>>? zoneDevices;
   var actuatorType = 'IrrigationPump';
 
   Future<http.Response> handler(http.Request r) async {
     final p = r.url.path;
+    if (p == '/api/v1/zones/z1/ai/conversations') {
+      return r.method == 'POST'
+          ? _json({'id': 'new-chat'}, 201)
+          : _json([
+              {'id': 'saved-chat', 'title': 'Vụ cà chua'},
+            ]);
+    }
+    if (p == '/api/v1/zones/z1/ai/conversations/saved-chat') {
+      if (r.method == 'DELETE') {
+        posts.add({'path': p, 'method': 'DELETE'});
+        return http.Response('', 204);
+      }
+      if (conversationDelay > Duration.zero) {
+        await Future<void>.delayed(conversationDelay);
+      }
+      return _json({
+        'recommendations': [
+          {
+            'question': 'Câu hỏi thứ nhất',
+            'summary': 'Phản hồi thứ nhất',
+            'createdAtUtc': '2026-12-01T01:01:00Z',
+          },
+          {
+            'question': 'Câu hỏi thứ hai',
+            'summary': 'Phản hồi thứ hai',
+            'createdAtUtc': '2026-12-01T01:00:00Z',
+          },
+        ],
+      });
+    }
     if (p == '/api/v1/zones/z1/ai/context') {
       return _json({
         'zoneName': 'Zone 1',
@@ -84,6 +115,12 @@ void main() {
             'value': 41.5,
             'unit': '%',
             'isFresh': true,
+          },
+          {
+            'parameterCode': 'Ec',
+            'value': 1.4,
+            'unit': 'mS/cm',
+            'isFresh': false,
           },
         ],
         'requirements': [
@@ -152,6 +189,7 @@ void main() {
     logStatus = 'Acknowledged';
     askCode = 201;
     askDelay = Duration.zero;
+    conversationDelay = Duration.zero;
     zoneDevices = null;
     actuatorType = 'IrrigationPump';
   });
@@ -294,7 +332,7 @@ void main() {
   testWidgets(
     'bối cảnh AI: số trạm đo chỉ đếm node cảm biến trong zoneDevices',
     (t) async {
-      const rest = '1 thông số vi khí hậu · 🌤️ Thời tiết';
+      const rest = '1 thông số có số đo mới · Thời tiết';
       zoneDevices = [
         {'deviceType': 'SensorNode'},
         {'deviceType': 'ActuatorNode'},
@@ -376,7 +414,7 @@ void main() {
       // Mã GUID kỹ thuật bị loại khỏi nội dung hiển thị.
       expect(find.textContaining(_guid), findsNothing);
       // Hàng đợi có 1 khuyến nghị.
-      expect(find.text('Hàng đợi Duyệt Khuyến nghị'), findsOneWidget);
+      expect(find.text('Khuyến nghị cần duyệt'), findsOneWidget);
       expect(find.text('1'), findsOneWidget);
       // Gợi ý nhanh luôn hiện.
       expect(find.text('Gợi ý nhanh:'), findsOneWidget);
@@ -557,7 +595,7 @@ void main() {
       await t.pump();
       expect(find.text('Bật Quạt thông gió mái · cổng 2'), findsOneWidget);
 
-      await t.tap(find.text('Hàng đợi Duyệt Khuyến nghị'));
+      await t.tap(find.text('Khuyến nghị cần duyệt'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 300));
       expect(
@@ -617,7 +655,7 @@ void main() {
     await run(t, (p) async {
       expect(find.text('ĐỀ XUẤT GIẢI PHÁP'), findsOneWidget);
       expect(find.textContaining('Tin cậy'), findsNothing);
-      await t.tap(find.text('Hàng đợi Duyệt Khuyến nghị'));
+      await t.tap(find.text('Khuyến nghị cần duyệt'));
       await t.pump();
       expect(find.textContaining('Tin cậy'), findsNothing);
       expect(t.takeException(), isNull);
@@ -631,6 +669,75 @@ void main() {
     await run(t, (p) async {
       expect(find.text('Khuyến nghị đã hết hạn'), findsOneWidget);
       expect(find.textContaining('(15p)'), findsNothing);
+    });
+  });
+
+  testWidgets('mở hội thoại theo đúng thứ tự API và gửi đúng hội thoại mới', (
+    t,
+  ) async {
+    history.add({
+      'conversationId': 'archived-chat',
+      'question': 'Câu hỏi đã ẩn',
+      'summary': 'Nội dung hội thoại đã ẩn',
+    });
+    await run(t, (p) async {
+      expect(
+        p.chatMessages.any((message) => message.text == 'Câu hỏi đã ẩn'),
+        isFalse,
+      );
+      Future<void> choose(String action) async {
+        await t.tap(find.byTooltip('Hội thoại AI'));
+        await t.pumpAndSettle();
+        await t.tap(find.text(action));
+        await t.pumpAndSettle();
+      }
+
+      await choose('Lịch sử hội thoại');
+      await t.tap(find.text('Vụ cà chua'));
+      await t.pumpAndSettle();
+      expect(p.chatMessages.where((m) => m.isUser).map((m) => m.text), [
+        'Câu hỏi thứ nhất',
+        'Câu hỏi thứ hai',
+      ]);
+      await choose('Xóa lịch sử Zone');
+      await t.tap(find.text('Xác nhận xóa'));
+      await t.pumpAndSettle();
+      expect(
+        posts.any(
+          (r) =>
+              r['path'].toString().endsWith('/saved-chat') &&
+              r['method'] == 'DELETE',
+        ),
+        isTrue,
+      );
+
+      await choose('Cuộc trò chuyện mới');
+      await t.enterText(find.byType(TextField), 'Bắt đầu hội thoại mới');
+      await t.testTextInput.receiveAction(TextInputAction.send);
+      await t.pumpAndSettle();
+      expect(posts.last['conversationId'], 'new-chat');
+    });
+  });
+
+  testWidgets('lịch sử trả về muộn không ghi đè hội thoại mới', (t) async {
+    conversationDelay = const Duration(seconds: 3);
+    await run(t, (p) async {
+      await t.tap(find.byTooltip('Hội thoại AI'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Lịch sử hội thoại'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Vụ cà chua'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      await t.tap(find.byTooltip('Hội thoại AI'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      await t.tap(find.text('Cuộc trò chuyện mới'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pump(const Duration(seconds: 3));
+      await t.pumpAndSettle();
+      expect(p.chatMessages.where((m) => m.isUser), isEmpty);
     });
   });
 
@@ -721,6 +828,34 @@ void main() {
     });
   });
 
+  testWidgets('gửi lỗi giữ lại câu hỏi để gửi lại mà không lặp tin', (t) async {
+    await run(t, (provider) async {
+      const question = 'Độ ẩm đất mới nhất là bao nhiêu?';
+      askCode = 503;
+      final input = find.byType(TextField);
+      await t.enterText(input, question);
+      await t.testTextInput.receiveAction(TextInputAction.send);
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(input).controller!.text, question);
+      expect(
+        provider.chatMessages.where(
+          (message) => message.isUser && message.text == question,
+        ),
+        isEmpty,
+      );
+      askCode = 200;
+      await t.tap(find.widgetWithText(FilledButton, 'Gửi'));
+      await t.pumpAndSettle();
+      expect(
+        provider.chatMessages.where(
+          (message) => message.isUser && message.text == question,
+        ),
+        hasLength(1),
+      );
+      expect(t.widget<TextField>(input).controller!.text, isEmpty);
+    });
+  });
+
   testWidgets('tài liệu VietGAP tham chiếu mở ra trích đoạn', (t) async {
     await run(t, (p) async {
       expect(find.text('Tài liệu VietGAP tham chiếu (1):'), findsOneWidget);
@@ -753,9 +888,9 @@ void main() {
         );
         await t.pump();
         await t.pump(const Duration(milliseconds: 50));
-        await t.tap(find.text('Hàng đợi Duyệt Khuyến nghị'));
+        await t.tap(find.text('Khuyến nghị cần duyệt'));
         await t.pump();
-        await t.tap(find.textContaining('thông số vi khí hậu'));
+        await t.tap(find.textContaining('thông số có số đo mới'));
         await t.pump();
         expect(t.takeException(), isNull);
         await t.pumpWidget(const SizedBox());
@@ -782,7 +917,7 @@ void main() {
         );
         await t.pump();
         await t.pump(const Duration(milliseconds: 50));
-        await t.tap(find.text('Hàng đợi Duyệt Khuyến nghị'));
+        await t.tap(find.text('Khuyến nghị cần duyệt'));
         await t.pump();
         final card = find.ancestor(
           of: find.text('Chưa có khuyến nghị mới cần duyệt'),
@@ -810,7 +945,7 @@ void main() {
         );
         expect(sz(find.byType(ActionChip)).height, greaterThanOrEqualTo(44));
         for (final label in [
-          'Hàng đợi Duyệt Khuyến nghị',
+          'Khuyến nghị cần duyệt',
           'Tài liệu VietGAP tham chiếu (1):',
         ]) {
           final tile = find.ancestor(

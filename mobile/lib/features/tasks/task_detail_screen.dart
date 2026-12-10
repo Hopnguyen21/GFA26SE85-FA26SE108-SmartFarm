@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -46,10 +47,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         .where((t) => t.taskId.toLowerCase() == wanted)
         .firstOrNull;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         title: const Text(
           'Chi tiết công việc',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),

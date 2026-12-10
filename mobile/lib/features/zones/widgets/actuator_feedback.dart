@@ -11,15 +11,18 @@ Future<bool> toggleActuatorWithFeedback(
   String actuatorId, {
   int? durationMinutes,
   bool confirm = true,
+  bool? forceTurnOn,
+  bool overrideActiveSchedules = false,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   final act = provider.actuators
       .where((a) => a.actuatorId == actuatorId)
       .firstOrNull;
   var minutes = durationMinutes;
-  bool? confirmedTurnOn;
+  bool? confirmedTurnOn = forceTurnOn;
   if (confirm && act != null) {
-    final turnOn = !act.mayBeRunning;
+    final isStarting = act.pendingAction?.toLowerCase() == 'turnon';
+    final turnOn = forceTurnOn ?? (isStarting ? false : !act.mayBeRunning);
     final picked = await showActuatorCommandDialog(
       context,
       actuator: act,
@@ -37,6 +40,7 @@ Future<bool> toggleActuatorWithFeedback(
     actuatorId,
     durationMinutes: minutes,
     turnOn: confirmedTurnOn,
+    overrideActiveSchedules: overrideActiveSchedules,
   );
   // Nếu có lệnh tự động (lịch/AutoRule) đang chạy và người dùng đang BẬT thủ công,
   // hỏi xác nhận để thực hiện Manual Preemption an toàn (overrideActiveSchedules: true).

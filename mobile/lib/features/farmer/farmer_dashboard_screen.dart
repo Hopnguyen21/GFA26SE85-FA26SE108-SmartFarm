@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -77,12 +78,23 @@ class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
     FarmProvider provider,
   ) async {
     final id = '${inv['id'] ?? ''}';
-    if (id.isEmpty) return;
+    if (id.isEmpty || _loadingInvitations) return;
     setState(() => _loadingInvitations = true);
     try {
       await AccountApi.respondInvitation(id, true);
-      await ApiService.refreshToken();
-      await provider.fetchFromApi();
+      var synced = false;
+      try {
+        if (await ApiService.refreshToken() && mounted) {
+          await provider.fetchFromApi(force: true);
+          synced = provider.syncError == null;
+        }
+      } catch (_) {
+        // Backend đã chấp nhận lời mời; lỗi đồng bộ không đảo kết quả này.
+      }
+      if (!mounted) return;
+      setState(
+        () => _pendingInvitations.removeWhere((item) => '${item['id']}' == id),
+      );
       await _checkInvitations();
       if (!mounted) return;
       AppHaptics.success();
@@ -99,7 +111,9 @@ class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Đã tham gia trang trại "${inv['farmName'] ?? 'mới'}" thành công!',
+                  synced
+                      ? 'Đã tham gia trang trại "${inv['farmName'] ?? 'mới'}" thành công!'
+                      : 'Đã tham gia trang trại, nhưng app chưa đồng bộ được phiên. Hãy tải lại hoặc đăng nhập lại.',
                 ),
               ),
             ],
@@ -308,7 +322,7 @@ class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
     final pendingTasks = tasks.where((t) => _myStatus(t) == 'Pending').toList();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       body: provider.isLoadingApi && zones.isEmpty && tasks.isEmpty
           ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),

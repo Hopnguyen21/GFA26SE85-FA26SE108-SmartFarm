@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -85,18 +86,18 @@ class _TechnicianGatewayToolsScreenState
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: AppColors.farmCanvas,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF0B5E56),
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.farmCanvas,
+          foregroundColor: AppColors.ink,
           title: const Text(
             'Gateway, Node & Linh kiện',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           bottom: const TabBar(
-            indicatorColor: Color(0xFF6EE7B7),
-            labelColor: Colors.white,
-            unselectedLabelColor: Color(0xFFD5E5E7),
+            indicatorColor: AppColors.ink,
+            labelColor: AppColors.ink,
+            unselectedLabelColor: AppColors.textMuted,
             indicatorWeight: 3,
             tabs: [
               Tab(text: 'Gateway / Node'),
@@ -117,10 +118,7 @@ class _TechnicianGatewayToolsScreenState
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          _err(snap.error!),
-                          textAlign: TextAlign.center,
-                        ),
+                        Text(_err(snap.error!), textAlign: TextAlign.center),
                         TextButton(
                           onPressed: _reload,
                           child: const Text('Thử lại'),

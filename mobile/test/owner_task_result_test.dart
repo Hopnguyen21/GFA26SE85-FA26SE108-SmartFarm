@@ -332,6 +332,22 @@ void main() {
       provider.removeListener(count);
       await finish(tester);
     });
+
+    testWidgets('lần tải mới cập nhật liên kết Zone dù tên không đổi', (
+      tester,
+    ) async {
+      _server['f1'] = [
+        {..._taskJson(), 'zoneId': 'z-old', 'zoneName': 'Cùng tên'},
+      ];
+      await pump(tester, const Scaffold(body: TasksTabView()));
+      expect(provider.tasks.single.zoneId, 'z-old');
+      _server['f1'] = [
+        {..._taskJson(), 'zoneId': 'z-new', 'zoneName': 'Cùng tên'},
+      ];
+      expect(await provider.refreshTasks(), isNull);
+      expect(provider.tasks.single.zoneId, 'z-new');
+      await finish(tester);
+    });
   });
 
   testWidgets('ảnh thu nhỏ chỉ giới hạn một chiều khi giải mã', (tester) async {

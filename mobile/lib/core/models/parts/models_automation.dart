@@ -152,6 +152,7 @@ class AutomationRuleModel {
     Map<String, dynamic> json, {
     String? actuatorName,
     String defaultZoneName = 'Khu đất',
+    String? defaultZoneId,
   }) {
     return AutomationRuleModel(
       ruleId: json['ruleId']?.toString() ?? '',
@@ -182,7 +183,7 @@ class AutomationRuleModel {
           ((json['durationSeconds'] as num?)?.toInt() ?? 0) ~/ 60,
       priority: ((json['priority'] as num?)?.toInt() ?? 1).clamp(1, 100),
       isActive: json['isActive'] == true,
-      zoneId: json['zoneId']?.toString(),
+      zoneId: defaultZoneId ?? json['zoneId']?.toString(),
       raw: json,
     );
   }

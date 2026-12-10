@@ -40,7 +40,9 @@ class _ZoneDepreciationSectionState extends State<ZoneDepreciationSection> {
         .toList();
   }
 
-  void _refresh() => setState(() => _records = _load());
+  void _refresh() => setState(() {
+    _records = _load();
+  });
 
   Future<void> _openManagement() async {
     await Navigator.push<void>(

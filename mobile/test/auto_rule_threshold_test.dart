@@ -14,6 +14,15 @@ import 'package:smartfarm_mobile/features/irrigation/schedules_automation_screen
 /// Form tạo AutoRule: số ngưỡng đang hiện trong ô phải đúng là số được gửi đi.
 void main() {
   late List<Map<String, dynamic>> posts;
+  final actuators = [
+    for (final type in ['PUMP', 'FAN'])
+      {
+        'actuatorId': 'act-$type',
+        'zoneId': 'z1',
+        'name': type,
+        'actuatorType': type,
+      },
+  ];
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -23,6 +32,9 @@ void main() {
         if (r.method == 'POST') {
           posts.add(jsonDecode(r.body) as Map<String, dynamic>);
           return http.Response('{}', 201);
+        }
+        if (r.url.path == '/api/v1/zones/z1/actuators') {
+          return http.Response(jsonEncode(actuators), 200);
         }
         return http.Response('[]', 200);
       }),
@@ -72,15 +84,7 @@ void main() {
         fieldId: 'field-1',
       ),
     ]);
-    p.setActuatorsForTesting([
-      for (final type in ['PUMP', 'FAN'])
-        ActuatorModel.fromJson({
-          'actuatorId': 'act-$type',
-          'zoneId': 'z1',
-          'name': type,
-          'actuatorType': type,
-        }),
-    ]);
+    p.setActuatorsForTesting(actuators.map(ActuatorModel.fromJson).toList());
     await t.pumpWidget(
       ChangeNotifierProvider.value(
         value: p,
@@ -105,8 +109,10 @@ void main() {
   }
 
   Future<void> submit(WidgetTester t) async {
-    await t.tap(find.text('Kích hoạt luật tự động'));
-    await t.pump(const Duration(milliseconds: 200));
+    final button = find.text('Kích hoạt luật tự động');
+    await t.ensureVisible(button);
+    await t.tap(button);
+    await t.pumpAndSettle();
   }
 
   Future<void> close(WidgetTester t, FarmProvider p) async {
@@ -136,6 +142,7 @@ void main() {
     }
 
     await submit(t);
+    expect(posts, hasLength(1));
     expect(posts.single['parameterCode'], 'Temperature');
     expect(posts.single['threshold'], 30);
     expect(posts.single['operator'], 'GreaterThan');

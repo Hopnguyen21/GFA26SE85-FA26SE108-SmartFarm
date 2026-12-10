@@ -216,8 +216,7 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
         : null;
     final hasOutdoorWeather = weather != null;
 
-    final deltaTemp =
-        (hasOutdoorWeather && outTemp != null && inTemp != null)
+    final deltaTemp = (hasOutdoorWeather && outTemp != null && inTemp != null)
         ? (inTemp - outTemp)
         : null;
     final deltaHumidity =
@@ -581,10 +580,14 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
         (farm == null || (farm.latitude == 0 && farm.longitude == 0))
         ? null
         : LatLng(farm.latitude, farm.longitude);
-    final fieldPolygon = provider.fields
+    final field = provider.fields
         .where((field) => field.fieldId == zone.fieldId)
-        .firstOrNull
-        ?.polygon;
+        .firstOrNull;
+    final fieldPolygon = field?.polygon;
+    final fieldName = field?.name.trim();
+    final parentLabel = fieldName != null && fieldName.isNotEmpty
+        ? fieldName
+        : zone.fieldName.trim();
     final center = savedPolygon.length >= 3
         ? LatLngBounds.fromPoints(savedPolygon).center
         : fieldPolygon != null && fieldPolygon.length >= 3
@@ -909,6 +912,13 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
 
           const SizedBox(height: 12),
 
+          if (parentLabel.isNotEmpty) ...[
+            Text(
+              'Thửa đất · $parentLabel',
+              style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+            ),
+            const SizedBox(height: 8),
+          ],
           // MiniGIS Map Picker embedded (chỉ khi có dữ liệu thật để hiển thị)
           if (center == null)
             Container(
@@ -951,10 +961,8 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
                     ? savedPolygon
                     : _defaultZoneBox(center),
                 parentPolygon: fieldPolygon,
-                parentAreaM2: provider.fields
-                    .where((field) => field.fieldId == zone.fieldId)
-                    .firstOrNull
-                    ?.areaM2,
+                parentAreaM2: field?.areaM2,
+                parentLabel: parentLabel.isEmpty ? null : parentLabel,
                 existingZones: _isEditingGis
                     ? [
                         for (final other in provider.allZones)

@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/farm_provider.dart';
@@ -156,18 +157,18 @@ class _Cf1ProgressScreenState extends State<Cf1ProgressScreen> {
   Widget build(BuildContext context) {
     final owner = context.watch<FarmProvider>().canManageFarmStructure;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
         title: const Text(
           'Tiến độ Thiết lập Trang trại',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
       ),
       body: !owner

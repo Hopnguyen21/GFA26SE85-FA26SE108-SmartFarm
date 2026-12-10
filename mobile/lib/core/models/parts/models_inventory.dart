@@ -8,7 +8,7 @@ class MaterialInventoryModel {
   final String farmId;
   final String materialName;
   final String code;
-  final String category; // 'FERTILIZER', 'SEED', 'PESTICIDE', 'EQUIPMENT'
+  final String category;
   final double quantity;
   final String unit;
   final double minimumStock;
@@ -40,7 +40,9 @@ class MaterialInventoryModel {
           'Seed' => 'SEED',
           'Fertilizer' => 'FERTILIZER',
           'Pesticide' => 'PESTICIDE',
-          _ => 'EQUIPMENT',
+          'Tool' => 'EQUIPMENT',
+          'GrowingMedium' => 'GROWING_MEDIUM',
+          _ => 'OTHER',
         },
         quantity: (json['quantityOnHand'] as num?)?.toDouble() ?? 0,
         unit: json['unit']?.toString() ?? '',

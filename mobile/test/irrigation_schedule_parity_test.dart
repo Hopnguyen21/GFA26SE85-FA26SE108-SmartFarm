@@ -263,7 +263,7 @@ void main() {
       await pumpCard(tester);
       expect(find.text('Bơm giọt A'), findsOneWidget);
       expect(find.textContaining(_pumpId), findsNothing);
-      expect(find.textContaining('Hoãn khi mưa ≥40%'), findsOneWidget);
+      expect(find.textContaining('Hoãn khi mưa'), findsNothing);
     });
 
     testWidgets('ca không gắn thiết bị, Zone chỉ có quạt: không gửi lệnh', (

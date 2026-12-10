@@ -789,7 +789,7 @@ extension _AiAssistantScreenStateMessages on _AiAssistantScreenState {
                     keyboardType: TextInputType.text,
                     textInputAction: TextInputAction.send,
                     decoration: InputDecoration(
-                      hintText: 'Hỏi AI về vi khí hậu, nước tưới, sâu bệnh...',
+                      hintText: 'Nhập câu hỏi cho AI…',
                       hintStyle: const TextStyle(
                         fontSize: 13,
                         color: Color(0xFF64748B),
@@ -821,49 +821,47 @@ extension _AiAssistantScreenStateMessages on _AiAssistantScreenState {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Tooltip(
-                  message: 'Gửi câu hỏi',
-                  child: SizedBox(
-                    height: 48,
-                    width: 48,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _kAiGreen,
-                        foregroundColor: Colors.white,
-                        shape: const CircleBorder(),
-                        padding: EdgeInsets.zero,
-                      ),
-                      onPressed: _isTyping
-                          ? null
-                          : () => _sendMessage(provider, _controller.text),
-                      child: const Icon(Icons.send_rounded, size: 20),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _controller,
+                  builder: (context, draft, _) => FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _kAiGreen,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(52, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
+                    onPressed: _isTyping || draft.text.trim().isEmpty
+                        ? null
+                        : () => _sendMessage(provider, draft.text),
+                    child: const Text('Gửi'),
+                  ),
+                ),
+              ],
+            ),
+            if (MediaQuery.viewInsetsOf(context).bottom == 0)
+              const SizedBox(height: 6),
+            if (MediaQuery.viewInsetsOf(context).bottom == 0)
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(top: 2),
+                    child: Icon(
+                      Icons.lock_outline,
+                      size: 11,
+                      color: Color(0xFF047857),
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            const Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: EdgeInsets.only(top: 2),
-                  child: Icon(
-                    Icons.lock_outline,
-                    size: 11,
-                    color: Color(0xFF047857),
+                  SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      'Chỉ gửi thông tin kỹ thuật. Tránh gửi dữ liệu cá nhân.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    ),
                   ),
-                ),
-                SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    'Bảo mật dữ liệu: AI chỉ xử lý thông số kỹ thuật Zone & thời tiết vùng. Vui lòng không gửi số điện thoại, thông tin liên hệ hoặc hợp đồng.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                  ),
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
         ),
       ),

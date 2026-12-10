@@ -569,10 +569,18 @@ class _ZoneIrrigationPanelState extends State<ZoneIrrigationPanel> {
         result: result,
       );
       // HTTP 202 chỉ nghĩa là đã lưu/đã gửi: chỉ báo "đã bật" khi gateway ACK.
+      final failedStatusVi = switch (result.status.toLowerCase()) {
+        'failed' => 'Thất bại',
+        'timedout' || 'timeout' => 'Hết thời gian phản hồi',
+        'expired' => 'Lệnh đã hết hạn',
+        'rejected' => 'Bị từ chối',
+        'cancelled' || 'canceled' => 'Đã hủy',
+        _ => result.status,
+      };
       setState(() {
         _message = result.failed
-            ? 'Gateway không thực hiện được lệnh (${result.status})'
-                  '${result.errorMessage?.isNotEmpty == true ? ': ${result.errorMessage}' : '.'}'
+            ? 'Gateway không thực hiện được lệnh ($failedStatusVi)'
+                  '${result.errorMessage?.isNotEmpty == true ? ': ${friendlyActuatorCommandError(userFacingError(result.errorMessage!))}' : '.'}'
             : result.acknowledged
             ? 'Gateway đã xác nhận BẬT rơ-le cho lịch "${s.name}". Tự ngắt an toàn sau $mins phút (BR-SAFE-01).'
             : 'Đã gửi lệnh BẬT rơ-le cho lịch "${s.name}", đang chờ gateway xác nhận. Tự ngắt an toàn sau $mins phút (BR-SAFE-01).';

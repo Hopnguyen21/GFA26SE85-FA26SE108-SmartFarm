@@ -56,8 +56,18 @@ void main() {
       ]);
       expect(out[0]['name'], base);
       expect(out[0]['cropId'], 'c1');
+      expect(out[0]['isAutoClone'], isTrue);
       expect(out[1]['growthProfileName'], base);
       expect(out[2]['name'], 'Hồ sơ chung');
+      expect(out[2]['isAutoClone'], isNull);
+    });
+
+    test('bỏ cả mã GUID lồng nhau ở giữa tên bản clone nhiều tầng', () {
+      const guid2 = 'aaa1dcb6794d47889ef16370a743626b';
+      final nested = '$base · $guid · Nhà màng Z01 · $guid2';
+      expect(isAutoClonedProfileName(nested), isTrue);
+      expect(isAutoClonedProfileName('Hồ sơ riêng của trang trại'), isFalse);
+      expect(displayProfileName(nested), '$base · Nhà màng Z01');
     });
   });
 

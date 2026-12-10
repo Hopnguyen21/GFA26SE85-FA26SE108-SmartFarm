@@ -326,7 +326,9 @@ extension _FarmsManagementScreenCards on FarmsManagementScreen {
                                 zone,
                               );
                               if (created == true && context.mounted)
-                                await context.read<FarmProvider>().fetchFromApi();
+                                await context
+                                    .read<FarmProvider>()
+                                    .fetchFromApi();
                             },
                             child: const Text(
                               '+ Tạo vụ trồng',
@@ -395,12 +397,14 @@ extension _FarmsManagementScreenCards on FarmsManagementScreen {
                             color: Color(0xFF0284C7),
                           ),
                           const SizedBox(width: 4),
-                          Text(
-                            '${zone.assignedWorkerName} • ${zone.workerRole ?? ''}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF0369A1),
+                          Flexible(
+                            child: Text(
+                              '${zone.assignedWorkerName} • ${zone.workerRole ?? ''}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF0369A1),
+                              ),
                             ),
                           ),
                         ],

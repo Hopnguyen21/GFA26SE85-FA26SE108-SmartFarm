@@ -70,10 +70,11 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
     final stage = ctx?['growthStageName']?.toString();
     final days = ctx?['seasonAgeDays'] ?? ctx?['daysSinceStart'];
     final telemetry = (ctx?['telemetry'] as List<dynamic>?) ?? const [];
-    final oldReadings = telemetry
+    final freshTelemetry = telemetry
         .whereType<Map>()
-        .where((t) => t['isFresh'] == false)
-        .length;
+        .where((reading) => reading['isFresh'] == true)
+        .toList();
+    final oldReadings = telemetry.length - freshTelemetry.length;
     final requirements = (ctx?['requirements'] as List<dynamic>?) ?? const [];
     final weather = ctx?['weather'] as Map<String, dynamic>?;
     final weatherOk = weather?['available'] == true;
@@ -88,7 +89,7 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
     final summary = _isLoadingContext
         ? 'Đang cập nhật...'
         : (ctx != null
-              ? '${nodes == null ? '' : '$nodes trạm đo · '}${telemetry.length} thông số vi khí hậu${weatherOk ? ' · 🌤️ Thời tiết' : ''}'
+              ? '${nodes == null ? '' : '$nodes trạm đo · '}${freshTelemetry.length} thông số có số đo mới${weatherOk ? ' · Thời tiết' : ''}'
               : 'Chưa tải được dữ liệu');
 
     return Container(
@@ -201,7 +202,7 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
-                    vertical: 11,
+                    vertical: 16,
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -238,12 +239,12 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
               ),
             ),
           ),
-          if (!_showSensors && oldReadings > 0) ...[
+          if (oldReadings > 0) ...[
             const SizedBox(height: 4),
             Text(
-              oldReadings == telemetry.length
+              freshTelemetry.isEmpty
                   ? 'Chưa có số đo mới cho Zone này'
-                  : '$oldReadings/${telemetry.length} số đo đã cũ',
+                  : '$oldReadings thông số có số đo cũ',
               style: const TextStyle(
                 fontSize: 12,
                 color: Color(0xFF92400E),
@@ -251,13 +252,13 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
               ),
             ),
           ],
-          if (_showSensors && (telemetry.isNotEmpty || weatherOk)) ...[
+          if (_showSensors && (freshTelemetry.isNotEmpty || weatherOk)) ...[
             const SizedBox(height: 8),
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final t in _sortedTelemetry(telemetry))
+                for (final t in _sortedTelemetry(freshTelemetry))
                   _sensorChip(t, requirements),
                 if (weatherOk) ...[
                   if (weather?['temperatureCelsius'] != null ||
@@ -475,7 +476,7 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
                   const SizedBox(width: 6),
                   const Expanded(
                     child: Text(
-                      'Hàng đợi Duyệt Khuyến nghị',
+                      'Khuyến nghị cần duyệt',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
@@ -542,14 +543,6 @@ extension _AiAssistantScreenStateContextBanner on _AiAssistantScreenState {
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: Color(0xFF475569),
-                            ),
-                          ),
-                          Text(
-                            'Các đề xuất tưới tiêu hoặc vi khí hậu từ AI sẽ xuất hiện tại đây.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF94A3B8),
                             ),
                           ),
                         ],

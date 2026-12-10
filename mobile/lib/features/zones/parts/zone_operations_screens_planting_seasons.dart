@@ -51,7 +51,7 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
     final canRecordYield = role == 'OWNER' || role == 'FARMER';
     final isOwner = role == 'OWNER';
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       floatingActionButton: isOwner && !_hasRunning
           ? FloatingActionButton.extended(
               backgroundColor: const Color(0xFF047857),
@@ -76,11 +76,11 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         actions: [
           if (isOwner)
@@ -88,7 +88,7 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
               tooltip: 'Xuất Excel tổng kết vụ',
               icon: const Icon(
                 Icons.file_download_outlined,
-                color: Colors.white,
+                color: AppColors.ink,
               ),
               onPressed: () => _export(context),
             ),
@@ -250,9 +250,9 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
                               );
                               if (ok == true && context.mounted) {
                                 // Cập nhật dữ liệu Zone (trạng thái vụ/giai đoạn) rồi danh sách vụ.
-                                await context
-                                    .read<FarmProvider>()
-                                    .fetchFromApi(force: true);
+                                await context.read<FarmProvider>().fetchFromApi(
+                                  force: true,
+                                );
                                 await reload();
                               }
                             },

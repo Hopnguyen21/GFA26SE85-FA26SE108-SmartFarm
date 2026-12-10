@@ -1,5 +1,4 @@
-import 'package:flutter/foundation.dart' show kDebugMode, kReleaseMode;
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/api_service.dart';
@@ -9,30 +8,25 @@ import '../../core/utils/user_error.dart';
 
 const _green = Color(0xFF047857);
 const _rememberedEmailKey = 'login_remembered_email';
-const _savedLocalUrlKey = 'debug_local_backend_url';
-const _deploymentUrl = String.fromEnvironment(
-  'DEPLOYMENT_API_BASE_URL',
-  defaultValue: 'http://160.191.50.86',
-);
-const _showDemoAccounts = bool.fromEnvironment(
-  'SHOW_DEMO_ACCOUNTS',
-  defaultValue: !kReleaseMode,
-);
 
 /// Màn đăng nhập, bố cục và hành vi theo trang `LoginPage` của web: khối thương hiệu xanh, form "Đăng nhập Hệ thống",
 /// ghi nhớ email, Quên mật khẩu / Đăng ký, thông báo thành công sau khi đăng ký hoặc đặt lại mật khẩu (kèm điền sẵn email),
-/// thông báo lỗi lấy từ backend và (chỉ khi debug) chuyển nhanh vai trò demo.
+/// và thông báo lỗi lấy từ backend.
 class LoginScreen extends StatefulWidget {
   final VoidCallback onLoginSuccess;
 
   /// Điền sẵn email và hiện thông báo thành công (sau khi đăng ký) như `location.state` của web.
   final String? initialEmail;
   final String? initialMessage;
+  final bool showServerPicker;
   const LoginScreen({
     super.key,
     required this.onLoginSuccess,
     this.initialEmail,
     this.initialMessage,
+    this.showServerPicker = const bool.fromEnvironment(
+      'ENABLE_LOCAL_SERVER_PICKER',
+    ),
   });
 
   @override
@@ -42,29 +36,18 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   late final TextEditingController _emailCtrl;
   late final TextEditingController _passwordCtrl;
-  bool _passwordClearedForServer = false;
-  late final TextEditingController _serverCtrl;
   bool _obscurePassword = true;
   bool _remember = true;
   bool _isLoading = false;
   String? _errorMessage;
   String? _successMessage;
-  bool _showServerConfig = false;
-  bool get _isDeployment => ApiService.baseUrl == _deploymentUrl;
 
   @override
   void initState() {
     super.initState();
     final fromRegister = widget.initialEmail != null;
-    _emailCtrl = TextEditingController(
-      text: widget.initialEmail ?? (kDebugMode ? 'owner@smartfarm.demo' : ''),
-    );
-    _passwordCtrl = TextEditingController(
-      text: fromRegister || _isDeployment
-          ? ''
-          : (kDebugMode ? 'Demo@12345' : ''),
-    );
-    _serverCtrl = TextEditingController(text: ApiService.baseUrl);
+    _emailCtrl = TextEditingController(text: widget.initialEmail ?? '');
+    _passwordCtrl = TextEditingController();
     _successMessage = widget.initialMessage;
     if (!fromRegister) _loadRememberedEmail();
   }
@@ -73,7 +56,6 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
-    _serverCtrl.dispose();
     super.dispose();
   }
 
@@ -104,76 +86,27 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (_) {}
   }
 
-  Future<bool> _saveServerUrl({bool showConfirmation = false}) async {
-    try {
-      final previous = ApiService.baseUrl;
-      await ApiService.saveDebugBaseUrl(_serverCtrl.text);
-      if (ApiService.baseUrl != _deploymentUrl) {
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString(_savedLocalUrlKey, ApiService.baseUrl);
-        } catch (_) {}
-      }
-      if (!mounted) return false;
-      if (previous != ApiService.baseUrl) {
-        _passwordCtrl.clear();
-        _passwordClearedForServer = true;
-      }
-      if (mounted && showConfirmation) {
-        FocusScope.of(context).unfocus();
-        setState(() {
-          _errorMessage = null;
-          _successMessage = 'Đã lưu địa chỉ máy chủ.';
-        });
-      }
-      return true;
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _successMessage = null;
-          _errorMessage = error is FormatException
-              ? 'URL máy chủ không hợp lệ.'
-              : 'Không lưu được địa chỉ máy chủ.';
-        });
-      }
-      return false;
-    }
-  }
-
-  Future<void> _selectServer({required bool deployment}) async {
-    if (deployment == _isDeployment) return;
-    final previous = ApiService.baseUrl;
-    String url;
-    if (deployment) {
-      if (previous != _deploymentUrl) {
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString(_savedLocalUrlKey, previous);
-        } catch (_) {}
-      }
-      url = _deploymentUrl;
-    } else {
-      String? savedLocal;
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        savedLocal = prefs.getString(_savedLocalUrlKey);
-      } catch (_) {}
-      url = (savedLocal != null &&
-              savedLocal.isNotEmpty &&
-              savedLocal != _deploymentUrl)
-          ? savedLocal
-          : ApiService.defaultBaseUrl;
-    }
-    if (!mounted) return;
+  Future<void> _selectBackend(String url) async {
+    if (_isLoading || url == ApiService.baseUrl) return;
     setState(() => _isLoading = true);
-    _serverCtrl.text = url;
-    final saved = await _saveServerUrl(showConfirmation: true);
-    if (!mounted) return;
-    if (!saved) _serverCtrl.text = previous;
-    setState(() => _isLoading = false);
+    try {
+      await ApiService.saveDebugBaseUrl(url);
+      if (!mounted) return;
+      _passwordCtrl.clear();
+      setState(() {
+        _errorMessage = null;
+        _successMessage = null;
+      });
+    } catch (_) {
+      if (mounted)
+        setState(() => _errorMessage = 'Không lưu được địa chỉ máy chủ.');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   Future<void> _login() async {
+    if (_isLoading) return;
     final email = _emailCtrl.text.trim();
     final password = _passwordCtrl.text;
     if (email.isEmpty || password.isEmpty) {
@@ -181,28 +114,16 @@ class _LoginScreenState extends State<LoginScreen> {
         _successMessage = null;
         _errorMessage = email.isEmpty
             ? 'Vui lòng nhập email và mật khẩu.'
-            : _passwordClearedForServer
-            ? 'Vui lòng nhập lại mật khẩu sau khi đổi máy chủ.'
             : 'Vui lòng nhập mật khẩu.';
       });
       return;
     }
-    _passwordClearedForServer = false;
-    // Chỉ debug mới cho đổi máy chủ; release luôn dùng URL cấu hình lúc build.
     setState(() {
       _isLoading = true;
       _errorMessage = null;
       _successMessage = null;
     });
     try {
-      if (!kReleaseMode && !await _saveServerUrl()) return;
-      if (!mounted) return;
-      if (_passwordClearedForServer) {
-        setState(() {
-          _errorMessage = 'Vui lòng nhập lại mật khẩu sau khi đổi máy chủ.';
-        });
-        return;
-      }
       final result = await ApiService.login(email, password);
       if (!mounted) return;
       if (result != null && !result.containsKey('error')) {
@@ -222,7 +143,6 @@ class _LoginScreenState extends State<LoginScreen> {
         final friendly = userFacingError(netMsg);
         setState(() {
           _errorMessage = friendly;
-          _showServerConfig = !kReleaseMode;
         });
       } else {
         final statusCode = result?['error'];
@@ -286,7 +206,6 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F7FA),
       body: SafeArea(
         child: Center(
           child: LayoutBuilder(
@@ -660,9 +579,11 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: _isLoading ? null : _openRegister,
               style: TextButton.styleFrom(
                 foregroundColor: _green,
-                minimumSize: Size.zero,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
               ),
               child: const Text(
                 'Đăng ký ngay',
@@ -741,40 +662,56 @@ class _LoginScreenState extends State<LoginScreen> {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              InkWell(
-                onTap: _isLoading
-                    ? null
-                    : () => setState(() => _remember = !_remember),
-                borderRadius: BorderRadius.circular(6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: Checkbox(
-                        value: _remember,
-                        activeColor: _green,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(4),
+              Semantics(
+                checked: _remember,
+                child: InkWell(
+                  onTap: _isLoading
+                      ? null
+                      : () => setState(() => _remember = !_remember),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 13,
+                      horizontal: 4,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: ExcludeSemantics(
+                            child: IgnorePointer(
+                              child: Checkbox(
+                                value: _remember,
+                                activeColor: _green,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                visualDensity: VisualDensity.compact,
+                                onChanged: _isLoading
+                                    ? null
+                                    : (v) => setState(
+                                        () => _remember = v ?? false,
+                                      ),
+                              ),
+                            ),
+                          ),
                         ),
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        visualDensity: VisualDensity.compact,
-                        onChanged: _isLoading
-                            ? null
-                            : (v) => setState(() => _remember = v ?? false),
-                      ),
+                        const SizedBox(width: 6),
+                        const Text(
+                          'Ghi nhớ',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFF475569),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 6),
-                    const Text(
-                      'Ghi nhớ',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: Color(0xFF475569),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
               Padding(
@@ -790,7 +727,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: const Padding(
                           padding: EdgeInsets.symmetric(
                             horizontal: 4,
-                            vertical: 12,
+                            vertical: 15,
                           ),
                           child: Text(
                             'Quên mật khẩu?',
@@ -818,7 +755,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: const Padding(
                           padding: EdgeInsets.symmetric(
                             horizontal: 4,
-                            vertical: 12,
+                            vertical: 15,
                           ),
                           child: Text(
                             'Đăng ký?',
@@ -837,92 +774,35 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
         ),
-        if (!kReleaseMode) ...[
-          const SizedBox(height: 12),
+        const SizedBox(height: 16),
+        if (kDebugMode && widget.showServerPicker) ...[
           _label('Máy chủ đăng nhập'),
           Wrap(
             spacing: 8,
             children: [
-              ChoiceChip(
-                label: const Text('Local'),
-                selected: !_isDeployment,
-                onSelected: _isLoading
-                    ? null
-                    : (_) => _selectServer(deployment: false),
-              ),
-              ChoiceChip(
-                label: const Text('Deployment'),
-                selected: _isDeployment,
-                onSelected: _isLoading
-                    ? null
-                    : (_) => _selectServer(deployment: true),
-              ),
+              for (final (label, url) in [
+                ('Local', ApiService.debugLocalBaseUrl),
+                ('Deployment', ApiService.defaultBaseUrl),
+              ])
+                ChoiceChip(
+                  label: Text(
+                    label,
+                    style: const TextStyle(
+                      fontFamily: 'sans-serif',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0,
+                    ),
+                  ),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  selected: ApiService.baseUrl == url,
+                  onSelected: _isLoading ? null : (_) => _selectBackend(url),
+                ),
             ],
           ),
           Text(ApiService.baseUrl, style: const TextStyle(fontSize: 12)),
-          if (_isDeployment &&
-              Uri.tryParse(ApiService.baseUrl)?.scheme == 'http')
-            const Text(
-              'Kết nối HTTP không mã hóa. Chỉ dùng tài khoản demo.',
-              style: TextStyle(fontSize: 12, color: Color(0xFF92400E)),
-            ),
-        ],
-        if (!kReleaseMode && _showServerConfig) ...[
           const SizedBox(height: 12),
-          _label('URL Backend Server'),
-          const SizedBox(height: 6),
-          _field(
-            controller: _serverCtrl,
-            hint: 'http://10.0.2.2:5144',
-            icon: Icons.dns_outlined,
-            keyboardType: TextInputType.url,
-          ),
-          TextButton(
-            onPressed: _isLoading
-                ? null
-                : () => _saveServerUrl(showConfirmation: true),
-            child: const Text('Lưu địa chỉ máy chủ'),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            '• Android emulator: http://10.0.2.2:5144\n• Thiết bị thật (cùng WiFi): http://192.168.x.x:5144\n• Dùng cáp USB: chạy "adb reverse tcp:5144 tcp:5144" trên PC rồi dùng http://127.0.0.1:5144',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: Color(0xFF64748B),
-              height: 1.45,
-            ),
-          ),
-        ] else if (!kReleaseMode) ...[
-          const SizedBox(height: 4),
-          Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => setState(() => _showServerConfig = true),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.tune, size: 15, color: _green),
-                    SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        'Cấu hình địa chỉ máy chủ →',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: _green,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
         ],
-        const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
           height: 50,
@@ -985,179 +865,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
           ),
         ),
-        // 3 tài khoản mẫu (mật khẩu chung của dữ liệu seed): hiện ở bản debug/profile; bản release
-        // chỉ hiện khi build với --dart-define=SHOW_DEMO_ACCOUNTS=true (dùng cho buổi demo).
-        if (_showDemoAccounts && !_isDeployment) ...[
-          const SizedBox(height: 20),
-          const Divider(height: 1, color: Color(0xFFF1F5F9)),
-          const SizedBox(height: 14),
-          const Row(
-            children: [
-              Icon(Icons.how_to_reg, size: 14, color: _green),
-              SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  'CHUYỂN NHANH VAI TRÒ (QUICK SWITCH)',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.6,
-                    color: Color(0xFF475569),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          // Chia hai cột cho các nút vai trò ở bố cục rộng.
-          if (isWide)
-            Column(
-              children: [
-                for (var i = 0; i < _roleButtons(0).length; i += 2)
-                  Padding(
-                    padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
-                    child: Row(
-                      children: [
-                        Expanded(child: _roleButtons(double.infinity)[i]),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: i + 1 < _roleButtons(0).length
-                              ? _roleButtons(double.infinity)[i + 1]
-                              : const SizedBox(),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            )
-          else
-            LayoutBuilder(
-              builder: (context, c) {
-                final cardWidth = c.maxWidth > 350
-                    ? (c.maxWidth - 8) / 2
-                    : c.maxWidth;
-                return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _roleButtons(cardWidth),
-                );
-              },
-            ),
-        ],
       ],
     );
   }
-
-  List<Widget> _roleButtons(double cardWidth) => [
-    _roleButton(
-      '1. Technician',
-      'Triển khai & Cấp phát IoT',
-      'technician@smartfarm.demo',
-      Icons.engineering_outlined,
-      const Color(0xFF0369A1),
-      const Color(0xFFF0F9FF),
-      const Color(0xFFBAE6FD),
-      cardWidth,
-    ),
-    _roleButton(
-      '2. Farm Owner',
-      'Chủ Nông trang Tenant Root',
-      'owner@smartfarm.demo',
-      Icons.admin_panel_settings_outlined,
-      const Color(0xFF065F46),
-      const Color(0xFFECFDF5),
-      const Color(0xFFA7F3D0),
-      cardWidth,
-    ),
-    _roleButton(
-      '3. Farmer / Worker',
-      'Công nhân thực địa',
-      'farmer@smartfarm.demo',
-      Icons.agriculture_outlined,
-      const Color(0xFF92400E),
-      const Color(0xFFFFFBEB),
-      const Color(0xFFFDE68A),
-      cardWidth,
-    ),
-  ];
-
-  /// Nút vai trò demo (chỉ debug), màu theo từng vai trò như web.
-  Widget _roleButton(
-    String title,
-    String subtitle,
-    String email,
-    IconData icon,
-    Color fg,
-    Color bg,
-    Color border,
-    double width,
-  ) => SizedBox(
-    width: width,
-    child: Material(
-      color: bg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: _isLoading
-            ? null
-            : () {
-                setState(() {
-                  _emailCtrl.text = email;
-                  _passwordCtrl.text = 'Demo@12345';
-                });
-                _login();
-              },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: border, width: 0.6),
-                ),
-                child: Icon(icon, size: 16, color: fg),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: fg,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: fg.withValues(alpha: 0.88),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 
   Widget _label(String text) => Text(
     text,

@@ -58,7 +58,7 @@ Uint8List? _stripJpeg(Uint8List bytes) {
     final isApp = marker >= 0xE0 && marker <= 0xEF;
     final isExif =
         marker == 0xE1 && _startsWith(bytes, i + 4, 'Exif\x00\x00'.codeUnits);
-    if (isExif) {
+    if (isExif && i + 10 <= end) {
       orientation ??= _orientation(Uint8List.sublistView(bytes, i + 10, end));
     }
     // APP0 (JFIF), hồ sơ màu ICC và APP14 (Adobe) ảnh hưởng cách hiển thị; các APP còn lại và chú thích thì bỏ.

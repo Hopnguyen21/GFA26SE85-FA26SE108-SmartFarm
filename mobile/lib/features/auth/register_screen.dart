@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import '../../core/services/api_service.dart';
 import '../../core/utils/export_utils.dart';
@@ -37,6 +38,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _handleRegister() async {
+    if (_isLoading) return;
     final email = _emailCtrl.text.trim();
     final name = _nameCtrl.text.trim();
     final phone = _phoneCtrl.text.trim();
@@ -51,6 +53,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
+    if (name.length < 2 || name.length > 150) {
+      setState(() => _errorMessage = 'Họ và tên phải có từ 2 đến 150 ký tự.');
+      return;
+    }
+
     final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
     if (!emailRegex.hasMatch(email)) {
       setState(
@@ -60,11 +67,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
-    if (phone.isNotEmpty && !RegExp(r'^[0-9+() -]{9,15}$').hasMatch(phone)) {
-      setState(
-        () => _errorMessage = 'Số điện thoại không hợp lệ (9-15 chữ số).',
-      );
-      return;
+    if (phone.isNotEmpty) {
+      final digits = phone.replaceAll(RegExp(r'\D'), '');
+      if (phone.length > 20 ||
+          !RegExp(r'^[0-9+() -]+$').hasMatch(phone) ||
+          digits.length < 9 ||
+          digits.length > 15) {
+        setState(
+          () => _errorMessage = 'Số điện thoại không hợp lệ (9-15 chữ số).',
+        );
+        return;
+      }
     }
 
     final passErr = validateStrongPassword(password);
@@ -112,11 +125,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
+        backgroundColor: AppColors.farmCanvas,
         elevation: 0,
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.ink,
         title: const Text(
           'Đăng Ký Tài Khoản',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),

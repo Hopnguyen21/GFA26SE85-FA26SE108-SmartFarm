@@ -1,3 +1,6 @@
+import '../../core/theme/app_theme.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'widgets/zone_crop_plan_edit_panel.dart';
@@ -14,6 +17,7 @@ import 'widgets/stage_draft_tile.dart'
 import 'zone_crop_plan_logic.dart' show StageDraft;
 import 'widgets/zone_irrigation_panel.dart';
 import '../../core/widgets/state_views.dart';
+import '../../core/widgets/auto_refresh.dart';
 import 'package:provider/provider.dart';
 import '../../core/models/models.dart';
 import '../../core/providers/farm_provider.dart';
@@ -54,21 +58,67 @@ String _fmtTime(dynamic raw) {
 /// Khung chung: tải dữ liệu, hiện lỗi + nút thử lại, kéo để làm mới.
 class _AsyncList<T> extends StatefulWidget {
   final Future<T> Function() load;
+  final Duration? refreshInterval;
   final Widget Function(
     BuildContext context,
     T data,
     Future<void> Function() reload,
   )
   builder;
-  const _AsyncList({super.key, required this.load, required this.builder});
+  const _AsyncList({
+    super.key,
+    required this.load,
+    required this.builder,
+    this.refreshInterval,
+  });
   @override
   State<_AsyncList<T>> createState() => _AsyncListState<T>();
 }
 
 class _AsyncListState<T> extends State<_AsyncList<T>> {
-  late Future<T> _future = widget.load();
+  late Future<T> _future;
+  Future<T>? _inFlight;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _loadOnce();
+    final interval = widget.refreshInterval;
+    if (interval != null)
+      _timer = Timer.periodic(interval, (_) => _refreshInBackground());
+  }
+
+  Future<T> _loadOnce() => _inFlight ??= Future.sync(
+    widget.load,
+  ).whenComplete(() => _inFlight = null);
+
+  Future<void> _refreshInBackground() async {
+    if (_inFlight != null ||
+        !isAppOnScreen() ||
+        ModalRoute.isCurrentOf(context) == false)
+      return;
+    final previous = _future;
+    try {
+      final data = await _loadOnce();
+      if (mounted && identical(previous, _future)) {
+        setState(() {
+          _future = Future.value(data);
+        });
+      }
+    } catch (_) {
+      // Keep the last visible data during a temporary connection failure.
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
   Future<void> _reload() async {
-    final f = widget.load();
+    final f = _loadOnce();
     setState(() {
       _future = f;
     });
@@ -80,7 +130,8 @@ class _AsyncListState<T> extends State<_AsyncList<T>> {
   Widget build(BuildContext context) => FutureBuilder<T>(
     future: _future,
     builder: (context, snap) {
-      if (snap.connectionState != ConnectionState.done)
+      if (snap.connectionState != ConnectionState.done &&
+          (widget.refreshInterval == null || !snap.hasData))
         return const AppLoading();
       if (snap.hasError)
         return AppErrorState(

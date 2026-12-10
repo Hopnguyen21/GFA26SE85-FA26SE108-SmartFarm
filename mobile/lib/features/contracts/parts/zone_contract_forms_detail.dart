@@ -374,24 +374,24 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
         if (!didPop) Navigator.pop(context, _changed);
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: AppColors.farmCanvas,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF0B5E56),
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.farmCanvas,
+          foregroundColor: AppColors.ink,
           elevation: 0,
           title: Text(
             'Chi tiết hợp đồng #${c.contractNumber}',
             style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Colors.white,
+              color: AppColors.ink,
             ),
           ),
           actions: [
             IconButton(
               tooltip: 'Tải lại',
               onPressed: _loading ? null : _reload,
-              icon: const Icon(Icons.refresh, color: Colors.white),
+              icon: const Icon(Icons.refresh, color: AppColors.ink),
             ),
           ],
         ),

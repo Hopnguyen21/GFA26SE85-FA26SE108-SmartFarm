@@ -59,9 +59,13 @@ void main() {
       _c('Z2-EXP1', 'Expired', zoneId: 'z2'),
       _c('Z2-EXP2', 'Terminated', zoneId: 'z2'),
     ]);
-    // z1 chọn Z1-NEW + bổ sung Z1-SUP; z2 không có Active nên lấy mới nhất Z2-EXP1
-    expect(split.current.map((e) => e.id), ['Z1-NEW', 'Z1-SUP', 'Z2-EXP1']);
-    expect(split.historical.map((e) => e.id), ['Z1-OLD', 'Z1-EXP', 'Z2-EXP2']);
+    expect(split.current.map((e) => e.id), ['Z1-NEW', 'Z1-SUP']);
+    expect(split.historical.map((e) => e.id), [
+      'Z1-OLD',
+      'Z1-EXP',
+      'Z2-EXP1',
+      'Z2-EXP2',
+    ]);
   });
 
   ZoneModel makeZone() => ZoneModel.fromJson({
@@ -160,6 +164,27 @@ void main() {
     expect(resolved.active, isNull);
     expect(resolved.historical, isEmpty);
     expect(resolved.pendingQuotes, isEmpty);
+  });
+
+  test('hợp đồng đã quá ngày kết thúc chỉ xuất hiện trong lịch sử', () {
+    final zone = makeZone();
+    final stale = ZoneContractModel.fromJson({
+      'id': 'stale',
+      'zoneId': zone.zoneId,
+      'status': 'Active',
+      'endDate': '2026-12-05',
+    });
+    final resolved = resolveZoneContractsSection(
+      contracts: [
+        stale,
+        _c('closed', 'Terminated', zoneId: zone.zoneId),
+      ],
+      serviceQuotations: const [],
+      zone: zone,
+      now: DateTime(2026, 12, 6),
+    );
+    expect(resolved.active, isNull);
+    expect(resolved.historical.map((c) => c.id), ['stale', 'closed']);
   });
 
   test('Zone chỉ có báo giá chưa ký (SentToOwner) thì ở mục chờ xử lý', () {

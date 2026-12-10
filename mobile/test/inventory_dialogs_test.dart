@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smartfarm_mobile/core/models/models.dart';
 import 'package:smartfarm_mobile/core/providers/farm_provider.dart';
 import 'package:smartfarm_mobile/core/services/api_service.dart';
 import 'package:smartfarm_mobile/core/theme/app_theme.dart';
@@ -101,6 +102,18 @@ Future<http.Response> route(http.Request r) async {
 }
 
 void main() {
+  test('phân nhóm giá thể, dụng cụ và vật tư khác theo API', () {
+    for (final (type, category) in [
+      ('GrowingMedium', 'GROWING_MEDIUM'),
+      ('Tool', 'EQUIPMENT'),
+      ('Other', 'OTHER'),
+    ]) {
+      expect(
+        MaterialInventoryModel.fromJson({'materialType': type}).category,
+        category,
+      );
+    }
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {

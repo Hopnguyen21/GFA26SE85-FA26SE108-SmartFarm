@@ -161,7 +161,9 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
                       }
                       if (error != null) {
                         if (messenger.mounted) {
-                          messenger.showSnackBar(SnackBar(content: Text(error)));
+                          messenger.showSnackBar(
+                            SnackBar(content: Text(error)),
+                          );
                         }
                         return;
                       }
@@ -297,6 +299,20 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
                               value: 'EQUIPMENT',
                               child: Text(
                                 'Vật Tư & Tưới',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'GROWING_MEDIUM',
+                              child: Text(
+                                'Giá Thể',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'OTHER',
+                              child: Text(
+                                'Khác',
                                 style: TextStyle(fontSize: 12),
                               ),
                             ),

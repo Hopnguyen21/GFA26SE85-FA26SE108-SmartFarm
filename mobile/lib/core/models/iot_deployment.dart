@@ -294,22 +294,35 @@ class DeploymentRequest {
         ownerNotes: j['ownerNotes'] as String?,
         failureCode: j['failureCode'] as String?,
         failureDescription: j['failureDescription'] as String?,
-        planItems: (j['planItems'] as List? ?? const [])
-            .map((e) => PlanItem.fromJson(e as Map<String, dynamic>))
+        planItems: (j['planItems'] is List ? j['planItems'] as List : const [])
+            .whereType<Map>()
+            .map((e) => PlanItem.fromJson(Map<String, dynamic>.from(e)))
             .toList(),
-        estimateItems: (j['estimateItems'] as List? ?? const [])
-            .map((e) => EstimateItem.fromJson(e as Map<String, dynamic>))
-            .toList(),
+        estimateItems:
+            (j['estimateItems'] is List ? j['estimateItems'] as List : const [])
+                .whereType<Map>()
+                .map((e) => EstimateItem.fromJson(Map<String, dynamic>.from(e)))
+                .toList(),
         estimateSnapshotJson: j['estimateSnapshotJson']?.toString(),
-        context: j['context'] is Map<String, dynamic>
-            ? DeploymentContext.fromJson(j['context'] as Map<String, dynamic>)
+        context: j['context'] is Map
+            ? DeploymentContext.fromJson(
+                Map<String, dynamic>.from(j['context'] as Map),
+              )
             : null,
-        surveys: (j['surveys'] as List? ?? const [])
-            .map((e) => DeploymentSurvey.fromJson(e as Map<String, dynamic>))
+        surveys: (j['surveys'] is List ? j['surveys'] as List : const [])
+            .whereType<Map>()
+            .map((e) => DeploymentSurvey.fromJson(Map<String, dynamic>.from(e)))
             .toList(),
-        history: (j['decisionHistory'] as List? ?? const [])
-            .map((e) => DeploymentDecision.fromJson(e as Map<String, dynamic>))
-            .toList(),
+        history:
+            (j['decisionHistory'] is List
+                    ? j['decisionHistory'] as List
+                    : const [])
+                .whereType<Map>()
+                .map(
+                  (e) =>
+                      DeploymentDecision.fromJson(Map<String, dynamic>.from(e)),
+                )
+                .toList(),
       );
 
   /// Lần khảo sát mới nhất quyết định có được xác nhận kế hoạch hay không (backend vẫn kiểm tra lại).
@@ -617,8 +630,9 @@ class Quotation {
     notes: j['notes'] as String?,
     contractTerms: j['contractTerms'] as String?,
     status: '${j['status']}',
-    items: (j['items'] as List? ?? const [])
-        .map((e) => QuotationItem.fromJson(e as Map<String, dynamic>))
+    items: (j['items'] is List ? j['items'] as List : const [])
+        .whereType<Map>()
+        .map((e) => QuotationItem.fromJson(Map<String, dynamic>.from(e)))
         .toList(),
     discountCode: j['discountCode'] as String?,
     discountAmount: (j['discountAmount'] as num?)?.toDouble(),

@@ -49,7 +49,7 @@ class _OwnerDeploymentRequestsScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: _appBar(
         'Yêu cầu triển khai IoT',
         actions: [
@@ -206,11 +206,11 @@ class _OwnerDeploymentRequestsScreenState
                                               ),
                                             ),
                                           ],
+                                          const SizedBox(height: 6),
+                                          _statusChip(r.status),
                                         ],
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
-                                    _statusChip(r.status),
                                   ],
                                 ),
                               ),

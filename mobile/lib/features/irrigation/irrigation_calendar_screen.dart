@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../core/services/api_service.dart';
@@ -211,7 +212,7 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
   Widget build(BuildContext context) {
     if (!_isLoaded) {
       return const Scaffold(
-        backgroundColor: Color(0xFFF8FAFC),
+        backgroundColor: AppColors.farmCanvas,
         body: Center(
           child: CircularProgressIndicator(color: Color(0xFF10B981)),
         ),
@@ -220,10 +221,10 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
 
     if (_loadError != null) {
       return Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: AppColors.farmCanvas,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF0B5E56),
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.farmCanvas,
+          foregroundColor: AppColors.ink,
           title: const Text(
             'Lịch tưới',
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -252,10 +253,10 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
     }
     if (widget.profile.growthStages.isEmpty) {
       return Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: AppColors.farmCanvas,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF0B5E56),
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.farmCanvas,
+          foregroundColor: AppColors.ink,
           title: const Text(
             'Lịch tưới',
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -291,13 +292,14 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
     final totalDailyMinutes = currentSessions
         .where((s) => s.enabled)
         .fold<int>(0, (sum, s) => sum + s.durationMinutes);
-    final totalDailyWaterMl = currentSessions
-        .where((s) => s.enabled)
-        .fold<int>(0, (sum, s) => sum + s.volumeMl);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final titleHeight =
+        textScaler.scale(16) * 2.4 + textScaler.scale(11) * 1.2 + 12;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
+        toolbarHeight: titleHeight.clamp(kToolbarHeight, double.infinity),
         bottom: _saving
             ? const PreferredSize(
                 preferredSize: Size.fromHeight(3),
@@ -308,26 +310,34 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Cuốn Lịch Tưới VietGAP',
+              'Lịch tưới VietGAP',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 16,
+                height: 1.2,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: AppColors.ink,
               ),
             ),
             Text(
               '${profile.name} (${profile.variety}) • $totalDays ngày',
-              style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+              maxLines: 1,
+              style: const TextStyle(
+                fontSize: 11,
+                height: 1.2,
+                color: Color(0xFF475569),
+              ),
               overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.info_outline, color: Colors.white),
+            icon: const Icon(Icons.info_outline, color: AppColors.ink),
             tooltip: 'Xem đầy đủ thông số ngày này',
             onPressed: () => _showDayDetailDialog(
               context,
@@ -442,10 +452,6 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
                         Icons.timer,
                         '$totalDailyMinutes phút tưới/ngày',
                       ),
-                      _statBadge(
-                        Icons.opacity,
-                        '${totalDailyWaterMl}ml/gốc/ngày',
-                      ),
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -506,11 +512,11 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: profile.growthStages.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
                 crossAxisSpacing: 8,
                 mainAxisSpacing: 8,
-                childAspectRatio: 2.0,
+                mainAxisExtent: 27 + MediaQuery.textScalerOf(context).scale(41),
               ),
               itemBuilder: (context, i) {
                 final st = profile.growthStages[i];
@@ -879,7 +885,7 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            'Tổng: $totalDailyMinutes phút (${totalDailyWaterMl}ml)',
+                            'Tổng: $totalDailyMinutes phút',
                             textAlign: TextAlign.end,
                             style: const TextStyle(
                               fontSize: 11,

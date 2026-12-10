@@ -225,6 +225,34 @@ abstract final class AutomationApi {
     );
   }
 
+  /// POST /api/v1/control/resume (FarmOwner): gỡ khóa Dừng khẩn cấp để vận hành lại.
+  static Future<EmergencyStopResult> resumeOperations({String? zoneId}) async {
+    final data = ApiService._decodeUtf8OrThrow(
+      await ApiService._postWithAuth(
+        '${ApiService.baseUrl}/api/v1/control/resume',
+        {'zoneId': zoneId},
+      ),
+    );
+    return EmergencyStopResult.fromJson(
+      data is Map<String, dynamic> ? data : const <String, dynamic>{},
+    );
+  }
+
+  /// POST /api/v1/zones/{zoneId}/actuators/{actuatorId}/resume-automation:
+  /// Hủy thời gian tạm giữ tự động (15 phút sau tắt thủ công) để lịch & luật chạy lại ngay.
+  static Future<void> resumeAutomation(
+    String zoneId,
+    String actuatorId,
+  ) async {
+    ApiService._decodeOrThrow(
+      await ApiService._postWithAuth(
+        '${ApiService.baseUrl}/api/v1/zones/$zoneId/actuators/$actuatorId/resume-automation',
+        const <String, dynamic>{},
+      ),
+      ok: const {200, 204},
+    );
+  }
+
   /// GET /zones/{id}/actuators/history: nhật ký lệnh điều khiển (mặc định 7 ngày gần nhất).
   static Future<List<Map<String, dynamic>>> getActuatorHistory(
     String zoneId, {

@@ -80,6 +80,9 @@ void main() {
   var rules = <Map<String, dynamic>>[];
   var alerts = <Map<String, dynamic>>[];
   var rulesStatus = 200;
+  var ruleUpdateStatus = 200;
+  var relays = <Map<String, dynamic>>[];
+  var relayArchiveFailures = 0;
   final calls = <String>[];
   final bodies = <Map<String, dynamic>>[];
 
@@ -100,9 +103,26 @@ void main() {
       return _json(_rule(id: 'new'), 201);
     }
     if (p.startsWith('/api/v1/zones/z1/alert-rules/') && r.method == 'PUT') {
+      if (ruleUpdateStatus != 200)
+        return _json({'detail': 'Không lưu được quy tắc.'}, ruleUpdateStatus);
       return _json(_rule(id: 'r1'));
     }
+    if (p == '/api/v1/zones/z1/rules' && r.method == 'GET')
+      return _json(relays);
+    if (p == '/api/v1/zones/z1/rules/relay1' && r.method == 'PUT') {
+      relays = [bodies.last];
+      return _json(bodies.last);
+    }
+    if (p == '/api/v1/zones/z1/rules/relay1' && r.method == 'DELETE') {
+      if (relayArchiveFailures > 0) {
+        relayArchiveFailures--;
+        return _json({'detail': 'unavailable'}, 500);
+      }
+      relays = [];
+      return http.Response('', 204);
+    }
     if (p.startsWith('/api/v1/zones/z1/alert-rules/') && r.method == 'DELETE') {
+      rules = [];
       return http.Response('', 204);
     }
     if (p == '/api/v1/zones/z1/alerts') return _json(alerts);
@@ -125,6 +145,9 @@ void main() {
     rules = [];
     alerts = [];
     rulesStatus = 200;
+    ruleUpdateStatus = 200;
+    relays = [];
+    relayArchiveFailures = 0;
     calls.clear();
     bodies.clear();
   });
@@ -274,6 +297,11 @@ void main() {
       await t.pumpAndSettle();
 
       expect(find.byKey(const Key('rule_name')), findsOneWidget);
+      expect(find.byKey(const Key('rule_actuator')), findsNothing);
+      final actionSwitch = find.byKey(const Key('rule_automatic_action'));
+      await t.ensureVisible(actionSwitch);
+      await t.tap(actionSwitch);
+      await t.pumpAndSettle();
       expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
       expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
       expect(find.byKey(const Key('rule_duration')), findsOneWidget);
@@ -287,6 +315,7 @@ void main() {
       await t.enterText(find.byKey(const Key('rule_max')), '90');
 
       // Chọn actuator
+      await t.ensureVisible(find.byKey(const Key('rule_actuator')));
       await t.tap(find.byKey(const Key('rule_actuator')));
       await t.pumpAndSettle();
       await t.tap(find.textContaining('RELAY #1').last);
@@ -362,6 +391,11 @@ void main() {
       await t.pumpAndSettle();
 
       expect(find.byKey(const Key('rule_name')), findsOneWidget);
+      expect(find.byKey(const Key('rule_actuator')), findsNothing);
+      final actionSwitch = find.byKey(const Key('rule_automatic_action'));
+      await t.ensureVisible(actionSwitch);
+      await t.tap(actionSwitch);
+      await t.pumpAndSettle();
       expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
       expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
       expect(find.byKey(const Key('rule_duration')), findsOneWidget);
@@ -375,6 +409,7 @@ void main() {
       await t.enterText(find.byKey(const Key('rule_max')), '90');
 
       // Chọn actuator
+      await t.ensureVisible(find.byKey(const Key('rule_actuator')));
       await t.tap(find.byKey(const Key('rule_actuator')));
       await t.pumpAndSettle();
       await t.tap(find.textContaining('RELAY #1').last);
@@ -449,6 +484,11 @@ void main() {
       await t.pumpAndSettle();
 
       expect(find.byKey(const Key('rule_name')), findsOneWidget);
+      expect(find.byKey(const Key('rule_actuator')), findsNothing);
+      final actionSwitch = find.byKey(const Key('rule_automatic_action'));
+      await t.ensureVisible(actionSwitch);
+      await t.tap(actionSwitch);
+      await t.pumpAndSettle();
       expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
       expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
       expect(find.byKey(const Key('rule_duration')), findsOneWidget);
@@ -462,6 +502,7 @@ void main() {
       await t.enterText(find.byKey(const Key('rule_max')), '90');
 
       // Chọn actuator
+      await t.ensureVisible(find.byKey(const Key('rule_actuator')));
       await t.tap(find.byKey(const Key('rule_actuator')));
       await t.pumpAndSettle();
       await t.tap(find.textContaining('RELAY #1').last);
@@ -519,11 +560,40 @@ void main() {
   });
 
   testWidgets(
+    'tắt quy tắc lỗi sau khi tắt rơ-le: khôi phục rơ-le theo trạng thái đã lưu',
+    (t) async {
+      rules = [_rule()];
+      ruleUpdateStatus = 500;
+      relays = [
+        {
+          'ruleId': 'relay1',
+          'name': 'Tưới [alert:r1]',
+          'parameterCode': 'SoilMoisture',
+          'operator': 'LessThan',
+          'isActive': true,
+        },
+      ];
+      final p = await pump(t);
+      await t.tap(find.byType(Switch));
+      await t.pumpAndSettle();
+      expect(
+        calls.where((call) => call == 'PUT /api/v1/zones/z1/rules/relay1'),
+        hasLength(2),
+      );
+      expect(relays.single['isActive'], true);
+      expect(t.widget<Switch>(find.byType(Switch)).value, true);
+      await dispose(t, p);
+    },
+  );
+
+  testWidgets(
     'thêm quy tắc: chặn min ≥ max ở máy, hợp lệ thì POST đúng nội dung',
     (t) async {
       final p = await pump(t);
       await t.tap(find.byKey(const Key('add_rule')));
       await t.pumpAndSettle();
+      expect(find.text('Chỉ cảnh báo'), findsOneWidget);
+      expect(find.byKey(const Key('rule_action_mode')), findsNothing);
       // gợi ý min/max lấy từ ngưỡng giai đoạn (70–80)
       expect(find.widgetWithText(TextField, '70'), findsOneWidget);
       await t.enterText(find.byKey(const Key('rule_min')), '90');
@@ -543,6 +613,10 @@ void main() {
       expect(
         calls.where((c) => c.startsWith('POST /api/v1/zones/z1/alert-rules')),
         hasLength(1),
+      );
+      expect(
+        calls.where((c) => c.startsWith('POST /api/v1/zones/z1/rules')),
+        isEmpty,
       );
       final b = bodies.firstWhere(
         (x) => x.containsKey('cooldownMinutes') && x['cooldownMinutes'] == 45,
@@ -572,6 +646,11 @@ void main() {
       await t.pumpAndSettle();
 
       expect(find.byKey(const Key('rule_name')), findsOneWidget);
+      expect(find.byKey(const Key('rule_actuator')), findsNothing);
+      final actionSwitch = find.byKey(const Key('rule_automatic_action'));
+      await t.ensureVisible(actionSwitch);
+      await t.tap(actionSwitch);
+      await t.pumpAndSettle();
       expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
       expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
       expect(find.byKey(const Key('rule_duration')), findsOneWidget);
@@ -585,6 +664,7 @@ void main() {
       await t.enterText(find.byKey(const Key('rule_max')), '90');
 
       // Chọn actuator
+      await t.ensureVisible(find.byKey(const Key('rule_actuator')));
       await t.tap(find.byKey(const Key('rule_actuator')));
       await t.pumpAndSettle();
       await t.tap(find.textContaining('RELAY #1').last);
@@ -668,6 +748,11 @@ void main() {
       await t.pumpAndSettle();
 
       expect(find.byKey(const Key('rule_name')), findsOneWidget);
+      expect(find.byKey(const Key('rule_actuator')), findsNothing);
+      final actionSwitch = find.byKey(const Key('rule_automatic_action'));
+      await t.ensureVisible(actionSwitch);
+      await t.tap(actionSwitch);
+      await t.pumpAndSettle();
       expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
       expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
       expect(find.byKey(const Key('rule_duration')), findsOneWidget);
@@ -681,6 +766,7 @@ void main() {
       await t.enterText(find.byKey(const Key('rule_max')), '90');
 
       // Chọn actuator
+      await t.ensureVisible(find.byKey(const Key('rule_actuator')));
       await t.tap(find.byKey(const Key('rule_actuator')));
       await t.pumpAndSettle();
       await t.tap(find.textContaining('RELAY #1').last);
@@ -739,6 +825,38 @@ void main() {
     await dispose(t, p);
   });
 
+  testWidgets('xóa quy tắc: tắt rơ-le trước và thử xóa lại nếu API lỗi', (
+    t,
+  ) async {
+    rules = [_rule()];
+    relayArchiveFailures = 1;
+    relays = [
+      {
+        'ruleId': 'relay1',
+        'name': 'Tưới [alert:r1]',
+        'parameterCode': 'SoilMoisture',
+        'operator': 'LessThan',
+        'isActive': true,
+      },
+    ];
+    final p = await pump(t);
+    await t.tap(find.byTooltip('Xóa luật'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Xóa'));
+    await t.pumpAndSettle();
+    expect(
+      calls.where((call) => call == 'DELETE /api/v1/zones/z1/rules/relay1'),
+      hasLength(2),
+    );
+    expect(
+      calls.indexOf('PUT /api/v1/zones/z1/rules/relay1'),
+      lessThan(calls.indexOf('DELETE /api/v1/zones/z1/alert-rules/r1')),
+    );
+    expect(relays, isEmpty);
+    expect(rules, isEmpty);
+    await dispose(t, p);
+  });
+
   testWidgets(
     'nhật ký: xác nhận cảnh báo mở; đóng cảnh báo bắt buộc ghi hành động',
     (t) async {
@@ -794,6 +912,11 @@ void main() {
       await t.pumpAndSettle();
 
       expect(find.byKey(const Key('rule_name')), findsOneWidget);
+      expect(find.byKey(const Key('rule_actuator')), findsNothing);
+      final actionSwitch = find.byKey(const Key('rule_automatic_action'));
+      await t.ensureVisible(actionSwitch);
+      await t.tap(actionSwitch);
+      await t.pumpAndSettle();
       expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
       expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
       expect(find.byKey(const Key('rule_duration')), findsOneWidget);
@@ -807,6 +930,7 @@ void main() {
       await t.enterText(find.byKey(const Key('rule_max')), '90');
 
       // Chọn actuator
+      await t.ensureVisible(find.byKey(const Key('rule_actuator')));
       await t.tap(find.byKey(const Key('rule_actuator')));
       await t.pumpAndSettle();
       await t.tap(find.textContaining('RELAY #1').last);
@@ -870,6 +994,11 @@ void main() {
       await t.pumpAndSettle();
 
       expect(find.byKey(const Key('rule_name')), findsOneWidget);
+      expect(find.byKey(const Key('rule_actuator')), findsNothing);
+      final actionSwitch = find.byKey(const Key('rule_automatic_action'));
+      await t.ensureVisible(actionSwitch);
+      await t.tap(actionSwitch);
+      await t.pumpAndSettle();
       expect(find.byKey(const Key('rule_actuator')), findsOneWidget);
       expect(find.byKey(const Key('rule_action_mode')), findsOneWidget);
       expect(find.byKey(const Key('rule_duration')), findsOneWidget);
@@ -883,6 +1012,7 @@ void main() {
       await t.enterText(find.byKey(const Key('rule_max')), '90');
 
       // Chọn actuator
+      await t.ensureVisible(find.byKey(const Key('rule_actuator')));
       await t.tap(find.byKey(const Key('rule_actuator')));
       await t.pumpAndSettle();
       await t.tap(find.textContaining('RELAY #1').last);

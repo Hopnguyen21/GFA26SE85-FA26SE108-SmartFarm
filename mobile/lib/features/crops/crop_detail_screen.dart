@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -46,23 +47,24 @@ class _CropDetailScreenState extends State<CropDetailScreen>
     final profile = widget.profile;
     final selectedStage = profile.growthStages.isEmpty
         ? null
-        : profile.growthStages[
-            _selectedStageIndex.clamp(0, profile.growthStages.length - 1)
-          ];
+        : profile.growthStages[_selectedStageIndex.clamp(
+            0,
+            profile.growthStages.length - 1,
+          )];
     final canApply = context.watch<FarmProvider>().canManageFarmStructure;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       body: NestedScrollView(
         headerSliverBuilder: (context, innerBoxIsScrolled) => [
           SliverAppBar(
             expandedHeight: 210,
             pinned: true,
-            backgroundColor: const Color(0xFF0B5E56),
-            foregroundColor: Colors.white,
+            backgroundColor: AppColors.farmCanvas,
+            foregroundColor: AppColors.ink,
             actions: [
               IconButton(
-                icon: const Icon(Icons.calendar_month, color: Colors.white),
+                icon: const Icon(Icons.calendar_month, color: AppColors.ink),
                 tooltip: 'Cuốn lịch tưới cả tháng',
                 onPressed: () {
                   Navigator.push(
@@ -81,7 +83,7 @@ class _CropDetailScreenState extends State<CropDetailScreen>
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF0B5E56), Color(0xFF0D4A35)],
+                    colors: [AppColors.farmCanvas, Color(0xFFCFF4E2)],
                   ),
                 ),
                 child: SafeArea(
@@ -104,7 +106,7 @@ class _CropDetailScreenState extends State<CropDetailScreen>
                               style: const TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.white,
+                                color: AppColors.ink,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -114,7 +116,7 @@ class _CropDetailScreenState extends State<CropDetailScreen>
                               profile.variety,
                               style: const TextStyle(
                                 fontSize: 12,
-                                color: Color(0xFF94A3B8),
+                                color: Color(0xFF315951),
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -129,11 +131,11 @@ class _CropDetailScreenState extends State<CropDetailScreen>
             ),
             bottom: TabBar(
               controller: _tabController,
-              indicatorColor: const Color(0xFF6EE7B7),
+              indicatorColor: AppColors.primaryDark,
               indicatorWeight: 3,
-              dividerColor: Colors.white.withValues(alpha: 0.14),
-              labelColor: Colors.white,
-              unselectedLabelColor: const Color(0xFFD5E5E7),
+              dividerColor: const Color(0xFFD7EFE3),
+              labelColor: AppColors.ink,
+              unselectedLabelColor: AppColors.textMuted,
               labelStyle: const TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 12,
@@ -178,33 +180,34 @@ class _CropDetailScreenState extends State<CropDetailScreen>
               ),
             ],
           ),
-          child: Row(
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${profile.emoji} ${profile.name}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: Color(0xFF0F172A),
-                      ),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${profile.emoji} ${profile.name}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: Color(0xFF0F172A),
                     ),
-                    Text(
-                      'Chuẩn ${profile.standardType} • ${profile.totalCycleDays} ngày',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Color(0xFF64748B),
-                      ),
+                  ),
+                  Text(
+                    'Chuẩn ${profile.standardType} • ${profile.totalCycleDays} ngày',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF64748B),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              if (canApply) ...[
-                const SizedBox(width: 12),
+              if (canApply)
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF047857),
@@ -225,7 +228,6 @@ class _CropDetailScreenState extends State<CropDetailScreen>
                   ),
                   onPressed: () => _showApplyToZoneModal(context, profile),
                 ),
-              ],
             ],
           ),
         ),

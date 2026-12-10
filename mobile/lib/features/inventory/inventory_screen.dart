@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/farm_provider.dart';
@@ -31,6 +32,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
       Color(0xFFE11D48),
     ),
     'EQUIPMENT': ('Vật Tư & Phụ Tùng', Icons.build_outlined, Color(0xFF0284C7)),
+    'GROWING_MEDIUM': ('Giá Thể', Icons.grass, Color(0xFF92400E)),
+    'OTHER': ('Khác', Icons.category_outlined, Color(0xFF475569)),
   };
 
   @override
@@ -49,10 +52,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -62,29 +65,30 @@ class _InventoryScreenState extends State<InventoryScreen> {
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: AppColors.ink,
               ),
             ),
             Text(
               'Trang trại: ${provider.currentFarm.name}',
-              style: const TextStyle(fontSize: 11, color: Color(0xFFD5E5E7)),
+              style: const TextStyle(fontSize: 11, color: AppColors.ink),
             ),
           ],
         ),
         actions: [
-          IconButton(
-            icon: const Icon(
-              Icons.receipt_long_outlined,
-              color: Color(0xFF38BDF8),
+          if (provider.currentRole == 'OWNER')
+            IconButton(
+              icon: const Icon(
+                Icons.receipt_long_outlined,
+                color: AppColors.ink,
+              ),
+              tooltip: 'Phiếu Nhập Kho',
+              onPressed: () => _showStockInsModal(context, provider),
             ),
-            tooltip: 'Phiếu Nhập Kho',
-            onPressed: () => _showStockInsModal(context, provider),
-          ),
           if (provider.currentRole == 'OWNER')
             IconButton(
               icon: const Icon(
                 Icons.add_circle_outline,
-                color: Color(0xFF10B981),
+                color: AppColors.primaryDark,
               ),
               tooltip: 'Nhập thêm vật tư',
               onPressed: () => _showAddMaterialModal(context, provider),

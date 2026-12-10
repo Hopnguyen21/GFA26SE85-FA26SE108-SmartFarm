@@ -187,10 +187,10 @@ class _ReportsScreenState extends State<ReportsScreen>
     final farmName = farmProvider.currentFarm.name;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        iconTheme: const IconThemeData(color: Colors.white),
+        backgroundColor: AppColors.farmCanvas,
+        iconTheme: const IconThemeData(color: AppColors.ink),
         elevation: 0,
         titleSpacing: 8,
         title: Column(
@@ -201,14 +201,14 @@ class _ReportsScreenState extends State<ReportsScreen>
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: AppColors.ink,
               ),
             ),
             Text(
               farmName,
               style: const TextStyle(
                 fontSize: 11.5,
-                color: Color(0xFF86EFAC),
+                color: Color(0xFF42635A),
                 fontWeight: FontWeight.w500,
               ),
               maxLines: 1,
@@ -224,13 +224,13 @@ class _ReportsScreenState extends State<ReportsScreen>
                   ? const SizedBox.square(
                       dimension: 20,
                       child: CircularProgressIndicator(
-                        color: Colors.white,
+                        color: AppColors.ink,
                         strokeWidth: 2,
                       ),
                     )
                   : const Icon(
                       Icons.file_download_outlined,
-                      color: Colors.white,
+                      color: AppColors.ink,
                     ),
               enabled:
                   !_loading &&
@@ -271,7 +271,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.ink),
             tooltip: 'Làm mới dữ liệu',
             onPressed: _loading ? null : _load,
           ),
@@ -280,10 +280,10 @@ class _ReportsScreenState extends State<ReportsScreen>
           preferredSize: const Size.fromHeight(48),
           child: Container(
             decoration: const BoxDecoration(
-              color: Color(0xFF082F35),
+              color: AppColors.farmCanvas,
               border: Border(
-                top: BorderSide(color: Color(0xFF0D474E), width: 1),
-                bottom: BorderSide(color: Color(0xFF0D474E), width: 1),
+                top: BorderSide(color: Color(0xFFD7EFE3), width: 1),
+                bottom: BorderSide(color: Color(0xFFD7EFE3), width: 1),
               ),
             ),
             child: TabBar(
@@ -293,16 +293,16 @@ class _ReportsScreenState extends State<ReportsScreen>
               dividerColor: Colors.transparent,
               indicatorSize: TabBarIndicatorSize.tab,
               indicator: BoxDecoration(
-                color: const Color(0xFF10B981).withValues(alpha: 0.24),
+                color: const Color(0xFF10B981).withValues(alpha: 0.18),
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: const Color(0xFF6EE7B7), width: 1.2),
+                border: Border.all(color: AppColors.primaryDark, width: 1.2),
               ),
               indicatorPadding: const EdgeInsets.symmetric(
                 horizontal: 4,
                 vertical: 6,
               ),
-              labelColor: Colors.white,
-              unselectedLabelColor: AppColors.textOnDarkMuted,
+              labelColor: AppColors.ink,
+              unselectedLabelColor: AppColors.textMuted,
               labelStyle: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,

@@ -220,59 +220,61 @@ extension _CropDetailScreenStateOverview on _CropDetailScreenState {
                   height: 80,
                   child: RepaintBoundary(
                     child: BarChart(
-                    BarChartData(
-                      borderData: FlBorderData(show: false),
-                      gridData: const FlGridData(show: false),
-                      titlesData: FlTitlesData(
-                        leftTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
-                        ),
-                        rightTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
-                        ),
-                        topTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
-                        ),
-                        bottomTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            getTitlesWidget: (v, meta) {
-                              final idx = v.toInt();
-                              if (idx >= 0 &&
-                                  idx < profile.growthStages.length) {
-                                return Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Text(
-                                    profile.growthStages[idx].iconEmoji,
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                );
-                              }
-                              return const SizedBox();
-                            },
+                      BarChartData(
+                        borderData: FlBorderData(show: false),
+                        gridData: const FlGridData(show: false),
+                        titlesData: FlTitlesData(
+                          leftTitles: const AxisTitles(
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
+                          rightTitles: const AxisTitles(
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
+                          topTitles: const AxisTitles(
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
+                          bottomTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              getTitlesWidget: (v, meta) {
+                                final idx = v.toInt();
+                                if (idx >= 0 &&
+                                    idx < profile.growthStages.length) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      profile.growthStages[idx].iconEmoji,
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  );
+                                }
+                                return const SizedBox();
+                              },
+                            ),
                           ),
                         ),
+                        barGroups: profile.growthStages.asMap().entries.map((
+                          e,
+                        ) {
+                          return BarChartGroupData(
+                            x: e.key,
+                            barRods: [
+                              BarChartRodData(
+                                toY: e.value.durationDays.toDouble(),
+                                color: const Color(0xFF10B981).withValues(
+                                  alpha: (0.6 + e.key * 0.1).clamp(0.0, 1.0),
+                                ),
+                                width: 28,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ],
+                          );
+                        }).toList(),
                       ),
-                      barGroups: profile.growthStages.asMap().entries.map((e) {
-                        return BarChartGroupData(
-                          x: e.key,
-                          barRods: [
-                            BarChartRodData(
-                              toY: e.value.durationDays.toDouble(),
-                              color: const Color(
-                                0xFF10B981,
-                              ).withValues(alpha: (0.6 + e.key * 0.1).clamp(0.0, 1.0)),
-                              width: 28,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                          ],
-                        );
-                      }).toList(),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
+                const SizedBox(height: 8),
                 const Center(
                   child: Text(
                     'Chiều cao = số ngày mỗi giai đoạn',
@@ -296,10 +298,13 @@ extension _CropDetailScreenStateOverview on _CropDetailScreenState {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     const Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           Icons.water_drop,
@@ -307,13 +312,15 @@ extension _CropDetailScreenStateOverview on _CropDetailScreenState {
                           size: 18,
                         ),
                         SizedBox(width: 6),
-                        Text(
-                          'LỊCH TƯỚI KHUYẾN NGHỊ (VIETGAP)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 11,
-                            color: Color(0xFF0369A1),
-                            letterSpacing: 0.5,
+                        Flexible(
+                          child: Text(
+                            'LỊCH TƯỚI KHUYẾN NGHỊ (VIETGAP)',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11,
+                              color: Color(0xFF0369A1),
+                              letterSpacing: 0.5,
+                            ),
                           ),
                         ),
                       ],
@@ -382,12 +389,14 @@ extension _CropDetailScreenStateOverview on _CropDetailScreenState {
                           color: Color(0xFF0284C7),
                         ),
                         SizedBox(width: 8),
-                        Text(
-                          'Xem cuốn lịch tưới chi tiết cả tháng ➜',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0284C7),
+                        Flexible(
+                          child: Text(
+                            'Xem cuốn lịch tưới chi tiết cả tháng ➜',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF0284C7),
+                            ),
                           ),
                         ),
                       ],

@@ -12,6 +12,7 @@ import 'package:smartfarm_mobile/core/providers/farm_provider.dart';
 import 'package:smartfarm_mobile/core/services/api_service.dart';
 import 'package:smartfarm_mobile/features/irrigation/schedules_automation_screen.dart';
 import 'package:smartfarm_mobile/features/zones/widgets/zone_irrigation_panel.dart';
+import 'package:smartfarm_mobile/features/zones/zone_operations_screens.dart';
 
 http.Response _json(Object body, [int code = 200]) => http.Response.bytes(
   utf8.encode(jsonEncode(body)),
@@ -28,6 +29,63 @@ void main() {
   });
 
   tearDown(() => ApiService.setClientForTesting(null));
+
+  testWidgets('lịch sử phân biệt ca tưới bị bỏ qua và phản hồi thiết bị', (
+    tester,
+  ) async {
+    ApiService.setTokens(
+      accessToken: 't',
+      refreshToken: 'r',
+      email: 'owner@smartfarm.demo',
+      role: 'FarmOwner',
+    );
+    ApiService.setClientForTesting(
+      MockClient((request) async {
+        expect(request.url.path, '/api/v1/zones/z1/actuators/history');
+        return _json({
+          'commands': [
+            {
+              'status': 'Cancelled',
+              'triggerSource': 'Schedule',
+              'action': 'TurnOn',
+              'errorCode': 'SCHEDULE_SKIPPED',
+              'errorMessage': 'Dự báo mưa 73%, ngưỡng 70%.',
+            },
+            {
+              'status': 'Cancelled',
+              'triggerSource': 'Manual',
+              'action': 'TurnOn',
+            },
+            {
+              'status': 'Acknowledged',
+              'triggerSource': 'Manual',
+              'action': 'TurnOn',
+              'observedState': 'Off',
+            },
+          ],
+        });
+      }),
+    );
+    final provider = FarmProvider();
+    addTearDown(provider.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: provider,
+        child: MaterialApp(
+          home: ActuatorHistoryScreen(
+            zone: ZoneModel.fromJson({'zoneId': 'z1', 'name': 'Zone 1'}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Bỏ qua ca tưới'), findsOneWidget);
+    expect(find.text('Dự báo mưa 73%, ngưỡng 70%.'), findsOneWidget);
+    expect(find.text('Đã hủy'), findsOneWidget);
+    expect(find.text('Thiết bị đã nhận'), findsOneWidget);
+    expect(find.text('Phản hồi cuối: Đã tắt'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'ZoneIrrigationPanel: bật tưới ngay giữ đủ thời lượng 25 phút (không bị cắt 15 phút) và không đoán bừa bơm khi Zone có 2 bơm',
@@ -223,7 +281,9 @@ void main() {
       await tester.tap(find.byType(Tab).last);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('sync-from-crop-library-btn')));
+      await tester.tap(
+        find.byKey(const ValueKey('sync-from-crop-library-btn')),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Dưa lưới chuẩn'), findsOneWidget);

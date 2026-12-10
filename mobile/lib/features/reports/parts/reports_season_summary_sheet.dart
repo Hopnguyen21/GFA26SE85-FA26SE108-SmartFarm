@@ -95,6 +95,7 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
         widget.zoneId,
         seasonId: widget.seasonId,
       );
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
       final seasonName = _data?['seasonName'] ?? 'mua-vu';
       final safeName =
           'bao-cao-vu-${widget.zoneName}-$seasonName-${DateTime.now().toIso8601String().substring(0, 10)}.xlsx'

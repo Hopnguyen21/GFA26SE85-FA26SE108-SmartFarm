@@ -24,6 +24,9 @@ class MapNodeMarker {
   final String label;
   final String type; // SensorNode | ActuatorNode | ...
   final String status; // Online | Offline | ...
+  final String deviceId;
+  final String zoneId;
+  final String zoneName;
   final String hardwareAddress;
   final String installationNotes;
   final int? batteryPercent;
@@ -34,6 +37,9 @@ class MapNodeMarker {
     required this.label,
     required this.type,
     this.status = '',
+    this.deviceId = '',
+    this.zoneId = '',
+    this.zoneName = '',
     this.hardwareAddress = '',
     this.installationNotes = '',
     this.batteryPercent,
@@ -42,7 +48,11 @@ class MapNodeMarker {
   });
 
   /// Dựng từ một dòng của GET /zones/{id}/devices/map-locations; null khi thiếu hoặc sai toạ độ.
-  static MapNodeMarker? fromJson(Map<String, dynamic> j) {
+  static MapNodeMarker? fromJson(
+    Map<String, dynamic> j, {
+    String? zoneId,
+    String? zoneName,
+  }) {
     final lat = (j['latitude'] as num?)?.toDouble();
     final lng = (j['longitude'] as num?)?.toDouble();
     if (lat == null || lng == null) return null;
@@ -50,6 +60,9 @@ class MapNodeMarker {
       return null;
     final name = '${j['deviceName'] ?? ''}'.trim();
     final addr = '${j['hardwareAddress'] ?? ''}'.trim();
+    final devId = '${j['deviceId'] ?? j['id'] ?? ''}'.trim();
+    final zId = (zoneId ?? '${j['zoneId'] ?? ''}').trim();
+    final zName = (zoneName ?? '${j['zoneName'] ?? ''}').trim();
     final notes = '${j['installationNotes'] ?? ''}'.trim();
     final bat = (j['batteryPercent'] ?? j['batteryLevel']) as num?;
     final rssi = (j['rssiDbm'] ?? j['signalStrengthDbm'] ?? j['rssi']) as num?;
@@ -59,6 +72,9 @@ class MapNodeMarker {
       label: name.isNotEmpty ? name : (addr.isNotEmpty ? addr : 'Node'),
       type: '${j['deviceType'] ?? ''}',
       status: '${j['status'] ?? ''}',
+      deviceId: devId,
+      zoneId: zId,
+      zoneName: zName,
       hardwareAddress: addr,
       installationNotes: notes,
       batteryPercent: bat?.round(),
@@ -97,6 +113,7 @@ class MiniGISMapPicker extends StatefulWidget {
 
   /// Diện tích (m²) của Thửa đất mẹ theo dữ liệu đã lưu; null/0 thì tính từ ranh giới [parentPolygon].
   final double? parentAreaM2;
+  final String? parentLabel;
   final List<Map<String, dynamic>>?
   existingZones; // [{name: 'Khu vực 01', polygon: [...]}]
   final List<Map<String, dynamic>>?
@@ -151,6 +168,7 @@ class MiniGISMapPicker extends StatefulWidget {
     this.level = 'FARM',
     this.parentPolygon,
     this.parentAreaM2,
+    this.parentLabel,
     this.existingZones,
     this.existingPolygons,
     this.height = 220,

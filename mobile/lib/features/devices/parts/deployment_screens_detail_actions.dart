@@ -103,7 +103,12 @@ extension _DeploymentRequestDetailScreenStateActions
       } catch (e) {
         catalogueError = userFacingError(e);
       }
-      if (!mounted) return;
+      if (!mounted) {
+        for (final c in notes.values) {
+          c.dispose();
+        }
+        return;
+      }
     }
     final ok = await showDialog<bool>(
       context: context,

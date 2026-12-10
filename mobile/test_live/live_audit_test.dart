@@ -10,12 +10,11 @@ import 'package:smartfarm_mobile/core/providers/farm_provider.dart';
 import 'package:smartfarm_mobile/core/services/api_service.dart';
 
 const base = 'http://localhost:5144';
-String? token;
 
 Future<dynamic> raw(String path) async {
   final c = HttpClient();
   final req = await c.getUrl(Uri.parse('$base$path'));
-  req.headers.set('Authorization', 'Bearer $token');
+  req.headers.set('Authorization', 'Bearer ${ApiService.currentAccessToken}');
   final res = await req.close();
   final body = await res.transform(utf8.decoder).join();
   c.close();
@@ -29,6 +28,7 @@ dynamic f(Map m, String k) => m[k] ?? m[k[0].toUpperCase() + k.substring(1)];
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = null;
+  ApiService.baseUrl = base;
   final issues = <String>[];
 
   for (final acc in [
@@ -39,17 +39,8 @@ void main() {
     test('live audit ${acc[0]}', () async {
       SharedPreferences.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
-      final login = await ApiService.login(acc[1], 'Demo@12345');
-      expect(login, isNotNull, reason: 'login');
-      final c0 = HttpClient();
-      final rq = await c0.postUrl(Uri.parse('$base/api/v1/auth/login'));
-      rq.headers.contentType = ContentType.json;
-      rq.write(jsonEncode({'email': acc[1], 'password': 'Demo@12345'}));
-      final rs = await rq.close();
-      token =
-          jsonDecode(await rs.transform(utf8.decoder).join())['accessToken']
-              as String?;
-      c0.close();
+      await ApiService.login(acc[1], 'Demo@12345');
+      expect(ApiService.isAuthenticated, isTrue, reason: 'Đăng nhập local');
       final p = FarmProvider();
       p.switchRole(acc[0]);
       await p.fetchFromApi();

@@ -76,7 +76,7 @@ class _TechnicianDeploymentsScreenState
       return ColoredBox(color: AppColors.surfaceMuted, child: _body());
     }
     return Scaffold(
-      backgroundColor: AppColors.surfaceMuted,
+      backgroundColor: AppColors.farmCanvas,
       appBar: _appBar(
         'Công việc triển khai',
         actions: [

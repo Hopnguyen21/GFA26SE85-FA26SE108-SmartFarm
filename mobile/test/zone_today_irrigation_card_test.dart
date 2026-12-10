@@ -183,7 +183,8 @@ void main() {
       expect(find.text('06:30'), findsOneWidget);
       expect(find.text('20 phút'), findsOneWidget);
       expect(find.text('Bơm tưới nhỏ giọt A1'), findsOneWidget);
-      expect(find.textContaining('Hoãn khi mưa ≥70%'), findsOneWidget);
+      expect(find.textContaining('Hoãn khi mưa'), findsNothing);
+      expect(find.textContaining('ml/cây'), findsNothing);
 
       expect(find.text('Ca chiều giữ ẩm'), findsOneWidget);
       expect(find.text('16:00'), findsOneWidget);

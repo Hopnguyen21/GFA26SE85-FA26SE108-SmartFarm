@@ -211,14 +211,13 @@ void main() {
     );
   });
 
-  group('Base URL trên Windows desktop', () {
+  group('Base URL mặc định', () {
     test(
-      'debug dùng localhost:5144 (không dùng 10.0.2.2 của Android emulator)',
+      'mặc định dùng server Deployment thay vì địa chỉ local',
       () {
-        expect(Platform.isAndroid, isFalse);
-        expect(ApiService.defaultBaseUrl, 'http://localhost:5144');
-        ApiService.setBaseUrl('http://localhost:5144');
-        expect(ApiService.baseUrl, 'http://localhost:5144');
+        expect(ApiService.defaultBaseUrl, 'http://160.191.50.86');
+        ApiService.setBaseUrl('http://160.191.50.86');
+        expect(ApiService.baseUrl, 'http://160.191.50.86');
       },
     );
 

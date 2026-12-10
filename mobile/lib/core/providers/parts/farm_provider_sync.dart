@@ -30,24 +30,28 @@ extension FarmProviderSync on FarmProvider {
     }
   }
 
-  /// Luật tự động hoá THÔ của mọi Zone (tải song song); lỗi từng Zone thì coi như Zone đó chưa có luật.
+  /// Tải luật của mọi Zone song song. Null biểu thị lỗi tải, danh sách rỗng biểu thị không có luật.
   /// Mỗi nhóm luật đi kèm đúng Zone đã hỏi, vì danh sách Zone có thể đổi trong lúc chờ.
-  Future<List<(ZoneModel, List<Map<String, dynamic>>)>> _fetchRulesRaw() =>
+  Future<List<(ZoneModel, List<Map<String, dynamic>>?)>> _fetchRulesRaw() =>
       Future.wait(
         List.of(_zones).map(
           (z) async => (
             z,
-            await AutomationApi.getAutoRules(
-              z.zoneId,
-            ).catchError((_) => <Map<String, dynamic>>[]),
+            await AutomationApi.getAutoRules(z.zoneId)
+                .then<List<Map<String, dynamic>>?>((rules) => rules)
+                .catchError((_) => null),
           ),
         ),
       );
 
   /// Dựng luật từ dữ liệu thô; cần danh sách actuator đã có để gắn tên thiết bị.
-  void _applyRules(List<(ZoneModel, List<Map<String, dynamic>>)> zoneRules) {
+  void _applyRules(List<(ZoneModel, List<Map<String, dynamic>>?)> zoneRules) {
     final rules = <AutomationRuleModel>[];
     for (final (z, raw) in zoneRules) {
+      if (raw == null) {
+        rules.addAll(_automationRules.where((rule) => rule.zoneId == z.zoneId));
+        continue;
+      }
       for (final r in raw) {
         final actuator = _actuators
             .where((a) => a.actuatorId == r['actuatorId']?.toString())
@@ -57,6 +61,7 @@ extension FarmProviderSync on FarmProvider {
             r,
             actuatorName: actuator?.name,
             defaultZoneName: z.name,
+            defaultZoneId: z.zoneId,
           ),
         );
       }
@@ -525,6 +530,7 @@ extension FarmProviderSync on FarmProvider {
 
   /// Tải số đo mới nhất cho các Zone (trừ [exceptZoneId], thường là Zone đang chọn được hỏi riêng trong cùng vòng).
   Future<void> refreshAllZonesTelemetry({String? exceptZoneId}) async {
+    final epoch = _sessionEpoch;
     final ids = [
       for (final z in _zones)
         if (z.zoneId != exceptZoneId) z.zoneId,
@@ -533,6 +539,7 @@ extension FarmProviderSync on FarmProvider {
     final results = await Future.wait(
       ids.map((id) => FarmApi.getLatestTelemetry(id).catchError((_) => null)),
     );
+    if (epoch != _sessionEpoch || _isDisposed) return;
     var any = false;
     for (var i = 0; i < ids.length; i++) {
       if (_applyTelemetry(ids[i], results[i])) any = true;
@@ -586,8 +593,7 @@ extension FarmProviderSync on FarmProvider {
           if (telemetry != null) _lastTelemetryReceivedAt = DateTime.now();
           // Số đo không đổi thì không dựng lại giao diện; không lấy được nhiều lần thì chuyển sang "cũ".
           if (_applyTelemetry(curZ.zoneId, telemetry)) _notify();
-          // Đồng bộ trạng thái rơ-le chấp hành của zone hiện tại: 15 giây/lần (kể cả zone chưa có cảm biến).
-          if (++_actuatorPollTick % 3 != 0) return;
+          // Đồng bộ trạng thái rơ-le chấp hành của zone hiện tại mỗi 5 giây (kể cả zone chưa có cảm biến).
           try {
             final epoch = _sessionEpoch;
             final freshActs = await FarmApi.getZoneActuators(curZ.zoneId);
@@ -616,7 +622,15 @@ extension FarmProviderSync on FarmProvider {
                         mergedActs[j].statusUnverified ||
                     oldActs[j].remainingMinutes !=
                         mergedActs[j].remainingMinutes ||
-                    oldActs[j].name != mergedActs[j].name) {
+                    oldActs[j].name != mergedActs[j].name ||
+                    oldActs[j].emergencyLocked !=
+                        mergedActs[j].emergencyLocked ||
+                    oldActs[j].automationHoldUntilUtc !=
+                        mergedActs[j].automationHoldUntilUtc ||
+                    oldActs[j].activeSource != mergedActs[j].activeSource ||
+                    oldActs[j].emergencyStopStatus !=
+                        mergedActs[j].emergencyStopStatus ||
+                    oldActs[j].pendingAction != mergedActs[j].pendingAction) {
                   actsChanged = true;
                   break;
                 }

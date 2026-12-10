@@ -196,121 +196,121 @@ class _PlacedNodesScreenState extends State<PlacedNodesScreen> {
         children: [
           RepaintBoundary(
             child: FlutterMap(
-            mapController: _map,
-            options: MapOptions(
-              initialCenter: center,
-              initialZoom: 18,
-              initialCameraFit: hasPoly
-                  ? CameraFit.bounds(
-                      bounds: LatLngBounds.fromPoints([
-                        ...poly,
-                        for (final n in _nodes) LatLng(n.lat, n.lng),
-                      ]),
-                      padding: const EdgeInsets.all(48),
-                      maxZoom: 19,
-                    )
-                  // Chưa có ranh giới nhưng có nhiều node: ôm trọn mọi node thay vì chỉ căn vào node đầu tiên.
-                  : _nodes.length >= 2
-                  ? CameraFit.coordinates(
-                      coordinates: [
-                        for (final n in _nodes) LatLng(n.lat, n.lng),
-                      ],
-                      padding: const EdgeInsets.all(48),
-                      maxZoom: 19,
-                    )
-                  : null,
-              minZoom: 3,
-              maxZoom: 22,
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-              ),
-            ),
-            children: [
-              TileLayer(
-                urlTemplate:
-                    'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
-                userAgentPackageName: 'com.smartfarm.mobile',
+              mapController: _map,
+              options: MapOptions(
+                initialCenter: center,
+                initialZoom: 18,
+                initialCameraFit: hasPoly
+                    ? CameraFit.bounds(
+                        bounds: LatLngBounds.fromPoints([
+                          ...poly,
+                          for (final n in _nodes) LatLng(n.lat, n.lng),
+                        ]),
+                        padding: const EdgeInsets.all(48),
+                        maxZoom: 19,
+                      )
+                    // Chưa có ranh giới nhưng có nhiều node: ôm trọn mọi node thay vì chỉ căn vào node đầu tiên.
+                    : _nodes.length >= 2
+                    ? CameraFit.coordinates(
+                        coordinates: [
+                          for (final n in _nodes) LatLng(n.lat, n.lng),
+                        ],
+                        padding: const EdgeInsets.all(48),
+                        maxZoom: 19,
+                      )
+                    : null,
+                minZoom: 3,
                 maxZoom: 22,
-                maxNativeZoom: 19,
-              ),
-              if (hasPoly)
-                PolygonLayer(
-                  polygons: [
-                    Polygon(
-                      points: poly,
-                      color: const Color(0xFF10B981).withValues(alpha: 0.3),
-                      borderColor: const Color(0xFF10B981),
-                      borderStrokeWidth: 3,
-                    ),
-                  ],
+                interactionOptions: const InteractionOptions(
+                  flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                 ),
-              MarkerLayer(
-                markers: [
-                  for (final n in _nodes)
-                    Marker(
-                      point: LatLng(n.lat, n.lng),
-                      width: 90,
-                      height: 52,
-                      child: GestureDetector(
-                        onTap: () => setState(() => _selected = n.id),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0F172A),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                n.address,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFF34D399),
-                                  fontSize: 8.5,
-                                  fontWeight: FontWeight.w700,
-                                  fontFamily: 'monospace',
+              ),
+              children: [
+                TileLayer(
+                  urlTemplate:
+                      'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
+                  userAgentPackageName: 'com.smartfarm.mobile',
+                  maxZoom: 22,
+                  maxNativeZoom: 19,
+                ),
+                if (hasPoly)
+                  PolygonLayer(
+                    polygons: [
+                      Polygon(
+                        points: poly,
+                        color: const Color(0xFF10B981).withValues(alpha: 0.3),
+                        borderColor: const Color(0xFF10B981),
+                        borderStrokeWidth: 3,
+                      ),
+                    ],
+                  ),
+                MarkerLayer(
+                  markers: [
+                    for (final n in _nodes)
+                      Marker(
+                        point: LatLng(n.lat, n.lng),
+                        width: 90,
+                        height: 38 + MediaQuery.textScalerOf(context).scale(14),
+                        child: GestureDetector(
+                          onTap: () => setState(() => _selected = n.id),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF0F172A),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  n.address,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Color(0xFF34D399),
+                                    fontSize: 8.5,
+                                    fontWeight: FontWeight.w700,
+                                    fontFamily: 'monospace',
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 2),
-                            Container(
-                              width: 26,
-                              height: 26,
-                              decoration: BoxDecoration(
-                                color: nodeStatusInfo(n.status).ok == false
-                                    ? AppColors.danger
-                                    : (n.actuator
-                                          ? const Color(0xFF0284C7)
-                                          : const Color(0xFF047857)),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: n.id == _selected
-                                      ? const Color(0xFF38BDF8)
-                                      : Colors.white,
-                                  width: n.id == _selected ? 3 : 2.5,
+                              const SizedBox(height: 2),
+                              Container(
+                                width: 26,
+                                height: 26,
+                                decoration: BoxDecoration(
+                                  color: nodeStatusInfo(n.status).ok == false
+                                      ? AppColors.danger
+                                      : (n.actuator
+                                            ? const Color(0xFF0284C7)
+                                            : const Color(0xFF047857)),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: n.id == _selected
+                                        ? const Color(0xFF38BDF8)
+                                        : Colors.white,
+                                    width: n.id == _selected ? 3 : 2.5,
+                                  ),
+                                ),
+                                child: Icon(
+                                  n.actuator ? Icons.bolt : Icons.sensors,
+                                  color: Colors.white,
+                                  size: 15,
                                 ),
                               ),
-                              child: Icon(
-                                n.actuator ? Icons.bolt : Icons.sensors,
-                                color: Colors.white,
-                                size: 15,
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-        Positioned(
+          Positioned(
             right: 8,
             bottom: 8,
             child: MapZoomControls(controller: _map),
@@ -502,10 +502,10 @@ class _PlacedNodesScreenState extends State<PlacedNodesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         titleSpacing: 0,
         title: Text(
           'Node đã chấm · ${_zone?.name ?? 'Zone'}',

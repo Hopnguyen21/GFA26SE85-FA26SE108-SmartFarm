@@ -32,22 +32,23 @@ class ActuatorHistoryScreen extends StatelessWidget {
         a.actuatorId.toLowerCase(): a.name,
     };
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
         title: Text(
           'Lịch sử điều khiển · ${zone.name}',
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
       ),
       body: _AsyncList<List<Map<String, dynamic>>>(
         load: () => AutomationApi.getActuatorHistory(zone.zoneId),
+        refreshInterval: const Duration(seconds: 10),
         builder: (context, items, _) {
           if (items.isEmpty)
             return _empty(
@@ -58,18 +59,33 @@ class ActuatorHistoryScreen extends StatelessWidget {
             items: sortNewestFirst(items, (c) => parseTime(c['queuedAtUtc'])),
             itemGap: 8,
             itemBuilder: (context, c) {
-              final status =
-                  _statusVi['${c['status']}'] ?? ('Không xác định', _muted);
+              final skipped =
+                  c['status'] == 'Cancelled' &&
+                  c['triggerSource'] == 'Schedule' &&
+                  c['errorCode'] == 'SCHEDULE_SKIPPED';
+              final status = skipped
+                  ? ('Bỏ qua ca tưới', _muted)
+                  : _statusVi['${c['status']}'] ?? ('Không xác định', _muted);
               final on = '${c['action']}' == 'TurnOn';
               final name =
                   names['${c['actuatorId']}'.toLowerCase()] ??
                   'Thiết bị chấp hành';
               final secs = (c['durationSeconds'] as num?)?.toInt() ?? 0;
+              final observed = switch ('${c['observedState'] ?? ''}'
+                  .trim()
+                  .toLowerCase()) {
+                'running' || 'on' => 'Đang chạy',
+                'off' => 'Đã tắt',
+                _ => null,
+              };
               final rawError = '${c['errorMessage'] ?? ''}'.trim();
               final error = rawError.isNotEmpty
                   ? rawError
-                  : (c['errorCode'] != null && '${c['errorCode']}'.trim().isNotEmpty
-                        ? 'Thiết bị không thực thi được lệnh'
+                  : (c['errorCode'] != null &&
+                            '${c['errorCode']}'.trim().isNotEmpty
+                        ? (skipped
+                              ? 'Ca tưới đã bị bỏ qua trước khi gửi lệnh.'
+                              : 'Thiết bị không thực thi được lệnh')
                         : null);
               return Container(
                 padding: const EdgeInsets.all(12),
@@ -106,14 +122,19 @@ class ActuatorHistoryScreen extends StatelessWidget {
                             '${on && secs > 0 ? ' · ${(secs / 60).ceil()} phút' : ''}',
                             style: const TextStyle(fontSize: 11, color: _muted),
                           ),
+                          if (observed != null)
+                            Text(
+                              'Phản hồi cuối: $observed',
+                              style: const TextStyle(fontSize: 11, color: _ink),
+                            ),
                           if (error != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: Text(
                                 error,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
-                                  color: _red,
+                                  color: skipped ? _ink : _red,
                                 ),
                               ),
                             ),

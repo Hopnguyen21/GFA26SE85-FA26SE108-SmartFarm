@@ -93,8 +93,7 @@ List<ContractGroup> groupContractsWithSupplements(
 }
 
 /// Phân tách hợp đồng hiện tại và lịch sử hợp đồng cũ theo từng Zone (giống quy tắc trên Web):
-/// - Mỗi Zone chọn 1 hợp đồng hiện tại: ưu tiên hợp đồng đầu tiên đang `Active` hoặc `ExpiringSoon`;
-///   nếu không có thì lấy hợp đồng mới nhất của Zone đó.
+/// - Mỗi Zone chọn hợp đồng đầu tiên còn hiệu lực theo trạng thái và ngày kết thúc.
 /// - Các hợp đồng bổ sung gắn với hợp đồng hiện tại đi cùng mục hiện tại.
 /// - Các hợp đồng còn lại của Zone (cũ, đã thay thế `Renewed`, hết hạn `Expired`, chấm dứt `Terminated`)
 ///   nằm ở mục lịch sử.
@@ -105,8 +104,9 @@ class ContractSplit {
 }
 
 ContractSplit splitCurrentAndHistoricalContracts(
-  List<ZoneContractModel> contracts,
-) {
+  List<ZoneContractModel> contracts, {
+  DateTime? now,
+}) {
   if (contracts.isEmpty) {
     return const ContractSplit(current: [], historical: []);
   }
@@ -117,15 +117,15 @@ ContractSplit splitCurrentAndHistoricalContracts(
   }
   final currentIds = <String>{};
   for (final list in byZone.values) {
-    final picked =
-        list.where((c) => c.isActive).firstOrNull ?? list.first;
-    currentIds.add(picked.id);
+    final picked = list.where((c) => c.isInEffect(now: now)).firstOrNull;
+    if (picked != null) currentIds.add(picked.id);
   }
   // Giữ hợp đồng bổ sung (có parentContractId là hợp đồng hiện tại chưa Renewed) ở nhóm hiện tại.
   final byId = {for (final c in contracts) c.id: c};
   for (final c in contracts) {
     final parentId = c.parentContractId;
     if (parentId != null &&
+        c.isInEffect(now: now) &&
         currentIds.contains(parentId) &&
         byId[parentId]?.status != 'Renewed') {
       currentIds.add(c.id);
@@ -276,8 +276,8 @@ ZoneContractModel _contractFromSignedQuotation(
             ? double.parse((q.vatAmount / q.subtotal * 100).toStringAsFixed(2))
             : 0.0);
 
-  final lesseeName =
-      '${req['ownerName'] ?? req['createdByOwnerName'] ?? ''}'.trim();
+  final lesseeName = '${req['ownerName'] ?? req['createdByOwnerName'] ?? ''}'
+      .trim();
   final lesseePhone = '${req['ownerPhone'] ?? ''}'.trim();
   final farmName = '${req['farmName'] ?? ''}'.trim();
 
@@ -367,17 +367,13 @@ ZoneContractSectionData resolveZoneContractsSection({
     );
   }
 
-  final active =
-      merged
-          .where((c) => c.status == 'Active' || c.status == 'ExpiringSoon')
-          .firstOrNull ??
-      merged.first;
+  final active = merged.where((c) => c.isInEffect(now: clock)).firstOrNull;
 
-  final historical = merged.where((c) => c.id != active.id).toList();
+  final historical = merged.where((c) => c.id != active?.id).toList();
   return ZoneContractSectionData(
     active: active,
-    activeIsFromQuotation: syntheticById.containsKey(active.id),
-    activeSourceRequest: syntheticById[active.id],
+    activeIsFromQuotation: syntheticById.containsKey(active?.id),
+    activeSourceRequest: syntheticById[active?.id],
     historical: historical,
     pendingQuotes: pending,
   );

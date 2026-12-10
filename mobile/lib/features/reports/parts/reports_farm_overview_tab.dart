@@ -680,14 +680,19 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Tỷ lệ hoàn thành: ${taskCompletion.toStringAsFixed(0)}%',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                    Expanded(
+                      child: Text(
+                        'Tỷ lệ hoàn thành: ${taskCompletion.toStringAsFixed(0)}%',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF0F172A),
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       '$taskApproved / $taskTotal công việc',
                       style: const TextStyle(
@@ -784,12 +789,16 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              'Xong: ${a['approved'] ?? 0} · Làm: ${a['inProgress'] ?? 0} · Trễ: ${a['overdue'] ?? 0}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFF64748B),
+                            Flexible(
+                              child: Text(
+                                'Xong: ${a['approved'] ?? 0} · Làm: ${a['inProgress'] ?? 0} · Trễ: ${a['overdue'] ?? 0}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: Color(0xFF64748B),
+                                ),
                               ),
                             ),
                           ],
@@ -1062,22 +1071,29 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 16, color: color ?? const Color(0xFF64748B)),
-              const SizedBox(width: 6),
-            ],
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF475569),
+        Expanded(
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 16, color: color ?? const Color(0xFF64748B)),
+                const SizedBox(width: 6),
+              ],
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFF475569),
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
+        const SizedBox(width: 8),
         Text(
           value,
           style: TextStyle(

@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/farm_provider.dart';
@@ -41,6 +42,7 @@ class _FarmInvitationsScreenState extends State<FarmInvitationsScreen> {
   }
 
   Future<void> _respond(String id, bool accept) async {
+    if (_busy) return;
     setState(() => _busy = true);
     try {
       await AccountApi.respondInvitation(id, accept);
@@ -60,13 +62,18 @@ class _FarmInvitationsScreenState extends State<FarmInvitationsScreen> {
     if (accept) {
       try {
         // Phiên cần token mới để mang thông tin Tenant/Farm vừa tham gia.
-        await ApiService.refreshToken();
-        if (mounted) await context.read<FarmProvider>().fetchFromApi();
+        sessionRefreshed = await ApiService.refreshToken();
+        if (mounted && sessionRefreshed) {
+          final provider = context.read<FarmProvider>();
+          await provider.fetchFromApi(force: true);
+          sessionRefreshed = provider.syncError == null;
+        }
       } catch (_) {
         sessionRefreshed = false;
       }
     }
     if (!mounted) return;
+    setState(() => _items.removeWhere((item) => '${item['id']}' == id));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -91,17 +98,17 @@ class _FarmInvitationsScreenState extends State<FarmInvitationsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         title: const Text(
           'Lời Mời Tham Gia Farm',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
       ),
@@ -229,15 +236,17 @@ class _FarmInvitationsScreenState extends State<FarmInvitationsScreen> {
                                     color: Color(0xFF94A3B8),
                                   ),
                                   const SizedBox(width: 4),
-                                  Text(
-                                    _expired(inv)
-                                        ? 'Đã hết hạn: ${_date(inv['expiresAtUtc'])}'
-                                        : 'Hết hạn: ${_date(inv['expiresAtUtc'])}',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: _expired(inv)
-                                          ? const Color(0xFFDC2626)
-                                          : const Color(0xFF64748B),
+                                  Flexible(
+                                    child: Text(
+                                      _expired(inv)
+                                          ? 'Đã hết hạn: ${_date(inv['expiresAtUtc'])}'
+                                          : 'Hết hạn: ${_date(inv['expiresAtUtc'])}',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: _expired(inv)
+                                            ? const Color(0xFFDC2626)
+                                            : const Color(0xFF64748B),
+                                      ),
                                     ),
                                   ),
                                 ],

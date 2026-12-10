@@ -13,13 +13,12 @@ import 'package:smartfarm_mobile/features/support/technician_maintenance_screen.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = null;
+  ApiService.baseUrl = 'http://localhost:5144';
   test('cổng Gắn Node theo dữ liệu thật', () async {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
-    expect(
-      await ApiService.login('technician@smartfarm.demo', 'Demo@12345'),
-      isNotNull,
-    );
+    await ApiService.login('technician@smartfarm.demo', 'Demo@12345');
+    expect(ApiService.isAuthenticated, isTrue, reason: 'Đăng nhập local');
     final list = await SupportApi.getServiceRequests();
     for (final r in list) {
       if (serviceKindOf(r) != ServiceKind.installation) continue;

@@ -50,7 +50,6 @@ import 'package:smartfarm_mobile/features/cf1/cf1_progress_screen.dart';
 import 'package:smartfarm_mobile/features/contracts/contracts_depreciation_screen.dart';
 import 'package:smartfarm_mobile/features/bills/bills_screen.dart';
 import 'package:smartfarm_mobile/features/reports/reports_screen.dart';
-import 'package:smartfarm_mobile/features/reports/vietgap_documents_screen.dart';
 import 'package:smartfarm_mobile/features/support/support_requests_screen.dart';
 import 'package:smartfarm_mobile/features/support/technician_work_screen.dart';
 import 'package:smartfarm_mobile/features/support/technician_maintenance_screen.dart';
@@ -832,13 +831,20 @@ void main() {
   }) async {
     // Kích thước LOGIC giữ nguyên (430×932, điện thoại cỡ lớn); chụp ở tỉ lệ điểm ảnh 3× (ảnh 1290×2796) để chữ và
     // biểu tượng sắc nét khi phóng to/in. Trước đây dùng 1.0 nên ảnh chỉ 430×932 và bị mờ.
-    if (!autoUpdateGoldenFiles) {
+    // Kiểm tra responsive mà không ghi đè ảnh golden.
+    const layoutAudit = bool.fromEnvironment('LAYOUT_AUDIT');
+    if (!autoUpdateGoldenFiles && !layoutAudit) {
       // Ảnh có chữ phụ thuộc giờ hiện tại (vd. "5 phút trước") nên không so khớp pixel giữa các lần chạy; chỉ tạo khi cập nhật:
       //   flutter test test/generate_all_screenshots_test.dart --update-goldens
       markTestSkipped('Chỉ chạy với --update-goldens.');
       return;
     }
-    const pixelRatio = 3.0;
+    if (layoutAudit) {
+      const width = int.fromEnvironment('AUDIT_WIDTH', defaultValue: 320);
+      const height = int.fromEnvironment('AUDIT_HEIGHT', defaultValue: 720);
+      size = Size(width.toDouble(), height.toDouble());
+    }
+    const pixelRatio = layoutAudit ? 1.0 : 3.0;
     tester.view.physicalSize = size * pixelRatio;
     tester.view.devicePixelRatio = pixelRatio;
     addTearDown(tester.view.resetPhysicalSize);
@@ -875,6 +881,21 @@ void main() {
           value: provider,
           child: MaterialApp(
             theme: _createAppThemeWithFont('Segoe UI'),
+            builder: layoutAudit
+                ? (context, child) => MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      textScaler: TextScaler.linear(
+                        const int.fromEnvironment(
+                              'AUDIT_SCALE',
+                              defaultValue: 13,
+                            ) /
+                            10,
+                      ),
+                      disableAnimations: true,
+                    ),
+                    child: child!,
+                  )
+                : null,
             debugShowCheckedModeBanner: false,
             home: build(provider),
           ),
@@ -887,7 +908,8 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 500)),
       );
       await tester.pump(const Duration(milliseconds: 100));
-      if (RegExp(r'map|placement|placed').hasMatch(goldenFileName)) {
+      if (!layoutAudit &&
+          RegExp(r'map|placement|placed').hasMatch(goldenFileName)) {
         // Chờ ô bản đồ tải xong (I/O thật, ngoài đồng hồ giả của test).
         for (var i = 0; i < 14; i++) {
           await tester.runAsync(
@@ -905,10 +927,14 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
       }
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('goldens/$goldenFileName'),
-      );
+      if (layoutAudit) {
+        expect(tester.takeException(), isNull, reason: goldenFileName);
+      } else {
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/$goldenFileName'),
+        );
+      }
     }, () => MockClient(_router));
 
     await tester.pumpWidget(const SizedBox());
@@ -1179,14 +1205,6 @@ void main() {
         role: 'OWNER',
       );
     });
-    testWidgets('01_29 Owner VietGAP Documents', (t) async {
-      await renderScreen(
-        t,
-        (p) => const VietGapDocumentsScreen(),
-        '01_29_owner_vietgap_documents.png',
-        role: 'OWNER',
-      );
-    });
     testWidgets('01_30 Owner Support Requests', (t) async {
       await renderScreen(
         t,
@@ -1424,7 +1442,9 @@ void main() {
         (p) => LoginScreen(onLoginSuccess: () {}),
         'E01_login_empty.png',
         after: (t) async {
-          await t.tap(find.text('Đăng nhập ngay'));
+          final login = find.text('Đăng nhập ngay');
+          await t.ensureVisible(login);
+          await t.tap(login);
         },
       );
     });
@@ -1439,7 +1459,9 @@ void main() {
           await t.enterText(f.at(0), 'owner@smartfarm.demo');
           await t.enterText(f.at(1), 'SaiMatKhau1');
           await t.pump();
-          await t.tap(find.text('Đăng nhập ngay'));
+          final login = find.text('Đăng nhập ngay');
+          await t.ensureVisible(login);
+          await t.tap(login);
           await t.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 300)),
           );

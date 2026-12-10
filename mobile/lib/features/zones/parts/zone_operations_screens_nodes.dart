@@ -48,24 +48,26 @@ class ZoneNodesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
         title: Text(
           'Thiết bị khu vực',
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
       ),
       body:
           _AsyncList<
             (List<Map<String, dynamic>>, List<Map<String, dynamic>>, bool)
           >(
+            refreshInterval: const Duration(seconds: 5),
+            key: ValueKey(zoneId),
             load: _load,
             builder: (context, data, reload) {
               final (devices, locations, telemetryOk) = data;
@@ -145,7 +147,7 @@ class ZoneNodesScreen extends StatelessWidget {
   Widget _nodeCard(Map<String, dynamic>? d, Map<String, dynamic>? loc) {
     final addr = d?['hardwareAddress'] ?? loc?['hardwareAddress'] ?? '—';
     final type = d?['deviceType'] ?? loc?['deviceType'] ?? '';
-    final status = '${d?['status'] ?? loc?['status'] ?? ''}';
+    final status = '${loc?['status'] ?? d?['status'] ?? ''}';
     final battery = d?['batteryLevel'] ?? loc?['batteryLevel'];
     final rssi = d?['rssi'] ?? loc?['rssi'];
     final metrics = (d?['metrics'] as List? ?? const []).cast<Map>();

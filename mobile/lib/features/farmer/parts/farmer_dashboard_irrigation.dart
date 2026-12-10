@@ -175,6 +175,7 @@ class _IrrigationDialogState extends State<_IrrigationDialog> {
     });
     if (error == null) {
       // Như web: hiện xác nhận 2,5 giây rồi tự đóng.
+      _closeTimer?.cancel();
       _closeTimer = Timer(const Duration(milliseconds: 2500), () {
         if (mounted) Navigator.of(context).maybePop();
       });
@@ -203,6 +204,7 @@ class _IrrigationDialogState extends State<_IrrigationDialog> {
       }
     });
     if (error == null) {
+      _closeTimer?.cancel();
       _closeTimer = Timer(const Duration(milliseconds: 2000), () {
         if (mounted) Navigator.of(context).maybePop();
       });
@@ -228,6 +230,7 @@ class _IrrigationDialogState extends State<_IrrigationDialog> {
       });
       // Không gửi được lệnh thì giữ hộp thoại mở để người dùng thấy cảnh báo.
       if (res.success) {
+        _closeTimer?.cancel();
         _closeTimer = Timer(const Duration(milliseconds: 2500), () {
           if (mounted) Navigator.of(context).maybePop();
         });

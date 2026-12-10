@@ -101,9 +101,13 @@ Future<bool?> showHarvestYieldDialog(
         Future<void> submit({required bool close}) async {
           final raw = kgC.text.trim().replaceAll(',', '.');
           final v = double.tryParse(raw);
-          // Đóng vụ cho phép bỏ trống sản lượng (backend giữ số đã lưu).
-          if (!(close && raw.isEmpty) && (v == null || !v.isFinite || v < 0)) {
-            setLocal(() => error = 'Nhập sản lượng là số lớn hơn hoặc bằng 0.');
+          // Nếu chỉ đóng vụ, gửi lại sản lượng đã ghi để API không đặt về null.
+          if (!(close && raw.isEmpty) &&
+              (v == null || !v.isFinite || v < 0 || v > 999999999)) {
+            setLocal(
+              () => error =
+                  'Nhập sản lượng là số lớn hơn hoặc bằng 0 và tối đa 999.999.999 kg.',
+            );
             return;
           }
           if (close) {
@@ -112,7 +116,7 @@ Future<bool?> showHarvestYieldDialog(
               builder: (c) => AlertDialog(
                 title: const Text('Đóng vụ?'),
                 content: Text(
-                  'Ngày thu hoạch ${_vnDay(date)}. Vụ đã đóng không mở lại được, lịch tưới của vụ sẽ tạm dừng.',
+                  'Ngày thu hoạch ${_vnDay(date)}. Vụ đã đóng không mở lại được. Bạn có thể kiểm tra lịch tưới còn bật trong tab Thiết bị.',
                 ),
                 actions: [
                   TextButton(
@@ -141,7 +145,7 @@ Future<bool?> showHarvestYieldDialog(
                 zoneId,
                 seasonId!,
                 actualEndDate: date,
-                actualYieldKg: v,
+                actualYieldKg: v ?? double.tryParse('${existing ?? ''}'),
                 notes: notes,
               );
             } else {

@@ -25,6 +25,28 @@ class ActuatorModel {
   /// Trạng thái thô backend trả (ON/OFF/MAINTENANCE/...).
   final String status;
 
+  /// Thiết bị đang bị khóa do Dừng khẩn cấp (cần Owner bấm Cho phép vận hành lại).
+  final bool emergencyLocked;
+
+  /// Thời điểm giữ tạm tự động hóa (UTC) sau khi tắt thủ công (15 phút).
+  final DateTime? automationHoldUntilUtc;
+
+  /// Nguồn lệnh đang chạy hiện tại (Manual / Schedule / AutoRule / AiRecommendation).
+  final String? activeSource;
+
+  /// Trạng thái xác nhận dừng khẩn cấp (Sent / Pending / Acknowledged / Cancelled / Failed...).
+  final String? emergencyStopStatus;
+
+  /// Hành động đang chờ gateway xác nhận (TurnOn / TurnOff), lấy từ GET /actuators.
+  final String? pendingAction;
+
+  /// Thời lượng chạy tối đa của thiết bị (phút, mặc định 30).
+  final int maxDurationMinutes;
+
+  bool get hasActiveAutomationHold =>
+      automationHoldUntilUtc != null &&
+      automationHoldUntilUtc!.isAfter(DateTime.now().toUtc());
+
   ActuatorModel({
     required this.actuatorId,
     required this.zoneId,
@@ -36,7 +58,20 @@ class ActuatorModel {
     this.nodeCode = '',
     this.relayChannel,
     this.status = '',
-  });
+    this.emergencyLocked = false,
+    this.automationHoldUntilUtc,
+    this.activeSource,
+    this.emergencyStopStatus,
+    this.pendingAction,
+    this.maxDurationMinutes = 30,
+    bool? awaitingAck,
+  }) {
+    if (awaitingAck != null) {
+      this.awaitingAck = awaitingAck;
+    } else if (pendingAction != null && pendingAction!.isNotEmpty) {
+      this.awaitingAck = true;
+    }
+  }
 
   factory ActuatorModel.fromJson(
     Map<String, dynamic> json, {
@@ -59,6 +94,15 @@ class ActuatorModel {
         '';
     final isRunning = state == 'ON' || state == 'ACTIVE' || state == 'RUNNING';
     final remainingSec = (json['remainingSeconds'] as num?)?.toInt() ?? 0;
+    final rawHold = json['automationHoldUntilUtc']?.toString().trim();
+    final holdUtc = (rawHold != null && rawHold.isNotEmpty)
+        ? DateTime.tryParse(rawHold)?.toUtc()
+        : null;
+    final rawSource = json['activeSource']?.toString().trim();
+    final rawStopStatus = json['emergencyStopStatus']?.toString().trim();
+    final rawPending = json['pendingAction']?.toString().trim();
+    final maxDur = ((json['maxDurationMinutes'] as num?)?.toInt() ?? 30)
+        .clamp(1, 30);
 
     return ActuatorModel(
       actuatorId:
@@ -72,6 +116,18 @@ class ActuatorModel {
       nodeCode: (json['nodeCode'] ?? json['NodeCode'])?.toString().trim() ?? '',
       relayChannel: (json['relayChannel'] as num?)?.toInt(),
       status: state,
+      emergencyLocked: json['emergencyLocked'] == true,
+      automationHoldUntilUtc: holdUtc,
+      activeSource: (rawSource != null && rawSource.isNotEmpty)
+          ? rawSource
+          : null,
+      emergencyStopStatus: (rawStopStatus != null && rawStopStatus.isNotEmpty)
+          ? rawStopStatus
+          : null,
+      pendingAction: (rawPending != null && rawPending.isNotEmpty)
+          ? rawPending
+          : null,
+      maxDurationMinutes: maxDur,
     );
   }
 }
@@ -158,11 +214,13 @@ class EmergencyStopResult {
 class ActuatorCommandResult {
   final String
   status; // Pending, Sent, Acknowledged, Failed, TimedOut, Cancelled
+  final String action; // TurnOn, TurnOff
   final String observedState;
   final String? errorMessage;
   final String commandId;
   const ActuatorCommandResult({
     this.status = '',
+    this.action = '',
     this.observedState = '',
     this.errorMessage,
     this.commandId = '',
@@ -171,17 +229,23 @@ class ActuatorCommandResult {
   factory ActuatorCommandResult.fromJson(Map<String, dynamic> j) =>
       ActuatorCommandResult(
         status: (j['status'] ?? '').toString(),
+        action: (j['action'] ?? '').toString(),
         observedState: (j['observedState'] ?? '').toString(),
         errorMessage: j['errorMessage']?.toString(),
         commandId: (j['commandId'] ?? '').toString(),
       );
 
-  /// Chỉ coi là đã xác nhận khi backend báo lệnh đã được gateway ACK.
-  /// `observedState` là trạng thái rơ-le quan sát được, có thể là trạng thái
-  /// TRƯỚC khi lệnh chạy (vd. đang RUNNING khi gửi lệnh TẮT), nên không dùng làm ACK.
-  bool get acknowledged => status.toLowerCase() == 'acknowledged';
+  bool get _isTurnOffCancelled =>
+      action.toLowerCase() == 'turnoff' &&
+      status.toLowerCase() == 'cancelled';
+
+  /// Chỉ coi là đã xác nhận khi backend báo lệnh đã được gateway ACK
+  /// (riêng lệnh TurnOff, backend trả `Cancelled` cũng là đã xác nhận dừng).
+  bool get acknowledged =>
+      status.toLowerCase() == 'acknowledged' || _isTurnOffCancelled;
 
   bool get failed =>
+      !_isTurnOffCancelled &&
       const {'failed', 'timedout', 'cancelled'}.contains(status.toLowerCase());
 }
 

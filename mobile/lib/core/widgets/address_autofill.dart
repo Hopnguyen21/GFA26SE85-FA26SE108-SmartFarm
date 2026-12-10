@@ -70,6 +70,7 @@ class AddressAutofill extends ChangeNotifier {
     double lng, {
     Future<GeocodeResult> Function(double, double)? lookup,
   }) async {
+    if (_disposed) return;
     final id = ++_retryId;
     _loading = true;
     _error = null;

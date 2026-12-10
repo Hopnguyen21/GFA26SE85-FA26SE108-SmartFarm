@@ -86,7 +86,7 @@ extension _ProfileScreenMenu on ProfileScreen {
           ),
         },
       ],
-      // OWNER only: Báo cáo & Thống kê toàn diện, kho vật tư, quản lý nông dân
+      // OWNER only: Báo cáo & Thống kê toàn diện, hợp đồng, hóa đơn
       if (isOwner) ...[
         {
           'icon': Icons.insights_rounded,
@@ -95,15 +95,6 @@ extension _ProfileScreenMenu on ProfileScreen {
           'onTap': () => Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => const ReportsScreen()),
-          ),
-        },
-        {
-          'icon': Icons.inventory_2_outlined,
-          'label': 'Kho Vật tư, Phân bón & Hạt giống',
-          'color': const Color(0xFF0F766E),
-          'onTap': () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const InventoryScreen()),
           ),
         },
         {

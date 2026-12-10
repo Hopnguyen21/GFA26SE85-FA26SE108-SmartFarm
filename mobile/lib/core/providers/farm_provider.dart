@@ -183,7 +183,6 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
   DateTime get lastTelemetryReceivedAt => _lastTelemetryReceivedAt;
 
   bool _pollInFlight = false;
-  int _actuatorPollTick = 0;
   Future<void>? _fetchInFlight; // lượt đồng bộ đang chạy (xem fetchFromApi)
   DateTime? _fetchStartedAt;
   // Lượt đồng bộ mới nhất và trang trại nó đang tải: lượt cũ hơn không được ghi dữ liệu nữa.
@@ -427,8 +426,8 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
   bool get canEmergencyStop =>
       _currentRole == 'OWNER' || _currentRole == 'FARMER';
 
-  /// Bộ hỏi lại trạng thái thật của rơ-le sau khi gửi lệnh (như web: mỗi 2 giây cho tới khi gateway phản hồi).
-  final Map<String, Timer> _actuatorWatchers = {};
+  /// Bộ hỏi lại trạng thái thật của rơ-le sau khi gửi lệnh (mỗi giá trị là hàm huỷ cả firstPoll lẫn periodic).
+  final Map<String, VoidCallback> _actuatorWatchers = {};
 
   /// Thông báo kết quả của lệnh điều khiển gần nhất (để UI hiện đúng: đã ACK hay mới gửi, chờ gateway).
   String? lastActuatorNotice;

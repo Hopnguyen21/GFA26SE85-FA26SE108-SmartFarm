@@ -42,6 +42,7 @@ class _NodeAddressFieldState extends State<NodeAddressField> {
     setState(() => _gpsBusy = true);
     try {
       final fix = await widget.gps.current();
+      if (!mounted) return;
       await _auto.retry(fix.latitude, fix.longitude, lookup: widget.lookup);
     } on GpsException catch (e) {
       _auto.onFailed(e.message);

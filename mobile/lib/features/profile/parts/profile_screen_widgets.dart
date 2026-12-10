@@ -183,8 +183,8 @@ extension _ProfileScreenWidgets on ProfileScreen {
                   Text(
                     desc,
                     style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF94A3B8),
+                      fontSize: 11.5,
+                      color: Color(0xFF64748B),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

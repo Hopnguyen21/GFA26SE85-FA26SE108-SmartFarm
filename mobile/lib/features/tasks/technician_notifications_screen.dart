@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -57,24 +58,24 @@ class _TechnicianNotificationsScreenState
     final hasRead = items.any((n) => n.isRead);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         title: const Text(
           'Thông Báo Kỹ Thuật',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
         ),
         actions: [
           if (hasUnread)
             TextButton(
               style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF34D399),
+                foregroundColor: AppColors.primaryDark,
               ),
               onPressed: () async {
                 final ok = await provider.markAllNotificationsAsRead();
@@ -92,7 +93,7 @@ class _TechnicianNotificationsScreenState
               ),
             ),
           PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert, color: Colors.white, size: 20),
+            icon: const Icon(Icons.more_vert, color: AppColors.ink, size: 20),
             tooltip: 'Tùy chọn',
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -341,7 +342,7 @@ class _TechnicianNotificationsScreenState
           duration: reduceMotion
               ? Duration.zero
               : const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
           decoration: BoxDecoration(
             color: active
                 ? const Color(0xFF0B5E56)

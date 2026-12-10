@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -27,6 +28,8 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
   String? _lastLoadedZoneId;
   bool _isLoadingLive = false;
   String? _historyError;
+  String? _deviceListError;
+  bool _deviceListLoaded = false;
   int _historySeq = 0;
   List<double>? _liveData;
   List<String>? _liveLabels;
@@ -63,18 +66,46 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
 
   Future<void> _fetchLiveHistory(String zoneId) async {
     if (zoneId.isEmpty) return;
+    final seq = ++_historySeq;
     if (_lastLoadedZoneId != zoneId) {
       _lastLoadedZoneId = zoneId;
       _selectedDeviceId = null;
       _zoneDevices = const [];
-      try {
-        final devs = await FarmApi.getDeviceMapLocations(zoneId);
-        if (!mounted || _lastLoadedZoneId != zoneId) return;
-        setState(() => _zoneDevices = devs);
-      } catch (_) {}
+      _deviceListLoaded = false;
+      _deviceListError = null;
     }
-    if (!mounted || _lastLoadedZoneId != zoneId) return;
-    final seq = ++_historySeq;
+    if (!_deviceListLoaded) {
+      try {
+        final [devices, locations] = await Future.wait([
+          DeploymentApi.getZoneDevices(zoneId),
+          FarmApi.getDeviceMapLocations(
+            zoneId,
+          ).catchError((_) => <Map<String, dynamic>>[]),
+        ]);
+        if (!mounted || seq != _historySeq) return;
+        final names = {
+          for (final location in locations)
+            location['deviceId']: location['deviceName'],
+        };
+        setState(() {
+          _zoneDevices = [
+            for (final device in devices)
+              if (device['deviceId']?.toString().isNotEmpty ?? false)
+                {
+                  ...device,
+                  'deviceName':
+                      names[device['deviceId']] ?? device['deviceName'],
+                },
+          ];
+          _deviceListLoaded = true;
+          _deviceListError = null;
+        });
+      } catch (error) {
+        if (!mounted || seq != _historySeq) return;
+        setState(() => _deviceListError = userFacingError(error));
+      }
+    }
+    if (!mounted || seq != _historySeq) return;
     final key = historyKey(
       zoneId,
       _selectedMetric,
@@ -248,9 +279,9 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
     };
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
+        backgroundColor: AppColors.farmCanvas,
         elevation: 0,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -260,18 +291,21 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: AppColors.ink,
               ),
             ),
             Text(
               '6 thông số vi khí hậu & ngưỡng an toàn cây trồng',
-              style: TextStyle(fontSize: 11, color: Color(0xFFD5E5E7)),
+              style: TextStyle(fontSize: 11, color: AppColors.ink),
             ),
           ],
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.file_download_outlined, color: Colors.white),
+            icon: const Icon(
+              Icons.file_download_outlined,
+              color: AppColors.ink,
+            ),
             tooltip: 'Xuất CSV/Excel',
             onPressed: (_exporting || !hasData)
                 ? null
@@ -342,6 +376,15 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
             ),
             const SizedBox(height: 12),
 
+            if (_deviceListError != null)
+              TextButton(
+                onPressed: _isLoadingLive
+                    ? null
+                    : () => _fetchLiveHistory(zoneId),
+                child: Text(
+                  'Không tải được danh sách node. Thử lại · $_deviceListError',
+                ),
+              ),
             if (_zoneDevices.isNotEmpty) ...[
               Container(
                 margin: const EdgeInsets.only(bottom: 12),
@@ -501,20 +544,24 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.spaceBetween,
                       children: [
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
                               children: [
-                                Text(
-                                  metricTitle,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15,
-                                    color: Color(0xFF0F172A),
+                                Flexible(
+                                  child: Text(
+                                    metricTitle,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                      color: Color(0xFF0F172A),
+                                    ),
                                   ),
                                 ),
                                 if (_isLoadingLive) ...[
@@ -542,13 +589,15 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 6),
-                                Text(
-                                  // Là trung bình của mốc gần nhất trong khoảng đã chọn, không phải số đo tức thời.
-                                  'Gần nhất: ${currentData.last}$unit',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: chartColor,
+                                Flexible(
+                                  child: Text(
+                                    // Là trung bình của mốc gần nhất trong khoảng đã chọn, không phải số đo tức thời.
+                                    'Gần nhất: ${currentData.last}$unit',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: chartColor,
+                                    ),
                                   ),
                                 ),
                               ],

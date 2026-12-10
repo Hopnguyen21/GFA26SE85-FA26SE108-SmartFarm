@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/farm_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/ai_text.dart';
 import '../../core/widgets/auto_refresh.dart';
@@ -66,6 +67,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   ];
 
   bool _isLoadingHistory = false;
+  int _historySequence = 0;
+  String? _conversationId;
   bool _isLoadingContext = false;
   bool _showSensors = false;
   bool _showQueue = false;
@@ -177,10 +180,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     final farmProvider = Provider.of<FarmProvider>(context);
     if (farmProvider.currentRole != 'OWNER') {
       return Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: AppColors.farmCanvas,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF0B5E56),
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.farmCanvas,
+          foregroundColor: AppColors.ink,
           title: const Text(
             'Trợ Lý Nông Học AI',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
@@ -214,21 +217,24 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     final keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
 
     final screen = Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
+        surfaceTintColor: Colors.transparent,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         title: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: _kAiGreen.withValues(alpha: 0.25),
+                color: const Color(0xFFC7F4DD),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Icon(
                 Icons.smart_toy_outlined,
-                color: Color(0xFF34D399),
+                color: AppColors.primaryDark,
                 size: 20,
               ),
             ),
@@ -243,13 +249,13 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: AppColors.ink,
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
                     'Vi khí hậu & đề xuất tưới',
-                    style: TextStyle(fontSize: 12, color: Color(0xFFCBD5E1)),
+                    style: TextStyle(fontSize: 12, color: Color(0xFF42635A)),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
@@ -258,40 +264,51 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           ],
         ),
         actions: [
-          IconButton(
-            icon: const Icon(
-              Icons.delete_sweep_outlined,
-              color: Colors.white70,
-              size: 20,
-            ),
-            tooltip: 'Xóa lịch sử',
-            onPressed: () => _confirmClearHistory(farmProvider),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.forum_outlined),
+            tooltip: 'Hội thoại AI',
+            enabled: zone.zoneId.isNotEmpty && !_isLoadingContext,
+            onSelected: (action) {
+              if (action == 'new') {
+                _newConversation(farmProvider);
+              } else if (action == 'clear') {
+                _confirmClearHistory(farmProvider);
+              } else {
+                _showConversations(farmProvider);
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'new', child: Text('Cuộc trò chuyện mới')),
+              PopupMenuItem(value: 'history', child: Text('Lịch sử hội thoại')),
+              PopupMenuItem(value: 'clear', child: Text('Xóa lịch sử Zone')),
+            ],
           ),
           PopupMenuButton<int>(
             icon: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.12),
+                color: const Color(0xFFDDF5E8),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                border: Border.all(color: const Color(0xFFAFDBC9)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.swap_horiz, color: Colors.white, size: 16),
+                  const Icon(Icons.swap_horiz, color: AppColors.ink, size: 16),
                   const SizedBox(width: 4),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 80),
-                    child: Text(
-                      zone.name,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
+                  if (!keyboardOpen)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 80),
+                      child: Text(
+                        zone.name,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.ink,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
                 ],
               ),
             ),
@@ -348,6 +365,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   Expanded(
                     child: ListView.builder(
                       controller: _scrollController,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: const EdgeInsets.all(14),
                       itemCount:
                           farmProvider.chatMessages.length +

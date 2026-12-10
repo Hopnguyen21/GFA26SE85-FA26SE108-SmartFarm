@@ -189,7 +189,7 @@ class _DeploymentRequestDetailScreenState
   Widget build(BuildContext context) {
     final r = _req;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: _appBar(
         r?.context == null
             ? 'Yêu cầu lắp đặt IoT'

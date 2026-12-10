@@ -372,10 +372,21 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                               borderRadius: BorderRadius.circular(10),
                             ),
                           ),
-                          icon: const Icon(Icons.check, size: 18),
-                          label: const Text(
-                            'Xác Nhận Giao Việc',
-                            style: TextStyle(fontWeight: FontWeight.bold),
+                          icon: submitting
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.check, size: 18),
+                          label: Text(
+                            submitting
+                                ? 'Đang giao việc...'
+                                : 'Xác Nhận Giao Việc',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                           onPressed: submitting
                               ? null

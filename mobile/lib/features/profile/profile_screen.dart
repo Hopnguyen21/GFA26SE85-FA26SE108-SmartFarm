@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/farm_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/theme/app_theme.dart';
 import '../../main.dart';
 import '../farms/farms_management_screen.dart';
 import '../devices/device_health_screen.dart';
@@ -13,7 +14,6 @@ import 'connection_notification_screens.dart';
 import '../auth/password_screens.dart';
 import '../workforce/farm_invitations_screen.dart';
 import '../support/support_requests_screen.dart';
-import '../inventory/inventory_screen.dart';
 import '../contracts/contracts_depreciation_screen.dart';
 import '../bills/bills_screen.dart';
 import '../support/field_survey_reports_screen.dart';
@@ -214,7 +214,7 @@ class ProfileScreen extends StatelessWidget {
     final userPhone = userPhoneRaw.isEmpty ? 'Chưa cập nhật' : userPhoneRaw;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       body: CustomScrollView(
         slivers: [
           // ─── Profile Hero Header ───
@@ -225,7 +225,16 @@ class ProfileScreen extends StatelessWidget {
                 gradient: const LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0xFF0B5E56), Color(0xFF117A6B)],
+                  colors: [AppColors.farmCanvas, Color(0xFFCFF4E2)],
+                ),
+                image: const DecorationImage(
+                  image: AssetImage('assets/images/farm-header.jpg'),
+                  alignment: Alignment.bottomCenter,
+                  fit: BoxFit.cover,
+                  colorFilter: ColorFilter.mode(
+                    Color(0xDAEBFAF2),
+                    BlendMode.srcOver,
+                  ),
                 ),
                 borderRadius: const BorderRadius.only(
                   bottomLeft: Radius.circular(24),
@@ -250,9 +259,8 @@ class ProfileScreen extends StatelessWidget {
                       _AvatarRecovery(
                         onRecover: () => _saveAvatar(
                           context,
-                          () => RecoverablePhotoPicker.recover(
-                            _avatarPhotoOwner,
-                          ),
+                          () =>
+                              RecoverablePhotoPicker.recover(_avatarPhotoOwner),
                         ),
                         child: Tooltip(
                           message: 'Chạm để đổi ảnh đại diện',
@@ -326,7 +334,7 @@ class ProfileScreen extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: AppColors.ink,
                           fontWeight: FontWeight.w800,
                           fontSize: 18.5,
                           height: 1.25,
@@ -339,16 +347,14 @@ class ProfileScreen extends StatelessWidget {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.2),
+                          color: const Color(0xFFDCF8E9),
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.28),
-                          ),
+                          border: Border.all(color: const Color(0xFFAFDBC9)),
                         ),
                         child: Text(
                           roleLabel,
                           style: const TextStyle(
-                            color: Color(0xFFECFDF5),
+                            color: AppColors.ink,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                           ),

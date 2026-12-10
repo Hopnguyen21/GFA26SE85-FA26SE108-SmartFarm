@@ -48,8 +48,7 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
       final allPointsToFrame = <LatLng>[
         ...widget.parentPolygon!,
         for (final z in _otherPolygons)
-          if (z['polygon'] is List<LatLng>)
-            ...(z['polygon'] as List<LatLng>),
+          if (z['polygon'] is List<LatLng>) ...(z['polygon'] as List<LatLng>),
         ..._polygonPoints,
       ];
       return CameraFit.coordinates(
@@ -76,15 +75,16 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
     if (_otherPolygons.isNotEmpty) {
       final allPointsToFrame = <LatLng>[
         for (final z in _otherPolygons)
-          if (z['polygon'] is List<LatLng>)
-            ...(z['polygon'] as List<LatLng>),
+          if (z['polygon'] is List<LatLng>) ...(z['polygon'] as List<LatLng>),
         ..._polygonPoints,
       ];
-      return CameraFit.coordinates(
-        coordinates: allPointsToFrame,
-        padding: const EdgeInsets.fromLTRB(36, 48, 36, 48),
-        maxZoom: 18.0,
-      );
+      if (allPointsToFrame.isNotEmpty) {
+        return CameraFit.coordinates(
+          coordinates: allPointsToFrame,
+          padding: const EdgeInsets.fromLTRB(36, 48, 36, 48),
+          maxZoom: 18.0,
+        );
+      }
     }
 
     // 4. Ô mặc định độc lập:
@@ -170,7 +170,8 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
             userAgentPackageName: 'com.smartfarm.mobile',
             maxZoom: 20,
           ),
-          if (widget.parentPolygon != null && widget.parentPolygon!.length >= 3) ...[
+          if (widget.parentPolygon != null &&
+              widget.parentPolygon!.length >= 3) ...[
             PolygonLayer(
               simplificationTolerance: 0,
               polygonCulling: false,
@@ -187,14 +188,20 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
               simplificationTolerance: 0,
               polylines: [
                 Polyline(
-                  points: [...widget.parentPolygon!, widget.parentPolygon!.first],
+                  points: [
+                    ...widget.parentPolygon!,
+                    widget.parentPolygon!.first,
+                  ],
                   strokeWidth: 4.8,
                   color: Colors.black.withValues(alpha: 0.35),
                   strokeJoin: StrokeJoin.round,
                   strokeCap: StrokeCap.round,
                 ),
                 Polyline(
-                  points: [...widget.parentPolygon!, widget.parentPolygon!.first],
+                  points: [
+                    ...widget.parentPolygon!,
+                    widget.parentPolygon!.first,
+                  ],
                   strokeWidth: 2.5,
                   color: Colors.white,
                   strokeJoin: StrokeJoin.round,
@@ -204,8 +211,9 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
             ),
             Builder(
               builder: (ctx) {
-                final centroid =
-                    _MiniGISMapPickerState._calculateCentroid(widget.parentPolygon!);
+                final centroid = _MiniGISMapPickerState._calculateCentroid(
+                  widget.parentPolygon!,
+                );
                 return MarkerLayer(
                   markers: [
                     Marker(
@@ -219,7 +227,9 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
                           vertical: 1.5,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF0F172A).withValues(alpha: 0.85),
+                          color: const Color(
+                            0xFF0F172A,
+                          ).withValues(alpha: 0.85),
                           borderRadius: BorderRadius.circular(4),
                           border: Border.all(
                             color: Colors.white.withValues(alpha: 0.9),
@@ -232,20 +242,20 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
                             ),
                           ],
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(
+                            const Icon(
                               Icons.terrain_outlined,
                               size: 11,
                               color: Colors.white,
                             ),
-                            SizedBox(width: 4),
+                            const SizedBox(width: 4),
                             Flexible(
                               child: Text(
-                                'Thửa đất (Field)',
-                                style: TextStyle(
+                                widget.parentLabel ?? 'Thửa đất (Field)',
+                                style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 9.0,
                                   fontWeight: FontWeight.w700,
@@ -734,9 +744,7 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
                             color:
                                 n.status.toLowerCase() == 'online' ||
                                     n.status.isEmpty
-                                ? (n.type == 'ActuatorNode'
-                                      ? const Color(0xFFEA580C)
-                                      : const Color(0xFF0284C7))
+                                ? const Color(0xFF059669)
                                 : const Color(0xFF64748B),
                             // Node nằm ngoài ranh giới Zone: viền đỏ để dễ thấy toạ độ sai.
                             border: Border.all(
@@ -779,7 +787,7 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
     final outside =
         _polygonPoints.length >= 3 && !pointInPolygon(n.point, _polygonPoints);
     final accent = isOnline || n.status.isEmpty
-        ? (isActuator ? const Color(0xFFEA580C) : const Color(0xFF0284C7))
+        ? const Color(0xFF059669)
         : const Color(0xFF64748B);
     showModalBottomSheet<void>(
       context: context,
@@ -876,8 +884,7 @@ extension _MiniGISMapPickerStateMapLayer on _MiniGISMapPickerState {
               const SizedBox(height: 14),
               const Divider(height: 1, color: Color(0xFFE2E8F0)),
               const SizedBox(height: 12),
-              if (n.hardwareAddress.isNotEmpty &&
-                  n.hardwareAddress != n.label)
+              if (n.hardwareAddress.isNotEmpty && n.hardwareAddress != n.label)
                 _nodeInfoRow('Mã phần cứng', n.hardwareAddress),
               _nodeInfoRow(
                 'Tọa độ GPS',
@@ -1033,17 +1040,17 @@ class _GisBoundaryPainter extends CustomPainter {
         path.close();
       }
 
-      final color =
-          isInvalid ? const Color(0xFFDC2626) : const Color(0xFF10B981);
+      final color = isInvalid
+          ? const Color(0xFFDC2626)
+          : const Color(0xFF10B981);
 
       // Tô nền polygon bán trong suốt
       if (closed) {
         final fillPaint = Paint()
           ..style = PaintingStyle.fill
-          ..color = (isInvalid
-                  ? const Color(0xFFEF4444)
-                  : const Color(0xFF10B981))
-              .withValues(alpha: 0.35);
+          ..color =
+              (isInvalid ? const Color(0xFFEF4444) : const Color(0xFF10B981))
+                  .withValues(alpha: 0.35);
         canvas.drawPath(path, fillPaint);
       }
 

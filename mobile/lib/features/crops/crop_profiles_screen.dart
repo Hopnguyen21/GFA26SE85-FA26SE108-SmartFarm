@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/form_section.dart';
@@ -115,16 +116,18 @@ class _CropProfilesScreenState extends State<CropProfilesScreen> {
         return false;
       }
       if (_searchQuery.isEmpty) return true;
-      return p.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          p.nameEn.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          p.variety.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          p.description.toLowerCase().contains(_searchQuery.toLowerCase());
+      final q = _searchQuery.toLowerCase();
+      return p.name.toLowerCase().contains(q) ||
+          p.profileName.toLowerCase().contains(q) ||
+          p.nameEn.toLowerCase().contains(q) ||
+          p.variety.toLowerCase().contains(q) ||
+          p.description.toLowerCase().contains(q);
     }).toList();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
+        backgroundColor: AppColors.farmCanvas,
         elevation: 0,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -134,12 +137,14 @@ class _CropProfilesScreenState extends State<CropProfilesScreen> {
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: AppColors.ink,
               ),
             ),
             Text(
               'Quy trình kỹ thuật, sâu bệnh & ngưỡng vi khí hậu',
-              style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: Color(0xFF42635A)),
             ),
           ],
         ),
@@ -148,14 +153,14 @@ class _CropProfilesScreenState extends State<CropProfilesScreen> {
             margin: EdgeInsets.only(right: isFarmer ? 14 : 0),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: const Color(0xFF10B981).withValues(alpha: 0.2),
+              color: const Color(0xFF047857).withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFF10B981), width: 0.5),
+              border: Border.all(color: const Color(0xFF047857), width: 0.8),
             ),
             child: Text(
-              '${provider.defaultCropProfiles.length} loại cây',
+              '${provider.defaultCropProfiles.map((p) => p.realCropId.toLowerCase()).toSet().length} loại cây',
               style: const TextStyle(
-                color: Color(0xFF10B981),
+                color: Color(0xFF047857),
                 fontSize: 11,
                 fontWeight: FontWeight.bold,
               ),
@@ -167,7 +172,7 @@ class _CropProfilesScreenState extends State<CropProfilesScreen> {
               tooltip: 'Tạo Zone Mới',
               icon: const Icon(
                 Icons.add_circle_outline,
-                color: Color(0xFF10B981),
+                color: AppColors.ink,
               ),
               onPressed: () => showCreateZoneDialog(context, provider),
             ),
@@ -241,7 +246,8 @@ class _CropProfilesScreenState extends State<CropProfilesScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
               controller: _searchCtrl,
-              onChanged: (v) => _searchDebouncer.run(() => setState(() => _searchQuery = v)),
+              onChanged: (v) =>
+                  _searchDebouncer.run(() => setState(() => _searchQuery = v)),
               style: const TextStyle(fontSize: 13),
               decoration: InputDecoration(
                 hintText: 'Tìm kiếm cây trồng (Tên, giống, VietGAP)...',
@@ -254,7 +260,8 @@ class _CropProfilesScreenState extends State<CropProfilesScreen> {
                   size: 20,
                   color: Color(0xFF64748B),
                 ),
-                suffixIcon: (_searchQuery.isNotEmpty || _searchCtrl.text.isNotEmpty)
+                suffixIcon:
+                    (_searchQuery.isNotEmpty || _searchCtrl.text.isNotEmpty)
                     ? IconButton(
                         tooltip: 'Xóa nội dung tìm kiếm',
                         icon: const Icon(

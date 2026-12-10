@@ -263,8 +263,8 @@ class _TechnicianMaintenanceScreenState
     if (!_isTech) {
       return Scaffold(
         appBar: AppBar(
-          backgroundColor: const Color(0xFF0B5E56),
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.farmCanvas,
+          foregroundColor: AppColors.ink,
           title: const Text(
             'Yêu cầu dịch vụ',
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -277,17 +277,17 @@ class _TechnicianMaintenanceScreenState
       return ColoredBox(color: AppColors.surfaceMuted, child: _body());
     }
     return Scaffold(
-      backgroundColor: AppColors.surfaceMuted,
+      backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         title: const Text(
           'Yêu cầu dịch vụ',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white),
+            icon: const Icon(Icons.refresh, color: AppColors.ink),
             tooltip: 'Làm mới',
             onPressed: _loading ? null : _load,
           ),
@@ -1592,7 +1592,8 @@ class _ServiceRequestDetailScreenState
       _snack('Yêu cầu chưa gắn khu vực (Zone).');
       return;
     }
-    final oldId = '${r['currentDeviceId'] ?? r['originalDeviceId'] ?? ''}'.trim();
+    final oldId = '${r['currentDeviceId'] ?? r['originalDeviceId'] ?? ''}'
+        .trim();
     if (oldId.isEmpty) {
       _snack('Yêu cầu chưa gắn thiết bị cần thay.');
       return;
@@ -1637,7 +1638,10 @@ class _ServiceRequestDetailScreenState
                   'Thiết bị cũ: ${oldLabel.isEmpty ? 'Thiết bị đang gắn' : oldLabel}',
                   style: const TextStyle(fontSize: 13),
                 ),
-                Text('Khu vực: $zoneLabel', style: const TextStyle(fontSize: 13)),
+                Text(
+                  'Khu vực: $zoneLabel',
+                  style: const TextStyle(fontSize: 13),
+                ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   initialValue: newId,
@@ -1649,17 +1653,16 @@ class _ServiceRequestDetailScreenState
                     for (var i = 0; i < candidates.length; i++)
                       DropdownMenuItem(
                         value: '${candidates[i]['deviceId']}',
-                        child: Text(
-                          () {
-                            final d = candidates[i];
-                            final label =
-                                '${d['deviceName'] ?? d['hardwareAddress'] ?? ''}'
-                                    .trim();
-                            final st = nodeStatusInfo('${d['status'] ?? ''}').label;
-                            return '${label.isNotEmpty ? label : 'Thiết bị #${i + 1}'} · $st';
-                          }(),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        child: Text(() {
+                          final d = candidates[i];
+                          final label =
+                              '${d['deviceName'] ?? d['hardwareAddress'] ?? ''}'
+                                  .trim();
+                          final st = nodeStatusInfo(
+                            '${d['status'] ?? ''}',
+                          ).label;
+                          return '${label.isNotEmpty ? label : 'Thiết bị #${i + 1}'} · $st';
+                        }(), overflow: TextOverflow.ellipsis),
                       ),
                   ],
                   onChanged: (x) => setLocal(() => newId = x),
@@ -1711,8 +1714,8 @@ class _ServiceRequestDetailScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B5E56),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.farmCanvas,
+        foregroundColor: AppColors.ink,
         title: Text(
           _req != null && serviceKindOf(_req!) == ServiceKind.installation
               ? 'Chi tiết lắp đặt'
@@ -1721,7 +1724,7 @@ class _ServiceRequestDetailScreenState
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white),
+            icon: const Icon(Icons.refresh, color: AppColors.ink),
             tooltip: 'Làm mới',
             onPressed: _loading || _busy ? null : _load,
           ),
@@ -1853,11 +1856,13 @@ class _ServiceRequestDetailScreenState
                 child: QuotationPanel(
                   serviceRequestId: widget.requestId,
                   deploymentRequestId: depId.isEmpty ? null : depId,
-                  farmName: _zoneOf(r)?.farmName ??
+                  farmName:
+                      _zoneOf(r)?.farmName ??
                       ('${r['farmName'] ?? ''}'.trim().isEmpty
                           ? null
                           : '${r['farmName']}'.trim()),
-                  zoneName: _zoneOf(r)?.name ??
+                  zoneName:
+                      _zoneOf(r)?.name ??
                       ('${r['zoneName'] ?? ''}'.trim().isEmpty
                           ? null
                           : '${r['zoneName']}'.trim()),

@@ -22,12 +22,16 @@ class MainActivity : FlutterActivity() {
             try {
                 when (call.method) {
                     "startMonitor" -> {
-                        val baseUrl = call.argument<String>("baseUrl") ?: ""
-                        val accessToken = call.argument<String>("accessToken") ?: ""
-                        val refreshToken = call.argument<String>("refreshToken") ?: ""
+                        val baseUrl = (call.argument<String>("baseUrl") ?: "").trim()
+                        val accessToken = (call.argument<String>("accessToken") ?: "").trim()
+                        val refreshToken = (call.argument<String>("refreshToken") ?: "").trim()
                         val seedIds = call.argument<List<String>>("seedIds")
                         val inForeground = call.argument<Boolean>("inForeground") ?: true
                         NotificationMonitorService.setAppInForeground(inForeground)
+                        if (baseUrl.isEmpty() || accessToken.isEmpty()) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
                         val intent = Intent(this, NotificationMonitorService::class.java).apply {
                             action = NotificationMonitorService.ACTION_START
                             putExtra(NotificationMonitorService.EXTRA_BASE_URL, baseUrl)
@@ -49,6 +53,11 @@ class MainActivity : FlutterActivity() {
                         NotificationMonitorService.setAppInForeground(inForeground)
                         result.success(true)
                     }
+                    "consumeNotificationLaunch" -> {
+                        val launched = intent?.getBooleanExtra(NotificationMonitorService.EXTRA_FROM_NOTIFICATION, false) == true
+                        intent?.removeExtra(NotificationMonitorService.EXTRA_FROM_NOTIFICATION)
+                        result.success(launched)
+                    }
                     "getRefreshedTokens" -> {
                         val pair = NotificationMonitorService.consumeRefreshedTokens()
                         if (pair != null) {
@@ -65,27 +74,14 @@ class MainActivity : FlutterActivity() {
                     "markSeen" -> {
                         val ids = call.argument<List<String>>("ids")
                         if (!ids.isNullOrEmpty()) {
-                            val intent = Intent(this, NotificationMonitorService::class.java).apply {
-                                action = NotificationMonitorService.ACTION_MARK_SEEN
-                                putStringArrayListExtra(
-                                    NotificationMonitorService.EXTRA_SEEN_IDS,
-                                    ArrayList(ids)
-                                )
-                            }
-                            startService(intent)
+                            NotificationMonitorService.markSeenDirect(this, ids)
                         }
                         result.success(true)
                     }
                     "stopMonitor" -> {
                         val resetSeen = call.argument<Boolean>("resetSeen") ?: false
-                        val intent = Intent(this, NotificationMonitorService::class.java).apply {
-                            action = if (resetSeen) {
-                                NotificationMonitorService.ACTION_RESET_SEEN
-                            } else {
-                                NotificationMonitorService.ACTION_STOP
-                            }
-                        }
-                        startService(intent)
+                        stopService(Intent(this, NotificationMonitorService::class.java))
+                        NotificationMonitorService.clearStateDirect(this, clearSeen = resetSeen)
                         result.success(true)
                     }
                     else -> result.notImplemented()
@@ -94,12 +90,20 @@ class MainActivity : FlutterActivity() {
                 result.error("BG_NOTIFY_ERROR", e.message, null)
             }
         }
+
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        bgChannel?.setMethodCallHandler(null)
+        bgChannel = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(NotificationMonitorService.EXTRA_FROM_NOTIFICATION, false)) {
+            intent.removeExtra(NotificationMonitorService.EXTRA_FROM_NOTIFICATION)
             bgChannel?.invokeMethod("onNotificationTapped", null)
         }
     }

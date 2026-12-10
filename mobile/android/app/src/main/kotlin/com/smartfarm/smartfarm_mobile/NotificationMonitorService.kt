@@ -9,7 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import org.json.JSONArray
@@ -19,6 +21,8 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -42,11 +46,15 @@ class NotificationMonitorService : Service() {
 
         private const val MONITOR_CHANNEL_ID = "smartfarm_bg_monitor"
         private const val ALERT_CHANNEL_ID = "smartfarm_alerts"
+        private const val ROUTINE_CHANNEL_ID = "smartfarm_updates"
         private const val FOREGROUND_NOTIFICATION_ID = 10001
         private const val PREFS_NAME = "smartfarm_bg_monitor_state"
         private const val KEY_SEEN_IDS = "seen_ids"
         private const val KEY_SEEDED = "seeded"
-        private const val POLL_INTERVAL_SECONDS = 15L
+        private const val KEY_BASE_URL = "base_url"
+        private const val KEY_ACCESS_TOKEN = "access_token"
+        private const val KEY_REFRESH_TOKEN = "refresh_token"
+        private const val POLL_INTERVAL_SECONDS = 10L
         private const val MAX_SEEN_IDS = 200
 
         private val UUID_REGEX = Regex(
@@ -78,14 +86,76 @@ class NotificationMonitorService : Service() {
             }
         }
 
+        private val seenIdsLock = Any()
+        private val seenIds = LinkedHashSet<String>()
+        private var seeded = false
+
         fun clearRefreshedTokens() {
             synchronized(tokenSyncLock) {
                 refreshedAccessToken = null
                 refreshedRefreshToken = null
             }
         }
+
+        fun markSeenDirect(context: Context, ids: List<String>) {
+            if (ids.isEmpty()) return
+            synchronized(seenIdsLock) {
+                loadSeenStateLocked(context)
+                seenIds.addAll(ids)
+                seeded = true
+                trimSeenLocked()
+                saveSeenStateLocked(context)
+            }
+        }
+
+        fun clearStateDirect(context: Context, clearSeen: Boolean) {
+            clearRefreshedTokens()
+            val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            editor.remove(KEY_BASE_URL)
+                .remove(KEY_ACCESS_TOKEN)
+                .remove(KEY_REFRESH_TOKEN)
+            if (clearSeen) {
+                synchronized(seenIdsLock) {
+                    seenIds.clear()
+                    seeded = false
+                    editor.clear()
+                }
+            }
+            editor.apply()
+        }
+
+        private fun loadSeenStateLocked(context: Context) {
+            if (seenIds.isNotEmpty() || seeded) return
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            seeded = prefs.getBoolean(KEY_SEEDED, false)
+            val saved = prefs.getStringSet(KEY_SEEN_IDS, null)
+            if (saved != null) {
+                seenIds.addAll(saved)
+            }
+        }
+
+        private fun trimSeenLocked() {
+            while (seenIds.size > MAX_SEEN_IDS) {
+                val it = seenIds.iterator()
+                if (it.hasNext()) {
+                    it.next()
+                    it.remove()
+                } else {
+                    break
+                }
+            }
+        }
+
+        private fun saveSeenStateLocked(context: Context) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_SEEDED, seeded)
+                .putStringSet(KEY_SEEN_IDS, HashSet(seenIds))
+                .apply()
+        }
     }
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var scheduler: ScheduledExecutorService? = null
 
     @Volatile
@@ -97,14 +167,33 @@ class NotificationMonitorService : Service() {
     @Volatile
     private var refreshToken: String? = null
 
-    private val seenIdsLock = Any()
-    private val seenIds = LinkedHashSet<String>()
-    private var seeded = false
-
     override fun onCreate() {
         super.onCreate()
         createChannels()
         loadSeenState()
+        loadSessionCredentials()
+    }
+
+    private fun loadSessionCredentials() {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (baseUrl.isNullOrEmpty()) {
+            baseUrl = prefs.getString(KEY_BASE_URL, null)?.trim()?.trimEnd('/')
+        }
+        if (accessToken.isNullOrEmpty()) {
+            accessToken = prefs.getString(KEY_ACCESS_TOKEN, null)?.trim()
+        }
+        if (refreshToken.isNullOrEmpty()) {
+            refreshToken = prefs.getString(KEY_REFRESH_TOKEN, null)?.trim()
+        }
+    }
+
+    private fun saveSessionCredentials() {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_BASE_URL, baseUrl)
+            .putString(KEY_ACCESS_TOKEN, accessToken)
+            .putString(KEY_REFRESH_TOKEN, refreshToken)
+            .apply()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -154,6 +243,13 @@ class NotificationMonitorService : Service() {
                 if (!incomingRefresh.isNullOrEmpty()) {
                     refreshToken = incomingRefresh
                 }
+                if (intent == null) {
+                    // Android tự khởi động lại service START_STICKY sau khi vuốt app / giải phóng RAM.
+                    appInForeground = false
+                    loadSessionCredentials()
+                } else {
+                    saveSessionCredentials()
+                }
                 if (!incomingSeedIds.isNullOrEmpty()) {
                     synchronized(seenIdsLock) {
                         seenIds.addAll(incomingSeedIds)
@@ -164,6 +260,7 @@ class NotificationMonitorService : Service() {
                 }
 
                 if (baseUrl.isNullOrEmpty() || accessToken.isNullOrEmpty()) {
+                    startForegroundSafe()
                     stopMonitoring(clearSeen = false)
                     return START_NOT_STICKY
                 }
@@ -216,7 +313,7 @@ class NotificationMonitorService : Service() {
         scheduler = Executors.newSingleThreadScheduledExecutor().also { exec ->
             exec.scheduleWithFixedDelay(
                 { pollNotificationsSafe() },
-                5L,
+                2L,
                 POLL_INTERVAL_SECONDS,
                 TimeUnit.SECONDS
             )
@@ -233,17 +330,7 @@ class NotificationMonitorService : Service() {
         baseUrl = null
         accessToken = null
         refreshToken = null
-        clearRefreshedTokens()
-        if (clearSeen) {
-            synchronized(seenIdsLock) {
-                seenIds.clear()
-                seeded = false
-                getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .clear()
-                    .apply()
-            }
-        }
+        clearStateDirect(this, clearSeen = clearSeen)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -275,34 +362,37 @@ class NotificationMonitorService : Service() {
                 val newToken = accessToken ?: return
                 response = httpGet("$urlBase/api/v1/notifications?page=1&pageSize=20&isRead=false", newToken)
             }
-            if (response.code !in 200..299 || response.body.isBlank()) return
+            if (response.code !in 200..299 || response.body.isBlank()) {
+                Log.d(TAG, "Background poll HTTP ${response.code} (body=${response.body.length}B)")
+                return
+            }
 
             val items = parseNotificationItems(response.body)
-            val freshAlerts = ArrayList<Triple<String, String, String>>()
+            val freshAlerts = ArrayList<ParsedNotice>()
             synchronized(seenIdsLock) {
-                if (!seeded) {
-                    for (item in items) {
-                        seenIds.add(item.id)
-                    }
-                    seeded = true
-                    trimSeenLocked()
-                    saveSeenStateLocked()
-                    return
-                }
+                seeded = true
                 for (item in items) {
-                    if (seenIds.add(item.id) && !item.isRead) {
-                        freshAlerts.add(Triple(item.id, item.title, item.message))
+                    if (seenIds.add(item.id) && !item.isRead && item.recent) {
+                        freshAlerts.add(item)
                     }
                 }
-                if (freshAlerts.isNotEmpty()) {
+                if (items.isNotEmpty()) {
                     trimSeenLocked()
                     saveSeenStateLocked()
                 }
             }
 
-            // Hiển thị tối đa 3 thông báo mới mỗi lượt để không làm ngập thanh trạng thái.
-            for ((id, title, body) in freshAlerts.take(3)) {
-                showAlertNotification(id, title, body)
+            val visibleCount = if (freshAlerts.size > 3) 2 else 3
+            for (notice in freshAlerts.sortedByDescending { it.urgent }.take(visibleCount)) {
+                showAlertNotification(notice.bannerKey, notice.title, notice.message, notice.urgent)
+            }
+            if (freshAlerts.size > 3) {
+                showAlertNotification(
+                    "smartfarm-notification-summary",
+                    "Có thêm ${freshAlerts.size - visibleCount} thông báo mới",
+                    "Mở Thông báo trong SmartFarm để xem đầy đủ.",
+                    false
+                )
             }
         } catch (e: Exception) {
             Log.d(TAG, "Background poll skipped: ${e.message}")
@@ -336,6 +426,7 @@ class NotificationMonitorService : Service() {
                 if (newAccess.isNotEmpty()) {
                     accessToken = newAccess
                     refreshToken = newRefresh
+                    saveSessionCredentials()
                     synchronized(tokenSyncLock) {
                         refreshedAccessToken = newAccess
                         refreshedRefreshToken = newRefresh
@@ -346,8 +437,13 @@ class NotificationMonitorService : Service() {
                 }
             } else {
                 if (code == 400 || code == 401 || code == 403) {
-                    // Refresh token đã bị thu hồi hoặc hết hạn: dừng dịch vụ nền an toàn.
-                    stopMonitoring(clearSeen = false)
+                    // Refresh token đã bị thu hồi hoặc hết hạn: dừng dịch vụ nền an toàn trên main thread
+                    // (chỉ dừng nếu chưa có phiên mới ghi đè refreshToken).
+                    mainHandler.post {
+                        if (refreshToken == rt) {
+                            stopMonitoring(clearSeen = false)
+                        }
+                    }
                 }
                 false
             }
@@ -397,7 +493,10 @@ class NotificationMonitorService : Service() {
         val id: String,
         val title: String,
         val message: String,
-        val isRead: Boolean
+        val isRead: Boolean,
+        val urgent: Boolean,
+        val recent: Boolean,
+        val bannerKey: String
     )
 
     private fun parseNotificationItems(rawJson: String): List<ParsedNotice> {
@@ -425,7 +524,14 @@ class NotificationMonitorService : Service() {
                 item.optString("message", "").ifBlank { item.optString("body", "") }
             )
             val isRead = item.optBoolean("isRead", false)
-            result.add(ParsedNotice(id, title, message, isRead))
+            val urgent = item.optString("severity").equals("Critical", ignoreCase = true)
+            val createdAt = runCatching { Instant.parse(item.optString("createdAtUtc")) }.getOrNull()
+            val ageSeconds = createdAt?.let { Instant.now().epochSecond - it.epochSecond }
+            val recent = ageSeconds != null && ageSeconds in -300L..900L
+            val reference = if (item.isNull("referenceId")) "" else item.optString("referenceId").trim()
+            val bannerKey = if (item.optString("type").equals("Alert", ignoreCase = true) && reference.isNotEmpty())
+                "alert:${reference.lowercase(Locale.ROOT)}" else id
+            result.add(ParsedNotice(id, title, message, isRead, urgent, recent, bannerKey))
         }
         return result
     }
@@ -457,6 +563,12 @@ class NotificationMonitorService : Service() {
             setShowBadge(true)
         }
         manager.createNotificationChannel(alertChannel)
+        manager.createNotificationChannel(NotificationChannel(
+            ROUTINE_CHANNEL_ID, "Cập nhật SmartFarm", NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            enableVibration(false)
+            setSound(null, null)
+        })
     }
 
     private fun buildForegroundNotification(): Notification {
@@ -479,7 +591,7 @@ class NotificationMonitorService : Service() {
             .build()
     }
 
-    private fun showAlertNotification(noticeId: String, title: String, body: String) {
+    private fun showAlertNotification(noticeId: String, title: String, body: String, urgent: Boolean) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -490,15 +602,16 @@ class NotificationMonitorService : Service() {
         val notifId = noticeId.hashCode() and 0x7fffffff
         val pendingIntent = PendingIntent.getActivity(this, notifId, openIntent, pendingFlags)
 
-        val notification = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+        val notification = NotificationCompat.Builder(this, if (urgent) ALERT_CHANNEL_ID else ROUTINE_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setDefaults(if (urgent) NotificationCompat.DEFAULT_ALL else 0)
+            .setPriority(if (urgent) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_LOW)
+            .setCategory(if (urgent) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_STATUS)
+            .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
             .build()
 
@@ -506,27 +619,12 @@ class NotificationMonitorService : Service() {
     }
 
     private fun loadSeenState() {
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val stored = prefs.getStringSet(KEY_SEEN_IDS, emptySet()) ?: emptySet()
         synchronized(seenIdsLock) {
-            seenIds.clear()
-            seenIds.addAll(stored)
-            seeded = prefs.getBoolean(KEY_SEEDED, false)
-        }
-    }
-
-    private fun trimSeenLocked() {
-        while (seenIds.size > MAX_SEEN_IDS) {
-            val first = seenIds.iterator().next()
-            seenIds.remove(first)
+            loadSeenStateLocked(this)
         }
     }
 
     private fun saveSeenStateLocked() {
-        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putStringSet(KEY_SEEN_IDS, HashSet(seenIds))
-            .putBoolean(KEY_SEEDED, seeded)
-            .apply()
+        saveSeenStateLocked(this)
     }
 }
