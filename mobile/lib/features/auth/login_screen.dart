@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/api_service.dart';
@@ -17,11 +18,15 @@ class LoginScreen extends StatefulWidget {
   /// Điền sẵn email và hiện thông báo thành công (sau khi đăng ký) như `location.state` của web.
   final String? initialEmail;
   final String? initialMessage;
+  final bool showServerPicker;
   const LoginScreen({
     super.key,
     required this.onLoginSuccess,
     this.initialEmail,
     this.initialMessage,
+    this.showServerPicker = const bool.fromEnvironment(
+      'ENABLE_LOCAL_SERVER_PICKER',
+    ),
   });
 
   @override
@@ -79,6 +84,25 @@ class _LoginScreenState extends State<LoginScreen> {
         await prefs.remove(_rememberedEmailKey);
       }
     } catch (_) {}
+  }
+
+  Future<void> _selectBackend(String url) async {
+    if (_isLoading || url == ApiService.baseUrl) return;
+    setState(() => _isLoading = true);
+    try {
+      await ApiService.saveDebugBaseUrl(url);
+      if (!mounted) return;
+      _passwordCtrl.clear();
+      setState(() {
+        _errorMessage = null;
+        _successMessage = null;
+      });
+    } catch (_) {
+      if (mounted)
+        setState(() => _errorMessage = 'Không lưu được địa chỉ máy chủ.');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   Future<void> _login() async {
@@ -751,6 +775,34 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
         const SizedBox(height: 16),
+        if (kDebugMode && widget.showServerPicker) ...[
+          _label('Máy chủ đăng nhập'),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (label, url) in [
+                ('Local', ApiService.debugLocalBaseUrl),
+                ('Deployment', ApiService.defaultBaseUrl),
+              ])
+                ChoiceChip(
+                  label: Text(
+                    label,
+                    style: const TextStyle(
+                      fontFamily: 'sans-serif',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0,
+                    ),
+                  ),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  selected: ApiService.baseUrl == url,
+                  onSelected: _isLoading ? null : (_) => _selectBackend(url),
+                ),
+            ],
+          ),
+          Text(ApiService.baseUrl, style: const TextStyle(fontSize: 12)),
+          const SizedBox(height: 12),
+        ],
         SizedBox(
           width: double.infinity,
           height: 50,

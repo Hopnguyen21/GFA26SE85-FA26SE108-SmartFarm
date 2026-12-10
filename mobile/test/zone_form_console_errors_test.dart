@@ -38,7 +38,7 @@ void main() {
 
   for (final width in [400.0, 800.0, 1200.0]) {
     testWidgets(
-      'màn đăng nhập rộng ${width.toInt()}px dựng được, đủ nút demo',
+      'màn đăng nhập rộng ${width.toInt()}px dựng được, đủ trường đăng nhập',
       (tester) async {
         tester.view.physicalSize = Size(width, 1000);
         tester.view.devicePixelRatio = 1.0;
@@ -49,13 +49,10 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 600));
         expect(tester.takeException(), isNull);
-        for (final label in [
-          '1. Technician',
-          '2. Farm Owner',
-          '3. Farmer / Worker',
-        ]) {
-          expect(find.text(label), findsOneWidget);
-        }
+        expect(find.text('Đăng nhập Hệ thống'), findsOneWidget);
+        expect(find.byType(TextField), findsNWidgets(2));
+        expect(find.text('Đăng nhập ngay'), findsOneWidget);
+        expect(find.text('Quên mật khẩu?'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       },
     );

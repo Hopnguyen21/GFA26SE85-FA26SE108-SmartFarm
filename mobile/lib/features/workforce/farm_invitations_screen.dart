@@ -42,6 +42,7 @@ class _FarmInvitationsScreenState extends State<FarmInvitationsScreen> {
   }
 
   Future<void> _respond(String id, bool accept) async {
+    if (_busy) return;
     setState(() => _busy = true);
     try {
       await AccountApi.respondInvitation(id, accept);
@@ -72,6 +73,7 @@ class _FarmInvitationsScreenState extends State<FarmInvitationsScreen> {
       }
     }
     if (!mounted) return;
+    setState(() => _items.removeWhere((item) => '${item['id']}' == id));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -234,15 +236,17 @@ class _FarmInvitationsScreenState extends State<FarmInvitationsScreen> {
                                     color: Color(0xFF94A3B8),
                                   ),
                                   const SizedBox(width: 4),
-                                  Text(
-                                    _expired(inv)
-                                        ? 'Đã hết hạn: ${_date(inv['expiresAtUtc'])}'
-                                        : 'Hết hạn: ${_date(inv['expiresAtUtc'])}',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: _expired(inv)
-                                          ? const Color(0xFFDC2626)
-                                          : const Color(0xFF64748B),
+                                  Flexible(
+                                    child: Text(
+                                      _expired(inv)
+                                          ? 'Đã hết hạn: ${_date(inv['expiresAtUtc'])}'
+                                          : 'Hết hạn: ${_date(inv['expiresAtUtc'])}',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: _expired(inv)
+                                            ? const Color(0xFFDC2626)
+                                            : const Color(0xFF64748B),
+                                      ),
                                     ),
                                   ),
                                 ],

@@ -102,13 +102,18 @@ extension _IrrigationCalendarScreenStateEditDay
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  s.title,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12.5,
+                                Expanded(
+                                  child: Text(
+                                    s.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12.5,
+                                    ),
                                   ),
                                 ),
+                                const SizedBox(width: 8),
                                 Switch(
                                   value: s.enabled,
                                   activeThumbColor: const Color(0xFF10B981),

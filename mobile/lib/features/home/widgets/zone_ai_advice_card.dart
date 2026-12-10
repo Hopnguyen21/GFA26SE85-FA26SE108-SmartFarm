@@ -232,20 +232,19 @@ class _ZoneAiAdviceCardState extends State<ZoneAiAdviceCard> {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          Row(
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: h == null
-                    ? const SizedBox.shrink()
-                    : Text(
-                        'Khu vực: ${widget.zoneName}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
+              if (h != null)
+                Text(
+                  'Khu vực: ${widget.zoneName}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textMuted,
+                  ),
+                ),
               FilledButton.icon(
                 onPressed: () => Navigator.push(
                   context,

@@ -11,6 +11,7 @@ import 'package:smartfarm_mobile/features/alerts/alert_rules_logic.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = null;
+  ApiService.baseUrl = 'http://localhost:5144';
   for (final acc in [
     ['OWNER', 'owner@smartfarm.demo'],
     ['FARMER', 'farmer@smartfarm.demo'],
@@ -18,7 +19,8 @@ void main() {
     test('alert API thật ${acc[0]}', () async {
       SharedPreferences.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
-      expect(await ApiService.login(acc[1], 'Demo@12345'), isNotNull);
+      await ApiService.login(acc[1], 'Demo@12345');
+      expect(ApiService.isAuthenticated, isTrue, reason: 'Đăng nhập local');
       final provider = FarmProvider()..switchRole(acc[0]);
       await provider.fetchFromApi();
       final zones = provider.allZones

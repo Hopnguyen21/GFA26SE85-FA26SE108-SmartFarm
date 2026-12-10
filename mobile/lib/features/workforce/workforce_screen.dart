@@ -561,12 +561,16 @@ class _WorkforceScreenState extends State<WorkforceScreen> {
       children: [
         Icon(icon, size: 17, color: const Color(0xFF0B5E56)),
         const SizedBox(width: 6),
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF0F172A),
+        Flexible(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
+            ),
           ),
         ),
         const SizedBox(width: 8),

@@ -4,7 +4,13 @@ import 'dart:io' show Platform;
 import 'dart:math' show Random;
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart'
-    show kIsWeb, kReleaseMode, ValueNotifier, debugPrint, visibleForTesting;
+    show
+        kDebugMode,
+        kIsWeb,
+        kReleaseMode,
+        ValueNotifier,
+        debugPrint,
+        visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -77,6 +83,14 @@ class ApiService {
     'API_BASE_URL',
     defaultValue: 'http://160.191.50.86',
   );
+
+  static String get debugLocalBaseUrl {
+    const configured = String.fromEnvironment('LOCAL_API_BASE_URL');
+    if (configured.isNotEmpty) return configured;
+    return !kIsWeb && Platform.isAndroid
+        ? 'http://10.0.2.2:5144'
+        : 'http://127.0.0.1:5144';
+  }
 
   /// Base URL mặc định theo môi trường
   static String get defaultBaseUrl {
@@ -174,26 +188,31 @@ class ApiService {
   }
 
   static const _debugBaseUrlKey = 'debug_backend_url';
+  static const debugServerPickerEnabled =
+      kDebugMode && bool.fromEnvironment('ENABLE_LOCAL_SERVER_PICKER');
 
-  static bool _isLocalHost(String url) {
-    final host = Uri.tryParse(url.trim())?.host.toLowerCase();
-    return host == 'localhost' || host == '127.0.0.1' || host == '10.0.2.2';
+  static String _debugServerFromPreferences(
+    SharedPreferences prefs, {
+    required bool allowLocal,
+  }) {
+    final saved =
+        prefs.getString(_debugBaseUrlKey) ?? prefs.getString('base_url');
+    if (saved == null || saved.trim().isEmpty) return defaultBaseUrl;
+    final host = Uri.tryParse(saved)?.host.toLowerCase();
+    if (!allowLocal &&
+        const {'localhost', '127.0.0.1', '10.0.2.2'}.contains(host)) {
+      return defaultBaseUrl;
+    }
+    return saved;
   }
 
-  static Future<void> loadDebugBaseUrl() async {
+  static Future<void> loadDebugBaseUrl({
+    bool allowLocal = debugServerPickerEnabled,
+  }) async {
     if (kReleaseMode) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final saved =
-          prefs.getString(_debugBaseUrlKey) ?? prefs.getString('base_url');
-      if (saved != null && !_isLocalHost(saved)) {
-        setBaseUrl(saved);
-      } else {
-        _baseUrl = defaultBaseUrl;
-        if (saved != null) {
-          await prefs.remove(_debugBaseUrlKey);
-        }
-      }
+      setBaseUrl(_debugServerFromPreferences(prefs, allowLocal: allowLocal));
     } catch (_) {
       _baseUrl = defaultBaseUrl;
     }
@@ -259,10 +278,13 @@ class ApiService {
       }
 
       // Bản debug: địa chỉ máy chủ người dùng đã lưu ở màn đăng nhập được ưu tiên, không bị trả về mặc định.
-      final savedUrl =
-          (kReleaseMode ? null : prefs.getString(_debugBaseUrlKey)) ??
-          prefs.getString('base_url');
       final sessionUrl = prefs.getString('base_url');
+      final savedUrl = kReleaseMode
+          ? sessionUrl
+          : _debugServerFromPreferences(
+              prefs,
+              allowLocal: debugServerPickerEnabled,
+            );
       if (_accessToken?.isNotEmpty == true &&
           sessionUrl != null &&
           savedUrl != null &&

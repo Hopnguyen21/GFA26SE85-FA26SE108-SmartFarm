@@ -1288,12 +1288,6 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
             .firstOrNull
             ?.name ??
         session.targetDevice;
-    final rainThreshold =
-        session.rainThresholdPercent ??
-        BusinessParametersStore.current.rainGuardThresholdPercent;
-    final rainText = rainThreshold == rainThreshold.roundToDouble()
-        ? '${rainThreshold.round()}'
-        : '$rainThreshold';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
@@ -1434,88 +1428,6 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
                       fontWeight: FontWeight.w500,
                       color: Color(0xFF047857),
                     ),
-                  ),
-                ],
-                // Huy hiệu bổ trợ (Mưa / Lượng nước)
-                if (session.enableRainDelay ||
-                    session.waterPerPlantMl != null) ...[
-                  const SizedBox(height: 5),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      if (session.enableRainDelay)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEFF6FF),
-                            borderRadius: BorderRadius.circular(5),
-                            border: Border.all(color: const Color(0xFFBFDBFE)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.umbrella_rounded,
-                                size: 12,
-                                color: Color(0xFF1D4ED8),
-                              ),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  'Hoãn khi mưa ≥$rainText%',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF1D4ED8),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (session.waterPerPlantMl != null &&
-                          session.waterPerPlantMl! > 0)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFECFDF5),
-                            borderRadius: BorderRadius.circular(5),
-                            border: Border.all(color: const Color(0xFFA7F3D0)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.water_drop_outlined,
-                                size: 12,
-                                color: Color(0xFF047857),
-                              ),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  '${session.waterPerPlantMl}ml/cây',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF047857),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
                   ),
                 ],
                 const SizedBox(height: 8),

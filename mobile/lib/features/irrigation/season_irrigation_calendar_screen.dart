@@ -235,6 +235,8 @@ class _SeasonIrrigationCalendarScreenState
   List<ProfileSession> _activeDaySessions = [];
   // Ca thật ngoài 3 ô Sáng/Trưa/Chiều của ngày đang chọn (giữ lại khi lưu).
   List<ProfileSession> _extraSessions = [];
+  // Lịch tưới thật đang chạy hôm nay trên Zone (ControlSchedules): ưu tiên hiển thị cho ngày hôm nay thay vì lịch mẫu mặc định.
+  List<ProfileSession> _todayLiveSessions = const [];
   bool _hasUnsavedChanges = false;
   final ScrollController _gridScrollController = ScrollController();
 
@@ -253,6 +255,52 @@ class _SeasonIrrigationCalendarScreenState
   }
 
   int _loadSeq = 0;
+
+  bool _isScheduleForToday(ScheduleModel s, DateTime now) {
+    final cron = s.cronExpression.trim();
+    if (cron.isEmpty) {
+      return s.daysOfWeek.isEmpty ||
+          s.daysOfWeek.contains('${now.weekday}');
+    }
+    if (RegExp(r'\*\s+\*\s+\*').hasMatch(cron)) return true;
+    final parts = cron.split(RegExp(r'\s+'));
+    if (parts.length >= 5) {
+      final dow = parts[4].toUpperCase();
+      if (dow == '*' || dow == '?') return true;
+      final rangeMatch = RegExp(r'^(\d)-(\d)$').firstMatch(dow);
+      if (rangeMatch != null) {
+        final start = int.parse(rangeMatch.group(1)!);
+        final end = int.parse(rangeMatch.group(2)!);
+        if (now.weekday >= start && now.weekday <= end) return true;
+      }
+      for (final it in dow.split(',')) {
+        final d = int.tryParse(it.trim());
+        if (d != null && (d == now.weekday || (d == 0 && now.weekday == 7))) {
+          return true;
+        }
+      }
+    }
+    return s.daysOfWeek.isEmpty;
+  }
+
+  SeasonDay? _effectiveDay(SeasonIrrigationCalendar? cal, int dayNumber) {
+    final d = cal?.day(dayNumber);
+    if (d == null) return null;
+    if (cal?.todayDayNumber == dayNumber &&
+        !d.isOverride &&
+        _todayLiveSessions.isNotEmpty) {
+      return SeasonDay(
+        dayNumber: d.dayNumber,
+        date: d.date,
+        stageId: d.stageId,
+        stageName: d.stageName,
+        source: d.source,
+        outOfRange: d.outOfRange,
+        sessions: _todayLiveSessions,
+      );
+    }
+    return d;
+  }
 
   Future<void> _load({String? seasonId}) async {
     final seq = ++_loadSeq;
@@ -284,22 +332,44 @@ class _SeasonIrrigationCalendarScreenState
         setState(() {
           _seasonId = null;
           _cal = null;
+          _todayLiveSessions = const [];
           _loading = false;
         });
         return;
       }
       final id = '${pick['seasonId']}';
-      final json = await CropApi.getSeasonIrrigation(zoneId, id);
+      final results = await Future.wait<Object?>([
+        CropApi.getSeasonIrrigation(zoneId, id),
+        AutomationApi.fetchZoneSchedules(
+          zoneId,
+        ).then<Object?>((v) => v).catchError((Object _) => <ScheduleModel>[]),
+      ]);
       if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
+      final json = results[0]! as Map<String, dynamic>;
+      final schedules = results[1] as List<ScheduleModel>? ?? const [];
+      final now = DateTime.now();
+      final todayLive = [
+        for (final s in schedules)
+          if (_isScheduleForToday(s, now))
+            ProfileSession(
+              title: s.name.isNotEmpty ? s.name : 'Tưới định kỳ',
+              startTime: s.startTime,
+              durationSeconds: s.durationMinutes * 60,
+              enabled: s.isEnabled,
+              method: s.actuatorName.isNotEmpty ? s.actuatorName : null,
+            ),
+      ]..sort((a, b) => a.startTime.compareTo(b.startTime));
       final cal = SeasonIrrigationCalendar.fromJson(json);
       final initialDay = cal.todayDayNumber ?? 1;
       setState(() {
         _seasonId = id;
         _cal = cal;
+        _todayLiveSessions = todayLive;
         _selected = initialDay;
         _stageFilter = 'ALL';
-        _activeDaySessions = extractDaySessions(cal.day(initialDay));
-        _extraSessions = extraDaySessions(cal.day(initialDay));
+        final eff = _effectiveDay(cal, initialDay);
+        _activeDaySessions = extractDaySessions(eff);
+        _extraSessions = extraDaySessions(eff);
         _hasUnsavedChanges = false;
         _loading = false;
       });
@@ -329,7 +399,7 @@ class _SeasonIrrigationCalendarScreenState
     if (_selected == dayNumber) return;
     setState(() {
       _selected = dayNumber;
-      final d = _cal?.day(dayNumber);
+      final d = _effectiveDay(_cal, dayNumber);
       _activeDaySessions = extractDaySessions(d);
       _extraSessions = extraDaySessions(d);
       _hasUnsavedChanges = false;
@@ -347,7 +417,7 @@ class _SeasonIrrigationCalendarScreenState
       final updated = SeasonIrrigationCalendar.fromJson(json);
       setState(() {
         _cal = updated;
-        final d = updated.day(_selected);
+        final d = _effectiveDay(updated, _selected);
         _activeDaySessions = extractDaySessions(d);
         _extraSessions = extraDaySessions(d);
         _hasUnsavedChanges = false;
@@ -427,7 +497,7 @@ class _SeasonIrrigationCalendarScreenState
     final currentStage = (name: stageName);
     final ok = await _confirm(
       'Áp dụng cho toàn bộ ${currentStage.name}?',
-      'Cấu hình 3 ca tưới của Ngày $_selected sẽ được sao chép cho toàn bộ ${days.length} ngày trong giai đoạn này.',
+      'Cấu hình tưới của Ngày $_selected sẽ được sao chép cho toàn bộ ${days.length} ngày trong giai đoạn này.',
       'Áp dụng ngay',
     );
     if (!ok || !mounted) return;
@@ -443,7 +513,7 @@ class _SeasonIrrigationCalendarScreenState
     final days = [for (final d in c.inRangeDays) d.dayNumber];
     final ok = await _confirm(
       'Áp dụng cho cả vụ (${c.totalDays} ngày)?',
-      'Cấu hình 3 ca tưới của Ngày $_selected sẽ được áp dụng cho tất cả ${days.length} ngày trong toàn bộ mùa vụ canh tác.',
+      'Cấu hình tưới của Ngày $_selected sẽ được áp dụng cho tất cả ${days.length} ngày trong toàn bộ mùa vụ canh tác.',
       'Áp dụng cả vụ',
     );
     if (!ok || !mounted) return;
@@ -486,19 +556,79 @@ class _SeasonIrrigationCalendarScreenState
     );
   }
 
+  static const int _kMaxSessionsPerDay = 8;
+
+  ProfileSession _sessionAt(int index) => index < _activeDaySessions.length
+      ? _activeDaySessions[index]
+      : _extraSessions[index - _activeDaySessions.length];
+
+  void _setSessionAt(int index, ProfileSession updated) {
+    if (index < _activeDaySessions.length) {
+      _activeDaySessions[index] = updated;
+    } else {
+      _extraSessions[index - _activeDaySessions.length] = updated;
+    }
+  }
+
+  int get _savedSessionCount =>
+      sessionsToSave(_activeDaySessions, _extraSessions).length;
+
+  void _addExtraSession() {
+    if (_busy || !(_cal?.isEditable ?? false)) return;
+    if (_savedSessionCount >= _kMaxSessionsPerDay) return;
+    final usedTimes = {
+      for (final s in _activeDaySessions)
+        if (!isPlaceholderSession(s)) s.startTime,
+      for (final s in _extraSessions) s.startTime,
+    };
+    const candidates = [
+      '09:00',
+      '14:30',
+      '18:00',
+      '05:30',
+      '10:30',
+      '15:00',
+      '19:30',
+      '20:30',
+    ];
+    final nextTime = candidates.firstWhere(
+      (t) => !usedTimes.contains(t),
+      orElse: () => '09:00',
+    );
+    setState(() {
+      _extraSessions.add(
+        ProfileSession(
+          title: 'Ca bổ sung ${_extraSessions.length + 1}',
+          startTime: nextTime,
+          durationSeconds: 10 * 60,
+          enabled: true,
+          method: 'Tưới nhỏ giọt bù áp',
+        ),
+      );
+      _hasUnsavedChanges = true;
+    });
+  }
+
+  void _removeExtraSession(int extraIndex) {
+    if (_busy || !(_cal?.isEditable ?? false)) return;
+    if (extraIndex < 0 || extraIndex >= _extraSessions.length) return;
+    setState(() {
+      _extraSessions.removeAt(extraIndex);
+      _hasUnsavedChanges = true;
+    });
+  }
+
   void _toggleSession(int index, bool val) {
     if (_busy || !(_cal?.isEditable ?? false)) return;
     setState(() {
-      _activeDaySessions[index] = _activeDaySessions[index].copyWith(
-        enabled: val,
-      );
+      _setSessionAt(index, _sessionAt(index).copyWith(enabled: val));
       _hasUnsavedChanges = true;
     });
   }
 
   Future<void> _pickTime(int index) async {
     if (_busy || !(_cal?.isEditable ?? false)) return;
-    final current = _activeDaySessions[index].startTime;
+    final current = _sessionAt(index).startTime;
     final parts = current.split(':');
     final initial = TimeOfDay(
       hour: int.tryParse(parts.firstOrNull ?? '7') ?? 7,
@@ -513,9 +643,7 @@ class _SeasonIrrigationCalendarScreenState
       final hh = picked.hour.toString().padLeft(2, '0');
       final mm = picked.minute.toString().padLeft(2, '0');
       setState(() {
-        _activeDaySessions[index] = _activeDaySessions[index].copyWith(
-          startTime: '$hh:$mm',
-        );
+        _setSessionAt(index, _sessionAt(index).copyWith(startTime: '$hh:$mm'));
         _hasUnsavedChanges = true;
       });
     }
@@ -523,27 +651,12 @@ class _SeasonIrrigationCalendarScreenState
 
   void _adjustDuration(int index, int deltaMinutes) {
     if (_busy || !(_cal?.isEditable ?? false)) return;
-    final currentMin = (_activeDaySessions[index].durationSeconds / 60).round();
+    final currentMin = (_sessionAt(index).durationSeconds / 60).round();
     final newMin = (currentMin + deltaMinutes).clamp(1, 30);
     setState(() {
-      _activeDaySessions[index] = _activeDaySessions[index].copyWith(
-        durationSeconds: newMin * 60,
-      );
-      _hasUnsavedChanges = true;
-    });
-  }
-
-  void _adjustWater(int index, int deltaMl) {
-    if (_busy || !(_cal?.isEditable ?? false)) return;
-    final currentMl = _activeDaySessions[index].waterPerPlantMl ?? 500;
-    // Không kéo giá trị đang lưu trên 3000 ml xuống khi bấm "−".
-    final newMl = (currentMl + deltaMl).clamp(
-      50,
-      currentMl > 3000 ? currentMl : 3000,
-    );
-    setState(() {
-      _activeDaySessions[index] = _activeDaySessions[index].copyWith(
-        waterPerPlantMl: newMl,
+      _setSessionAt(
+        index,
+        _sessionAt(index).copyWith(durationSeconds: newMin * 60),
       );
       _hasUnsavedChanges = true;
     });
@@ -551,23 +664,36 @@ class _SeasonIrrigationCalendarScreenState
 
   @override
   Widget build(BuildContext context) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final titleHeight =
+        textScaler.scale(16) * 2.4 + textScaler.scale(11) * 1.2 + 12;
     return Scaffold(
       backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
+        toolbarHeight: titleHeight.clamp(kToolbarHeight, double.infinity),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Cuốn Lịch Tưới 3 Ca Vụ Mùa',
+              'Lịch tưới vụ mùa',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 16,
+                height: 1.2,
                 fontWeight: FontWeight.bold,
                 color: AppColors.ink,
               ),
             ),
             Text(
               'Zone: ${widget.zone.name}',
-              style: const TextStyle(fontSize: 11, color: AppColors.ink),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                height: 1.2,
+                color: AppColors.ink,
+              ),
             ),
           ],
         ),
@@ -766,117 +892,103 @@ class _SeasonIrrigationCalendarScreenState
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                child: Text(
+                  'Cuốn Lịch Tưới 3 Ca Vụ Mùa (${c.totalDays} Ngày)',
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.bold,
+                    color: _ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD1FAE5),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                ),
+                child: Text(
+                  c.profileName,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF065F46),
+                  ),
+                ),
+              ),
+              if (_seasons.length > 1)
+                PopupMenuButton<String>(
+                  tooltip: 'Chọn vụ trồng',
+                  initialValue: _seasonId,
+                  enabled: !_busy,
+                  onSelected: (v) => _load(seasonId: v),
+                  itemBuilder: (context) => [
+                    for (final s in _seasons)
+                      PopupMenuItem(
+                        value: '${s['seasonId']}',
+                        child: Text(
+                          '${s['name']} (${s['status'] == 'InProgress' ? 'đang chạy' : 'dự kiến'})',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    alignment: Alignment.centerLeft,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE2E8F0),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Flexible(
                           child: Text(
-                            'Cuốn Lịch Tưới 3 Ca Vụ Mùa (${c.totalDays} Ngày)',
+                            c.seasonName,
                             style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
                               color: _ink,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFD1FAE5),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFA7F3D0)),
-                          ),
-                          child: Text(
-                            c.profileName,
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF065F46),
-                            ),
-                          ),
+                        const SizedBox(width: 2),
+                        const Icon(
+                          Icons.arrow_drop_down,
+                          size: 14,
+                          color: _ink,
                         ),
-                        if (_seasons.length > 1)
-                          PopupMenuButton<String>(
-                            tooltip: 'Chọn vụ trồng',
-                            initialValue: _seasonId,
-                            onSelected: _busy
-                                ? null
-                                : (v) => _load(seasonId: v),
-                            itemBuilder: (context) => [
-                              for (final s in _seasons)
-                                PopupMenuItem(
-                                  value: '${s['seasonId']}',
-                                  child: Text(
-                                    '${s['name']} (${s['status'] == 'InProgress' ? 'đang chạy' : 'dự kiến'})',
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                ),
-                            ],
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE2E8F0),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    c.seasonName,
-                                    style: const TextStyle(
-                                      fontSize: 10.5,
-                                      color: _ink,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 2),
-                                  const Icon(
-                                    Icons.arrow_drop_down,
-                                    size: 14,
-                                    color: _ink,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        else
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE2E8F0),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              c.seasonName,
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                color: _ink,
-                              ),
-                            ),
-                          ),
                       ],
                     ),
-                  ],
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE2E8F0),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    c.seasonName,
+                    style: const TextStyle(fontSize: 10.5, color: _ink),
+                  ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -1052,12 +1164,16 @@ class _SeasonIrrigationCalendarScreenState
                                   ),
                                 ),
                                 const SizedBox(width: 5),
-                                Text(
-                                  st.shortName,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                    color: st.color,
+                                Flexible(
+                                  child: Text(
+                                    st.shortName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: st.color,
+                                    ),
                                   ),
                                 ),
                                 if (isFilter) ...[
@@ -1189,7 +1305,12 @@ class _SeasonIrrigationCalendarScreenState
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 4),
-        Text(text, style: const TextStyle(fontSize: 11, color: _muted)),
+        Flexible(
+          child: Text(
+            text,
+            style: const TextStyle(fontSize: 11, color: _muted),
+          ),
+        ),
       ],
     );
   }
@@ -1271,8 +1392,14 @@ class _SeasonIrrigationCalendarScreenState
               final gridContent = LayoutBuilder(
                 builder: (context, constraints) {
                   final totalWidth = constraints.maxWidth;
-                  final cols = totalWidth > 400 ? 5 : 4;
                   const spacing = 6.0;
+                  final minCellWidth = MediaQuery.textScalerOf(
+                    context,
+                  ).scale(68);
+                  final cols =
+                      ((totalWidth + spacing) / (minCellWidth + spacing))
+                          .floor()
+                          .clamp(1, 5);
                   final cellWidth = ((totalWidth - (cols - 1) * spacing) / cols)
                       .floorToDouble();
                   return Wrap(
@@ -1380,7 +1507,10 @@ class _SeasonIrrigationCalendarScreenState
     final displayDate = dayDt != null ? formatDisplayDate(dayDt) : d.shortDate;
     final dayOfWeek = dayDt != null ? getDayOfWeekName(dayDt) : '';
 
-    final daySessions = isSelected ? _activeDaySessions : extractDaySessions(d);
+    final effectiveDay = _effectiveDay(c, d.dayNumber) ?? d;
+    final daySessions = isSelected
+        ? _activeDaySessions
+        : extractDaySessions(effectiveDay);
     final morning = daySessions[0];
     final noon = daySessions[1];
     final afternoon = daySessions[2];
@@ -1468,9 +1598,10 @@ class _SeasonIrrigationCalendarScreenState
 
             // Bottom: 3 Session indicator dots + Stage short pill
             const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
+            Wrap(
+              spacing: 4,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -1506,25 +1637,21 @@ class _SeasonIrrigationCalendarScreenState
                       ),
                   ],
                 ),
-                Flexible(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: stage.bgColor,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      stage.shortName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.bold,
-                        color: stage.color,
-                      ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: stage.bgColor,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    stage.shortName,
+                    style: TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.bold,
+                      color: stage.color,
                     ),
                   ),
                 ),
@@ -1663,16 +1790,13 @@ class _SeasonIrrigationCalendarScreenState
           // Mini KPI Thống kê nhanh trong ngày
           Builder(
             builder: (_) {
-              final activeSessions = _activeDaySessions
+              final allSessions = [..._activeDaySessions, ..._extraSessions];
+              final activeSessions = allSessions
                   .where((s) => s.enabled)
                   .toList();
               final totalMinutes = activeSessions.fold<int>(
                 0,
                 (sum, s) => sum + (s.durationSeconds / 60).round(),
-              );
-              final totalWaterMl = activeSessions.fold<int>(
-                0,
-                (sum, s) => sum + (s.waterPerPlantMl ?? 500),
               );
               return Container(
                 margin: const EdgeInsets.only(bottom: 12),
@@ -1702,22 +1826,9 @@ class _SeasonIrrigationCalendarScreenState
                     ),
                     Expanded(
                       child: _dayKpiItem(
-                        icon: Icons.water_drop_outlined,
-                        color: const Color(0xFF0D9488),
-                        value: '$totalWaterMl ml/gốc',
-                        label: 'Lượng nước',
-                      ),
-                    ),
-                    Container(
-                      width: 1,
-                      height: 24,
-                      color: const Color(0xFFE2E8F0),
-                    ),
-                    Expanded(
-                      child: _dayKpiItem(
                         icon: Icons.power_settings_new_rounded,
                         color: activeSessions.isNotEmpty ? _green : _muted,
-                        value: '${activeSessions.length}/3 ca',
+                        value: '${activeSessions.length} ca',
                         label: 'Ca hoạt động',
                       ),
                     ),
@@ -1868,6 +1979,48 @@ class _SeasonIrrigationCalendarScreenState
             borderColor: const Color(0xFFC7D2FE),
             canEdit: canEdit,
           ),
+          for (var i = 0; i < _extraSessions.length; i++) ...[
+            const SizedBox(height: 10),
+            _buildSessionCard(
+              index: _activeDaySessions.length + i,
+              session: _extraSessions[i],
+              sessionTypeTitle: _extraSessions[i].title.trim().isNotEmpty
+                  ? _extraSessions[i].title
+                  : 'Ca bổ sung ${i + 1}',
+              icon: Icons.water_drop_outlined,
+              themeColor: const Color(0xFF0D9488),
+              bgColor: const Color(0xFFF0FDFA),
+              borderColor: const Color(0xFF99F6E4),
+              canEdit: canEdit,
+              onRemove: canEdit ? () => _removeExtraSession(i) : null,
+            ),
+          ],
+          if (canEdit && _savedSessionCount < _kMaxSessionsPerDay) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF0B5E56),
+                  side: const BorderSide(color: Color(0xFF99F6E4)),
+                  backgroundColor: const Color(0xFFF0FDFA),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: _busy ? null : _addExtraSession,
+                icon: const Icon(Icons.add_circle_outline, size: 18),
+                label: Text(
+                  'Thêm ca tưới ($_savedSessionCount/$_kMaxSessionsPerDay)',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
 
           // Save button for this day
@@ -1913,9 +2066,9 @@ class _SeasonIrrigationCalendarScreenState
     required Color bgColor,
     required Color borderColor,
     required bool canEdit,
+    VoidCallback? onRemove,
   }) {
     final durationMinutes = (session.durationSeconds / 60).round();
-    final waterMl = session.waterPerPlantMl ?? 500;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
@@ -2023,6 +2176,24 @@ class _SeasonIrrigationCalendarScreenState
                     ),
                   ),
                 ),
+                if (onRemove != null) ...[
+                  const SizedBox(width: 2),
+                  IconButton(
+                    tooltip: 'Xóa ca này',
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 18,
+                      color: Color(0xFFDC2626),
+                    ),
+                    onPressed: _busy ? null : onRemove,
+                  ),
+                ],
               ],
             ),
           ),
@@ -2130,52 +2301,6 @@ class _SeasonIrrigationCalendarScreenState
                   ),
                 ),
               ),
-            const SizedBox(height: 6),
-
-            // Water Volume Row (căn thẳng cột với Thời lượng tưới)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Flexible(
-                  child: Text(
-                    'Liều lượng nước',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: _ink,
-                    ),
-                  ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _stepperButton(
-                      icon: Icons.remove,
-                      enabled: canEdit,
-                      onPressed: () => _adjustWater(index, -50),
-                    ),
-                    Container(
-                      width: 88,
-                      alignment: Alignment.center,
-                      child: Text(
-                        '$waterMl ml/gốc',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: _ink,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                    _stepperButton(
-                      icon: Icons.add,
-                      enabled: canEdit,
-                      onPressed: () => _adjustWater(index, 50),
-                    ),
-                  ],
-                ),
-              ],
-            ),
           ],
         ],
       ),

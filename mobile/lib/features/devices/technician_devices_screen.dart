@@ -229,29 +229,27 @@ class _GatewaysTabState extends State<_GatewaysTab> {
         padding: const EdgeInsets.all(16),
         children: [
           // Banner hành động đầu trang
-          Row(
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Quản lý Gateway ESP32',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
-                      ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Quản lý Gateway ESP32',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF0F172A),
                     ),
-                    Text(
-                      'Theo dõi Gateway đã đăng ký và kiểm tra kết nối MQTT thực tế.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  Text(
+                    'Theo dõi Gateway đã đăng ký và kiểm tra kết nối MQTT thực tế.',
+                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                  ),
+                ],
               ),
               FilledButton.icon(
                 onPressed: _openEnrollmentDialog,
@@ -278,12 +276,7 @@ class _GatewaysTabState extends State<_GatewaysTab> {
             maxCrossAxisExtent: 240,
             crossAxisSpacing: 10,
             mainAxisSpacing: 10,
-            mainAxisExtent:
-                96 +
-                (MediaQuery.textScalerOf(context).scale(40) - 40).clamp(
-                  0.0,
-                  double.infinity,
-                ),
+            mainAxisExtent: 32 + MediaQuery.textScalerOf(context).scale(64),
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             children: [

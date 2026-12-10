@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -113,13 +114,25 @@ void _route({
   };
 }
 
-Future<void> _pump(WidgetTester tester) async {
-  tester.view.physicalSize = const Size(600, 3000);
+Future<void> _pump(
+  WidgetTester tester, {
+  Size size = const Size(600, 3000),
+  double textScale = 1,
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
-    MaterialApp(home: SeasonIrrigationCalendarScreen(zone: _zone)),
+    MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
+      home: SeasonIrrigationCalendarScreen(zone: _zone),
+    ),
   );
   await tester.pumpAndSettle();
 }
@@ -203,6 +216,49 @@ void main() {
 
   group('màn hình', () {
     Finder dayCell(int n) => find.byKey(ValueKey('calendar_day_$n'));
+
+    for (final (size, scale) in [
+      (const Size(360, 800), 1.0),
+      (const Size(320, 720), 2.0),
+      (const Size(667, 375), 2.0),
+    ]) {
+      testWidgets('tên vụ dài hiển thị đủ ở $size, chữ $scale×', (
+        tester,
+      ) async {
+        const seasonName =
+            '[Baby Green F1] Đợt 1 - Vụ Xuân Hè Công Nghệ Cao 2026';
+        _route(
+          calendar: _calendar()..['seasonName'] = seasonName,
+          seasons: [
+            {'seasonId': 'se1', 'name': seasonName, 'status': 'InProgress'},
+            {'seasonId': 'se2', 'name': 'Vụ kế tiếp', 'status': 'Planned'},
+          ],
+        );
+
+        await _pump(tester, size: size, textScale: scale);
+        final season = find.text(seasonName);
+        expect(season, findsOneWidget);
+        expect(
+          tester.renderObject<RenderParagraph>(season).didExceedMaxLines,
+          isFalse,
+        );
+        expect(tester.getRect(season).right, lessThanOrEqualTo(size.width));
+        final picker = find.byType(PopupMenuButton<String>);
+        expect(tester.getSize(picker).height, greaterThanOrEqualTo(48));
+        await tester.ensureVisible(picker);
+        await tester.tap(picker);
+        await tester.pumpAndSettle();
+        final nextSeason = find.text('Vụ kế tiếp (dự kiến)');
+        await tester.ensureVisible(nextSeason);
+        await tester.tap(nextSeason);
+        await tester.pumpAndSettle();
+        expect(
+          calls.any((r) => r.url.path.contains('/se2/irrigation-calendar')),
+          isTrue,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets(
       'tải từ backend theo Zone + vụ; hiển thị tiến trình, hôm nay, lịch tùy chỉnh và lịch mẫu',
@@ -467,39 +523,45 @@ void main() {
     expect(find.text('Đồng bộ xuống thiết bị'), findsNothing);
   });
 
-  testWidgets('lịch nhiều ngày (>16 ngày) dùng khung cuộn giới hạn chiều cao có thanh trượt', (
-    tester,
-  ) async {
-    final cal = _calendar();
-    cal['totalDays'] = 45;
-    cal['days'] = [
-      for (var i = 1; i <= 45; i++)
-        {
-          'dayNumber': i,
-          'date': '2026-11-10',
-          'stageId': 'st1',
-          'stageName': 'Cây con',
-          'source': 'Profile',
-          'outOfRange': false,
-          'sessions': [
-            {
-              'title': 'Tưới sáng',
-              'startTime': '06:30',
-              'durationSeconds': 600,
-              'enabled': true,
-              'method': 'Nhỏ giọt',
-              'waterPerPlantMl': 100,
-            },
-          ],
-        },
-    ];
-    _route(calendar: cal);
-    await _pump(tester);
-    expect(find.byKey(const ValueKey('calendar_grid_scroll_box')), findsOneWidget);
-    expect(find.byType(Scrollbar), findsOneWidget);
-    expect(
-      find.textContaining('Cuộn hoặc kéo thanh trượt bên phải để xem đủ 45 ngày'),
-      findsOneWidget,
-    );
-  });
+  testWidgets(
+    'lịch nhiều ngày (>16 ngày) dùng khung cuộn giới hạn chiều cao có thanh trượt',
+    (tester) async {
+      final cal = _calendar();
+      cal['totalDays'] = 45;
+      cal['days'] = [
+        for (var i = 1; i <= 45; i++)
+          {
+            'dayNumber': i,
+            'date': '2026-11-10',
+            'stageId': 'st1',
+            'stageName': 'Cây con',
+            'source': 'Profile',
+            'outOfRange': false,
+            'sessions': [
+              {
+                'title': 'Tưới sáng',
+                'startTime': '06:30',
+                'durationSeconds': 600,
+                'enabled': true,
+                'method': 'Nhỏ giọt',
+                'waterPerPlantMl': 100,
+              },
+            ],
+          },
+      ];
+      _route(calendar: cal);
+      await _pump(tester);
+      expect(
+        find.byKey(const ValueKey('calendar_grid_scroll_box')),
+        findsOneWidget,
+      );
+      expect(find.byType(Scrollbar), findsOneWidget);
+      expect(
+        find.textContaining(
+          'Cuộn hoặc kéo thanh trượt bên phải để xem đủ 45 ngày',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }

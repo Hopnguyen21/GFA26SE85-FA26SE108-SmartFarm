@@ -389,12 +389,14 @@ extension _CropDetailScreenStateOverview on _CropDetailScreenState {
                           color: Color(0xFF0284C7),
                         ),
                         SizedBox(width: 8),
-                        Text(
-                          'Xem cuốn lịch tưới chi tiết cả tháng ➜',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0284C7),
+                        Flexible(
+                          child: Text(
+                            'Xem cuốn lịch tưới chi tiết cả tháng ➜',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF0284C7),
+                            ),
                           ),
                         ),
                       ],

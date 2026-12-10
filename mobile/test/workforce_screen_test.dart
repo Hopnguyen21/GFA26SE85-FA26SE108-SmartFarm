@@ -45,12 +45,13 @@ void main() {
           return http.Response('{}', 200);
         }
         return switch (request.url.path) {
-          '/api/v1/farm-invitations/mine' => http.Response(
+          '/api/v1/farm-invitations/mine' =>
             accepted
-                ? '[]'
-                : '[{"id":"inv","farmName":"Trại demo","status":"Pending"}]',
-            200,
-          ),
+                ? http.Response('{}', 503)
+                : http.Response(
+                    '[{"id":"inv","farmName":"Demo Farm","status":"Pending"}]',
+                    200,
+                  ),
           '/api/v1/auth/refresh' => http.Response('{}', 503),
           _ => http.Response('{}', 404),
         };

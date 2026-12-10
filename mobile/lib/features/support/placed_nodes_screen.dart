@@ -250,7 +250,7 @@ class _PlacedNodesScreenState extends State<PlacedNodesScreen> {
                       Marker(
                         point: LatLng(n.lat, n.lng),
                         width: 90,
-                        height: 52,
+                        height: 38 + MediaQuery.textScalerOf(context).scale(14),
                         child: GestureDetector(
                           onTap: () => setState(() => _selected = n.id),
                           child: Column(

@@ -182,43 +182,40 @@ extension _InventoryScreenStateCard on _InventoryScreenState {
               const Divider(height: 16),
 
               // Actions: Adjust Stock
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton.icon(
-                    onPressed: () {
-                      AppHaptics.light();
-                      _showAdjustStockModal(context, provider, item);
-                    },
-                    icon: const Icon(
-                      Icons.edit_note,
-                      size: 16,
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () {
+                    AppHaptics.light();
+                    _showAdjustStockModal(context, provider, item);
+                  },
+                  icon: const Icon(
+                    Icons.edit_note,
+                    size: 16,
+                    color: Color(0xFF0284C7),
+                  ),
+                  label: Text(
+                    provider.currentRole == 'OWNER'
+                        ? 'Điều chỉnh / Xuất nhập kho'
+                        : 'Xuất kho cho Zone',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
                       color: Color(0xFF0284C7),
                     ),
-                    label: Text(
-                      provider.currentRole == 'OWNER'
-                          ? 'Điều chỉnh / Xuất nhập kho'
-                          : 'Xuất kho cho Zone',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0284C7),
-                      ),
+                  ),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
                     ),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 44),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      backgroundColor: const Color(0xFFF0F9FF),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
+                    backgroundColor: const Color(0xFFF0F9FF),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                ],
+                ),
               ),
             ],
           ],

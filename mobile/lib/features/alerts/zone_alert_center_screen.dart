@@ -795,7 +795,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
       final bad = violatingRule != null;
       return Container(
         key: Key('sensor_gauge_${m.code}'),
-        height: 88,
+        constraints: const BoxConstraints(minHeight: 88),
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
         decoration: BoxDecoration(
           color: bad ? const Color(0xFFFFF1F2) : Colors.white,
@@ -815,8 +815,6 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                 Expanded(
                   child: Text(
                     m.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -832,6 +830,7 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 4),
             Text(
               '${fmt(val, m.code)}${m.unit.isEmpty ? '' : ' ${m.unit}'}',
               style: TextStyle(
@@ -841,14 +840,13 @@ class _ZoneAlertCenterScreenState extends State<ZoneAlertCenterScreen> {
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
+            const SizedBox(height: 4),
             Text(
               bad
                   ? 'Vượt ngưỡng ${_trimNum((violatingRule['minThreshold'] as num?) ?? 0)}–${_trimNum((violatingRule['maxThreshold'] as num?) ?? 0)}${m.unit}'
                   : applicableRules.isEmpty
                   ? 'Chưa có ngưỡng'
                   : '✓ Trong ngưỡng',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w700,

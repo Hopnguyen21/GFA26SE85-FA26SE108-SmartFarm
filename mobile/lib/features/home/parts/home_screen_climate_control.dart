@@ -205,7 +205,7 @@ extension _HomeScreenClimateControl on HomeScreen {
                 physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
-                childAspectRatio: 1.14,
+                mainAxisExtent: 87 + MediaQuery.textScalerOf(context).scale(48),
                 children: sensorCards,
               ),
       ),

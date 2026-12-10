@@ -192,12 +192,14 @@ class _CropProfileCard extends StatelessWidget {
                                       color: Color(0xFF047857),
                                     ),
                                     SizedBox(width: 4),
-                                    Text(
-                                      'Tiêu chuẩn VietGAP',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xFF047857),
+                                    Flexible(
+                                      child: Text(
+                                        'Tiêu chuẩn VietGAP',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF047857),
+                                        ),
                                       ),
                                     ),
                                   ],

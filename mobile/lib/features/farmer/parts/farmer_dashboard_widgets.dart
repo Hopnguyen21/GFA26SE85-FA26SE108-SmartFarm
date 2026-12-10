@@ -554,12 +554,16 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
           '$label: ',
           style: const TextStyle(fontSize: 12, color: Color(0xFF315951)),
         ),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: AppColors.ink,
+        Flexible(
+          child: Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: AppColors.ink,
+            ),
           ),
         ),
       ],

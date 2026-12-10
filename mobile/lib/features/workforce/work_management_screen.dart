@@ -10,6 +10,7 @@ class WorkManagementScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tabHeight = 18 + MediaQuery.textScalerOf(context).scale(26);
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -43,8 +44,8 @@ class WorkManagementScreen extends StatelessWidget {
               fontSize: 13,
             ),
             tabs: [
-              _tab(Icons.checklist, 'Công Việc'),
-              _tab(Icons.groups_2_outlined, 'Nhân Công'),
+              _tab(Icons.checklist, 'Công Việc', tabHeight),
+              _tab(Icons.groups_2_outlined, 'Nhân Công', tabHeight),
             ],
           ),
         ),
@@ -56,11 +57,15 @@ class WorkManagementScreen extends StatelessWidget {
   }
 
   /// Tab một hàng (biểu tượng cạnh chữ) cho thanh tiêu đề gọn hơn kiểu biểu tượng xếp trên chữ.
-  static Widget _tab(IconData icon, String label) => Tab(
-    height: 44,
+  static Widget _tab(IconData icon, String label, double height) => Tab(
+    height: height,
     child: Row(
       mainAxisSize: MainAxisSize.min,
-      children: [Icon(icon, size: 18), const SizedBox(width: 6), Text(label)],
+      children: [
+        Icon(icon, size: 18),
+        const SizedBox(width: 6),
+        Flexible(child: Text(label, textAlign: TextAlign.center)),
+      ],
     ),
   );
 }

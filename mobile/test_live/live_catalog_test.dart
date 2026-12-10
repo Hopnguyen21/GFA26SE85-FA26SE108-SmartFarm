@@ -10,15 +10,14 @@ import 'package:smartfarm_mobile/features/zones/honeycomb_estimate.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = null;
+  ApiService.baseUrl = 'http://localhost:5144';
   test(
     'dự toán với danh mục thật: mỗi vai trò chọn được thiết bị, tính được tổng',
     () async {
       SharedPreferences.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
-      expect(
-        await ApiService.login('owner@smartfarm.demo', 'Demo@12345'),
-        isNotNull,
-      );
+      await ApiService.login('owner@smartfarm.demo', 'Demo@12345');
+      expect(ApiService.isAuthenticated, isTrue, reason: 'Đăng nhập local');
       final catalog = HoneycombCatalog.fromHardwareItems(
         await DeploymentApi.getHardwareItems(),
       );

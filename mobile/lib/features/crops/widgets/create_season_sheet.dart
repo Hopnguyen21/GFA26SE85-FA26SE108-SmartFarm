@@ -1007,12 +1007,16 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
                                     : const Color(0xFF4F46E5),
                               ),
                               const SizedBox(width: 3),
-                              Text(
-                                '${s.title.replaceAll("Tưới ", "")}: ${s.startTime} (${(s.durationSeconds / 60).round()}p)',
-                                style: const TextStyle(
-                                  fontSize: 10.5,
-                                  color: Color(0xFF334155),
-                                  fontWeight: FontWeight.w500,
+                              Flexible(
+                                child: Text(
+                                  '${s.title.replaceAll("Tưới ", "")}: ${s.startTime} (${(s.durationSeconds / 60).round()}p)',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    color: Color(0xFF334155),
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ],

@@ -12,9 +12,6 @@ extension _IrrigationCalendarScreenStateDayDetail
     final totalMinutes = sessions
         .where((s) => s.enabled)
         .fold<int>(0, (sum, s) => sum + s.durationMinutes);
-    final totalWaterMl = sessions
-        .where((s) => s.enabled)
-        .fold<int>(0, (sum, s) => sum + s.volumeMl);
 
     showDialog(
       context: context,
@@ -61,10 +58,6 @@ extension _IrrigationCalendarScreenStateDayDetail
               children: [
                 _dialogInfoRow('Số ca tưới:', '$activeCount ca kích hoạt'),
                 _dialogInfoRow('Tổng thời lượng:', '$totalMinutes phút/ngày'),
-                _dialogInfoRow(
-                  'Tổng lượng nước:',
-                  '${totalWaterMl}ml/gốc/ngày',
-                ),
                 _dialogInfoRow(
                   'Độ ẩm đất yêu cầu:',
                   '${stage.requirements.soilMoistureMin.toInt()}% – ${stage.requirements.soilMoistureMax.toInt()}%',

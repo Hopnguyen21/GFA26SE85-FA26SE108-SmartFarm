@@ -544,20 +544,24 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.spaceBetween,
                       children: [
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
                               children: [
-                                Text(
-                                  metricTitle,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15,
-                                    color: Color(0xFF0F172A),
+                                Flexible(
+                                  child: Text(
+                                    metricTitle,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                      color: Color(0xFF0F172A),
+                                    ),
                                   ),
                                 ),
                                 if (_isLoadingLive) ...[
@@ -585,13 +589,15 @@ class _MonitoringHistoryScreenState extends State<MonitoringHistoryScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 6),
-                                Text(
-                                  // Là trung bình của mốc gần nhất trong khoảng đã chọn, không phải số đo tức thời.
-                                  'Gần nhất: ${currentData.last}$unit',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: chartColor,
+                                Flexible(
+                                  child: Text(
+                                    // Là trung bình của mốc gần nhất trong khoảng đã chọn, không phải số đo tức thời.
+                                    'Gần nhất: ${currentData.last}$unit',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: chartColor,
+                                    ),
                                   ),
                                 ),
                               ],

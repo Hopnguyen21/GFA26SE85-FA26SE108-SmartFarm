@@ -180,33 +180,34 @@ class _CropDetailScreenState extends State<CropDetailScreen>
               ),
             ],
           ),
-          child: Row(
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${profile.emoji} ${profile.name}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: Color(0xFF0F172A),
-                      ),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${profile.emoji} ${profile.name}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: Color(0xFF0F172A),
                     ),
-                    Text(
-                      'Chuẩn ${profile.standardType} • ${profile.totalCycleDays} ngày',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Color(0xFF64748B),
-                      ),
+                  ),
+                  Text(
+                    'Chuẩn ${profile.standardType} • ${profile.totalCycleDays} ngày',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF64748B),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              if (canApply) ...[
-                const SizedBox(width: 12),
+              if (canApply)
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF047857),
@@ -227,7 +228,6 @@ class _CropDetailScreenState extends State<CropDetailScreen>
                   ),
                   onPressed: () => _showApplyToZoneModal(context, profile),
                 ),
-              ],
             ],
           ),
         ),

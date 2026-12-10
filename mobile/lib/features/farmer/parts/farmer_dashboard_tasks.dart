@@ -299,12 +299,16 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                 children: [
                   const Icon(Icons.place_outlined, size: 13, color: _kGreen),
                   const SizedBox(width: 2),
-                  Text(
-                    t.zoneName,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF334155),
+                  Flexible(
+                    child: Text(
+                      t.zoneName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
                     ),
                   ),
                 ],

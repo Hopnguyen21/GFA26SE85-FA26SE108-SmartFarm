@@ -213,6 +213,34 @@ void main() {
     );
   });
 
+  testWidgets('Local và Deployment lưu lựa chọn và xóa mật khẩu đang nhập', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    ApiService.baseUrl = ApiService.defaultBaseUrl;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LoginScreen(onLoginSuccess: () {}, showServerPicker: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final password = find.byType(TextField).last;
+    await tester.enterText(password, 'password-for-old-server');
+    final local = find.widgetWithText(ChoiceChip, 'Local');
+    await tester.ensureVisible(local);
+    await tester.tap(local);
+    await tester.pumpAndSettle();
+    expect(ApiService.baseUrl, ApiService.debugLocalBaseUrl);
+    expect(tester.widget<TextField>(password).controller!.text, isEmpty);
+    await ApiService.loadDebugBaseUrl();
+    expect(ApiService.baseUrl, ApiService.debugLocalBaseUrl);
+    final deployment = find.widgetWithText(ChoiceChip, 'Deployment');
+    await tester.ensureVisible(deployment);
+    await tester.tap(deployment);
+    await tester.pumpAndSettle();
+    expect(ApiService.baseUrl, ApiService.defaultBaseUrl);
+  });
+
   test(
     'khôi phục phiên không làm mất địa chỉ máy chủ đã lưu (debug)',
     () async {
