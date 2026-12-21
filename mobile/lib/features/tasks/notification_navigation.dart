@@ -4,7 +4,6 @@ import '../ai/ai_screen.dart';
 import '../contracts/contracts_depreciation_screen.dart';
 import '../devices/device_health_screen.dart';
 import '../devices/technician_devices_screen.dart';
-import '../inventory/inventory_screen.dart';
 import '../inventory/stock_out_screen.dart';
 import '../support/support_requests_screen.dart';
 import '../support/technician_maintenance_screen.dart';
@@ -24,7 +23,6 @@ enum NotificationDestination {
   zoneDetail,
   task,
   aiAssistant,
-  inventory,
   devices,
 }
 
@@ -34,7 +32,7 @@ enum NotificationDestination {
 /// Alert (cảnh báo vi khí hậu/môi trường): mở màn chi tiết Zone tương ứng cho cả Owner và Farmer.
 /// Task (giao việc, nộp kết quả, duyệt...): Owner và Farmer mở công việc tương ứng.
 /// Advice: chỉ Owner có quyền dùng Trợ lý AI (backend `[Authorize(Roles = "FarmOwner")]`); Farmer xem ngữ cảnh Zone nếu có.
-/// Inventory: Owner/Farmer mở màn Kho vật tư; KTV mở Xuất kho.
+/// Inventory: KTV mở Xuất kho thiết bị; Owner/Farmer không còn dùng kho vật tư nông nghiệp.
 /// IoT: KTV mở màn thiết bị kỹ thuật; Owner mở màn sức khỏe thiết bị IoT.
 NotificationDestination notificationDestination({
   required String type,
@@ -72,9 +70,8 @@ NotificationDestination notificationDestination({
           ? NotificationDestination.aiAssistant
           : NotificationDestination.none;
     case 'inventory':
-      if (role == 'TECHNICIAN') return NotificationDestination.stockOut;
-      return role == 'OWNER' || role == 'FARMER'
-          ? NotificationDestination.inventory
+      return role == 'TECHNICIAN'
+          ? NotificationDestination.stockOut
           : NotificationDestination.none;
     case 'iot':
       return role == 'TECHNICIAN' || role == 'OWNER'
@@ -272,7 +269,6 @@ bool openNotificationTarget(
     NotificationDestination.aiAssistant => AiAssistantScreen(
       initialZoneId: zone?.zoneId,
     ),
-    NotificationDestination.inventory => const InventoryScreen(),
     NotificationDestination.devices =>
       role == 'TECHNICIAN'
           ? const TechnicianDevicesScreen()

@@ -79,6 +79,15 @@ class ApiService {
     'app.smartfarm.vn',
   };
 
+  static const _allowDemoHttpApi = bool.fromEnvironment('ALLOW_DEMO_HTTP_API');
+
+  static bool _isDemoHttpApi(Uri uri) =>
+      _allowDemoHttpApi &&
+      uri.isScheme('http') &&
+      uri.host == '160.191.50.86' &&
+      uri.port == 80 &&
+      uri.userInfo.isEmpty;
+
   static const String _deploymentBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'http://160.191.50.86',
@@ -119,7 +128,8 @@ class ApiService {
   static Future<void>? _refreshSave;
 
   /// Kiểm tra và chuẩn hoá Base URL:
-  /// - Bản Release: bắt buộc scheme là HTTPS, từ chối HTTP, chỉ cho phép host tin cậy.
+  /// - Bản Release: dùng HTTPS với host tin cậy. Bản demo có thể bật riêng
+  ///   HTTP cho địa chỉ backend demo.
   /// - Bản Debug: cho phép HTTP/HTTPS cục bộ.
   static String validateAndNormalizeBaseUrl(
     String url, {
@@ -138,6 +148,7 @@ class ApiService {
     final host = uri.host.toLowerCase();
 
     if (isRelease) {
+      if (_isDemoHttpApi(uri)) return cleaned;
       if (scheme != 'https') {
         throw SecurityException(
           'Bản release từ chối kết nối không mã hóa HTTP. Bắt buộc dùng HTTPS: $url',
@@ -161,12 +172,11 @@ class ApiService {
     return cleaned;
   }
 
-  /// Bảo đảm các yêu cầu API trong bản release không bao giờ gửi qua kênh HTTP không mã hoá
   static void _assertSecureRequest(Uri uri) => assertSecureRequest(uri);
 
-  /// Kiểm tra URL đích trước khi gửi (kèm token): release bắt buộc HTTPS và host tin cậy.
+  /// Áp dụng chính sách kết nối release cho URL đích trước khi gửi yêu cầu.
   static void assertSecureRequest(Uri uri, {bool isRelease = kReleaseMode}) {
-    if (!isRelease) return;
+    if (!isRelease || _isDemoHttpApi(uri)) return;
     if (uri.scheme.toLowerCase() != 'https') {
       throw SecurityException(
         'Bản release nghiêm cấm gửi yêu cầu hoặc thông tin xác thực qua kết nối không mã hóa HTTP.',
@@ -189,7 +199,8 @@ class ApiService {
 
   static const _debugBaseUrlKey = 'debug_backend_url';
   static const debugServerPickerEnabled =
-      kDebugMode && bool.fromEnvironment('ENABLE_LOCAL_SERVER_PICKER');
+      kDebugMode &&
+      bool.fromEnvironment('ENABLE_LOCAL_SERVER_PICKER', defaultValue: true);
 
   static String _debugServerFromPreferences(
     SharedPreferences prefs, {

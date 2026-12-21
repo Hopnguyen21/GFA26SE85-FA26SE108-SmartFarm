@@ -153,10 +153,59 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
                           ),
                         );
                         if (zoneId == null) return;
+                        List<TaskModel> tasks = const [];
+                        try {
+                          tasks = await TaskApi.getTasks(
+                            provider.selectedFarmId,
+                          );
+                        } catch (_) {
+                          // Không chặn xuất dùng chung cho khu vực nếu tải danh sách công việc thất bại.
+                        }
+                        if (!ctx.mounted) return;
+                        const closedTaskStatuses = {
+                          'Cancelled',
+                          'Failed',
+                          'Declined',
+                        };
+                        final targetZoneLower = zoneId.toLowerCase();
+                        final seasonTasks = tasks.where(
+                          (task) =>
+                              task.zoneId?.toLowerCase() == targetZoneLower &&
+                              task.plantingSeasonId != null &&
+                              !task.isCompleted &&
+                              !closedTaskStatuses.contains(task.status),
+                        );
+                        final taskId = await showDialog<String>(
+                          context: ctx,
+                          builder: (dialogContext) => SimpleDialog(
+                            title: const Text('Công việc sử dụng vật tư'),
+                            children: [
+                              for (final task in seasonTasks)
+                                SimpleDialogOption(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogContext, task.taskId),
+                                  child: Text(
+                                    '${task.title}'
+                                    '${task.taskType == 'Other' ? '' : ' (${farmTaskTypeLabels[task.taskType] ?? task.taskType})'}'
+                                    ' · ${task.plantingSeasonName ?? 'Mùa vụ'}',
+                                  ),
+                                ),
+                              SimpleDialogOption(
+                                onPressed: () =>
+                                    Navigator.pop(dialogContext, ''),
+                                child: const Text(
+                                  'Xuất dùng chung cho khu vực',
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (taskId == null) return;
                         error = await provider.issueStock(
                           item.inventoryId,
                           -diff,
                           zoneId,
+                          taskId: taskId.isEmpty ? null : taskId,
                         );
                       }
                       if (error != null) {
@@ -175,6 +224,12 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
                               'Đã cập nhật tồn kho: $newQty ${item.unit}',
                             ),
                           ),
+                        );
+                      }
+                    } catch (error) {
+                      if (messenger.mounted) {
+                        messenger.showSnackBar(
+                          SnackBar(content: Text(userFacingError(error))),
                         );
                       }
                     } finally {
@@ -464,248 +519,565 @@ extension _InventoryScreenStateDialogs on _InventoryScreenState {
   }
 
   void _showStockInsModal(BuildContext context, FarmProvider provider) {
-    final stockInsFuture = TaskApi.getStockIns(provider.selectedFarmId);
-    showModalBottomSheet(
+    final farmId = provider.selectedFarmId;
+    final farmName = provider.farms
+            .where((f) => f.farmId.toLowerCase() == farmId.toLowerCase())
+            .firstOrNull
+            ?.name ??
+        'Trang trại hiện tại';
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        height: MediaQuery.of(ctx).size.height * 0.75,
+      builder: (_) => _StockInsHistorySheet(farmId: farmId, farmName: farmName),
+    );
+  }
+}
+
+class _StockInsHistorySheet extends StatefulWidget {
+  const _StockInsHistorySheet({required this.farmId, required this.farmName});
+
+  final String farmId;
+  final String farmName;
+
+  @override
+  State<_StockInsHistorySheet> createState() => _StockInsHistorySheetState();
+}
+
+class _StockInsHistorySheetState extends State<_StockInsHistorySheet> {
+  static const int _pageSize = 8;
+
+  bool _loading = true;
+  String? _error;
+  List<Map<String, dynamic>> _items = const [];
+  int _page = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final list = await TaskApi.getStockIns(widget.farmId);
+      if (!mounted) return;
+      setState(() {
+        _items = list;
+        _page = 1;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = userFacingError(e);
+        _loading = false;
+      });
+    }
+  }
+
+  String _formatVnd(double amount) {
+    final raw = amount.toStringAsFixed(0).replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]}.',
+    );
+    return '$raw đ';
+  }
+
+  String? _formatCreatedAt(Object? value) {
+    final raw = value?.toString();
+    if (raw == null || raw.isEmpty) return null;
+    final dt = DateTime.tryParse(raw)?.toLocal();
+    if (dt == null) return null;
+    final d = dt.day.toString().padLeft(2, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final h = dt.hour.toString().padLeft(2, '0');
+    final min = dt.minute.toString().padLeft(2, '0');
+    return '$d/$m/${dt.year} $h:$min';
+  }
+
+  ({String label, Color bg, Color fg}) _statusBadge(Map<String, dynamic> item) {
+    final raw = (item['statusText'] ?? item['status'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    return switch (raw) {
+      'completed' || '3' => (
+        label: 'Đã hoàn thành',
+        bg: const Color(0xFFDCFCE7),
+        fg: const Color(0xFF15803D),
+      ),
+      'approved' || '2' => (
+        label: 'Đã duyệt',
+        bg: const Color(0xFFDBEAFE),
+        fg: const Color(0xFF1D4ED8),
+      ),
+      'pending' || '1' => (
+        label: 'Chờ duyệt',
+        bg: const Color(0xFFFEF3C7),
+        fg: const Color(0xFFB45309),
+      ),
+      'cancelled' || 'canceled' || '4' => (
+        label: 'Đã hủy',
+        bg: const Color(0xFFFEE2E2),
+        fg: const Color(0xFFB91C1C),
+      ),
+      'draft' || '0' => (
+        label: 'Bản nháp',
+        bg: const Color(0xFFF1F5F9),
+        fg: const Color(0xFF475569),
+      ),
+      _ => (
+        label: (item['statusText'] ?? item['status'] ?? 'Đã hoàn thành')
+            .toString(),
+        bg: const Color(0xFFDCFCE7),
+        fg: const Color(0xFF15803D),
+      ),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final totalPages = _items.isEmpty
+        ? 1
+        : (_items.length + _pageSize - 1) ~/ _pageSize;
+    final safePage = _page.clamp(1, totalPages);
+    final startIdx = (safePage - 1) * _pageSize;
+    final endIdx = (startIdx + _pageSize).clamp(0, _items.length);
+    final paged = _items.sublist(startIdx, endIdx);
+
+    return SafeArea(
+      top: false,
+      child: Container(
+        height: MediaQuery.sizeOf(context).height * 0.8,
         decoration: const BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: const [
-                    Icon(
-                      Icons.receipt_long,
-                      color: Color(0xFF10B981),
-                      size: 22,
-                    ),
-                    SizedBox(width: 8),
-                    Text(
-                      'Phiếu Nhập Kho & Lịch Sử',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                  ],
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                margin: const EdgeInsets.only(top: 10, bottom: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFCBD5E1),
+                  borderRadius: BorderRadius.circular(999),
                 ),
-                IconButton(
-                  tooltip: 'Đóng',
-                  icon: const Icon(Icons.close, size: 20),
-                  onPressed: () => Navigator.pop(ctx),
-                ),
-              ],
+              ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              'Danh sách phiếu nhập vật tư và thiết bị tại trang trại',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 16),
-            Expanded(
-              child: FutureBuilder<List<Map<String, dynamic>>>(
-                future: stockInsFuture,
-                builder: (fCtx, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  // Lỗi tải khác với "chưa có phiếu": không được hiển thị lỗi như danh sách rỗng.
-                  if (snapshot.hasError) {
-                    return Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          'Không tải được phiếu nhập kho: ${userFacingError(snapshot.error!)}',
-                          textAlign: TextAlign.center,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 4, 8, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFA7F3D0)),
+                    ),
+                    child: const Icon(
+                      Icons.receipt_long_rounded,
+                      color: Color(0xFF047857),
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Phiếu Nhập Kho & Lịch Sử',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.farmName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Color(0xFFB91C1C),
-                            fontSize: 13,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF047857),
                           ),
                         ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Tải lại',
+                    onPressed: _loading ? null : _load,
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      size: 20,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Đóng',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 20,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: Color(0xFFE2E8F0)),
+            Expanded(
+              child: _loading
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                        color: Color(0xFF047857),
                       ),
-                    );
-                  }
-                  final list = snapshot.data ?? [];
-                  if (list.isEmpty) {
-                    return Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: const [
-                          Icon(
-                            Icons.inbox_outlined,
-                            size: 48,
-                            color: Color(0xFF94A3B8),
+                    )
+                  : _error != null
+                  ? Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: Container(
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: const Color(0xFFFECACA)),
                           ),
-                          SizedBox(height: 8),
-                          Text(
-                            'Chưa có phiếu nhập kho nào.',
-                            style: TextStyle(
-                              color: Color(0xFF64748B),
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-                  return ListView.separated(
-                    itemCount: list.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (lCtx, index) {
-                      final item = list[index];
-                      final code = item['stockInCode']?.toString() ?? 'PNK';
-                      final supplier =
-                          item['supplierName']?.toString() ?? 'Nội bộ';
-                      final rawStatus =
-                          item['statusText']?.toString() ?? 'Đã hoàn thành';
-                      final status = switch (rawStatus.trim().toLowerCase()) {
-                        'completed' => 'Đã hoàn thành',
-                        'pending' => 'Đang chờ',
-                        'cancelled' || 'canceled' => 'Đã hủy',
-                        'draft' => 'Nháp',
-                        _ => rawStatus,
-                      };
-                      final totalAmount =
-                          (item['totalAmount'] as num?)?.toDouble() ?? 0;
-                      final details = (item['details'] as List?) ?? [];
-                      final isCompleted =
-                          status.contains('hoàn thành') ||
-                          status == 'Completed';
-
-                      return Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  code,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                    color: Color(0xFF0F766E),
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isCompleted
-                                        ? const Color(0xFFDCFCE7)
-                                        : const Color(0xFFFEF3C7),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    status,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      color: isCompleted
-                                          ? const Color(0xFF15803D)
-                                          : const Color(0xFFB45309),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.business_outlined,
-                                  size: 14,
-                                  color: Color(0xFF64748B),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    supplier,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF1E293B),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (totalAmount > 0) ...[
-                              const SizedBox(height: 4),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.error_outline_rounded,
+                                color: Color(0xFFDC2626),
+                                size: 32,
+                              ),
+                              const SizedBox(height: 8),
                               Text(
-                                'Tổng giá trị: ${totalAmount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.')} đ',
+                                'Không tải được phiếu nhập kho: $_error',
+                                textAlign: TextAlign.center,
                                 style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF047857),
+                                  color: Color(0xFF991B1B),
+                                  fontSize: 13,
                                 ),
+                              ),
+                              const SizedBox(height: 12),
+                              FilledButton.icon(
+                                onPressed: _load,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFF047857),
+                                  minimumSize: const Size(0, 44),
+                                ),
+                                icon: const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('Thử lại'),
                               ),
                             ],
-                            const Divider(height: 16),
-                            Text(
-                              'Chi tiết hàng nhập (${details.length} mục):',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                    )
+                  : _items.isEmpty
+                  ? RefreshIndicator(
+                      color: const Color(0xFF047857),
+                      onRefresh: _load,
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 64,
+                              height: 64,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFF1F5F9),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.inventory_2_outlined,
+                                size: 30,
+                                color: Color(0xFF64748B),
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            for (final d in details)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 2,
+                            const SizedBox(height: 14),
+                            const Text(
+                              'Chưa có phiếu nhập kho nào',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Trang trại "${widget.farmName}" chưa có phiếu nhập kho nào. Nếu bạn nhập tồn trực tiếp trên từng vật tư, số lượng đã được cộng ngay vào kho hiện tại.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: Color(0xFF64748B),
+                                height: 1.45,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            OutlinedButton.icon(
+                              onPressed: _load,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFF047857),
+                                side: const BorderSide(
+                                  color: Color(0xFFA7F3D0),
                                 ),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                minimumSize: const Size(0, 44),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              icon: const Icon(Icons.refresh_rounded, size: 16),
+                              label: const Text('Làm mới danh sách'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : RefreshIndicator(
+                      color: const Color(0xFF047857),
+                      onRefresh: _load,
+                      child: ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                        itemCount:
+                            paged.length + (_items.length > _pageSize ? 1 : 0),
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (_, index) {
+                          if (index == paged.length) {
+                            return ListPaginationBar(
+                              page: safePage,
+                              pageSize: _pageSize,
+                              totalItems: _items.length,
+                              itemLabel: 'phiếu nhập',
+                              onPageChanged: (p) => setState(() => _page = p),
+                            );
+                          }
+                          final item = paged[index];
+                          final code =
+                              item['stockInCode']?.toString() ?? 'PNK';
+                          final supplier =
+                              item['supplierName']?.toString() ?? 'Nội bộ';
+                          final badge = _statusBadge(item);
+                          final totalAmount =
+                              (item['totalAmount'] as num?)?.toDouble() ?? 0;
+                          final details = (item['details'] as List?) ?? [];
+                          final createdAt = _formatCreatedAt(
+                            item['createdAtUtc'],
+                          );
+                          final notes = (item['notes']?.toString() ?? '').trim();
+
+                          return Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: const Color(0xFFE2E8F0),
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(
+                                    0xFF0F172A,
+                                  ).withValues(alpha: 0.03),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        '• ${d['itemName'] ?? ''}',
+                                        code,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                          fontSize: 11,
-                                          color: Color(0xFF334155),
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 14,
+                                          color: Color(0xFF0F766E),
                                         ),
                                       ),
                                     ),
-                                    Text(
-                                      '${d['quantity'] ?? 0} ${d['unit'] ?? ''}',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xFF0F766E),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 3.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: badge.bg,
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        badge.label,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: badge.fg,
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
-                              ),
-                          ],
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.business_outlined,
+                                      size: 14,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Expanded(
+                                      child: Text(
+                                        supplier,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xFF1E293B),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (createdAt != null || totalAmount > 0) ...[
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 12,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      if (createdAt != null)
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                              Icons.schedule_rounded,
+                                              size: 13,
+                                              color: Color(0xFF64748B),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              createdAt,
+                                              style: const TextStyle(
+                                                fontSize: 11.5,
+                                                color: Color(0xFF64748B),
+                                                fontFeatures: [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      if (totalAmount > 0)
+                                        Text(
+                                          'Tổng: ${_formatVnd(totalAmount)}',
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFF047857),
+                                            fontFeatures: [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                                if (notes.isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    notes,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF475569),
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ],
+                                if (details.isNotEmpty) ...[
+                                  const Divider(
+                                    height: 16,
+                                    color: Color(0xFFF1F5F9),
+                                  ),
+                                  Text(
+                                    'Chi tiết hàng nhập (${details.length} mục):',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF475569),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  for (final d in details)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 2.5,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              '• ${d['itemName'] ?? ''}',
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                color: Color(0xFF334155),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            '${d['quantity'] ?? 0} ${d['unit'] ?? ''}',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: Color(0xFF0F766E),
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
             ),
           ],
         ),

@@ -63,6 +63,9 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
   /// Hồ sơ của tài khoản đang đăng nhập (GET /users/me).
   Map<String, dynamic>? get me => _me;
 
+  /// Thông báo lỗi gần nhất từ toggleScheduleEnabled để hiển thị chi tiết 400/409 từ backend.
+  String? _lastScheduleError;
+
   @visibleForTesting
   void setMeForTesting(Map<String, dynamic>? data) {
     _me = data;
@@ -418,7 +421,11 @@ class FarmProvider with ChangeNotifier, WidgetsBindingObserver {
     final currentZId = currentZone.zoneId.toLowerCase();
     if (zones.isEmpty || currentZId.isEmpty) return [];
     return _actuators
-        .where((a) => a.zoneId.toLowerCase() == currentZId)
+        .where(
+          (a) =>
+              a.zoneId.toLowerCase() == currentZId &&
+              a.status.toUpperCase() != 'DECOMMISSIONED',
+        )
         .toList();
   }
 

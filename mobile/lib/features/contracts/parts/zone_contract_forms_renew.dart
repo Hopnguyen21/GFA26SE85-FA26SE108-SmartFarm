@@ -39,7 +39,8 @@ class _RenewSheet extends StatefulWidget {
 }
 
 class _RenewSheetState extends State<_RenewSheet> {
-  Map<String, dynamic>? _quote;
+  List<Map<String, dynamic>>? _packages;
+  String? _selectedPackageId;
   String? _error;
   String? _submitError;
   bool _busy = false;
@@ -50,26 +51,60 @@ class _RenewSheetState extends State<_RenewSheet> {
     _load();
   }
 
+  String _pkgId(Map<String, dynamic> p) =>
+      '${p['id'] ?? p['contractPackageId'] ?? ''}'.trim();
+
   Future<void> _load() async {
     setState(() => _error = null);
     try {
-      final quote = await ContractApi.getRenewalQuote(widget.contract.id);
-      if (mounted) setState(() => _quote = quote);
+      final list = await ContractApi.getContractPackages(activeOnly: true);
+      if (!mounted) return;
+      final firstId = list.isNotEmpty ? _pkgId(list.first) : null;
+      setState(() {
+        _packages = list;
+        _selectedPackageId = (firstId != null && firstId.isNotEmpty)
+            ? firstId
+            : null;
+      });
     } catch (e) {
       if (mounted) setState(() => _error = _err(e));
     }
   }
 
+  Map<String, dynamic>? get _selectedPackage {
+    final list = _packages;
+    final id = _selectedPackageId;
+    if (list == null || id == null) return null;
+    for (final p in list) {
+      if (_pkgId(p) == id) return p;
+    }
+    return list.isNotEmpty ? list.first : null;
+  }
+
+  DateTime _proposedEndDate(int months) {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final currentEnd = DateTime.tryParse(widget.contract.endDate);
+    final base = currentEnd != null && !currentEnd.isBefore(today)
+        ? currentEnd
+        : today;
+    return DateTime(base.year, base.month + months, base.day);
+  }
+
   Future<void> _createBill() async {
-    if (_busy) return;
+    final pkgId = _selectedPackageId;
+    if (_busy || pkgId == null || pkgId.isEmpty) return;
     setState(() {
       _busy = true;
       _submitError = null;
     });
     try {
-      final bill = _quote?['billId'] == null
-          ? await ContractApi.createRenewalBill(widget.contract.id)
-          : _quote!;
+      final res = await ContractApi.requestPackageRenewal(
+        widget.contract.id,
+        contractPackageId: pkgId,
+      );
+      final bill = res['bill'] is Map<String, dynamic>
+          ? res['bill'] as Map<String, dynamic>
+          : res;
       if (mounted) Navigator.pop(context, bill['billCode']?.toString() ?? '');
     } catch (e) {
       if (!mounted) return;
@@ -81,25 +116,51 @@ class _RenewSheetState extends State<_RenewSheet> {
   }
 
   String _date(Object? value) {
-    final date = DateTime.tryParse('$value');
+    final date = value is DateTime ? value : DateTime.tryParse('$value');
     return date == null ? '$value' : _dmy.format(date);
   }
 
-  List<Widget> _details(Map<String, dynamic> q) {
-    final discount = (q['discountPercent'] as num?) ?? 0;
+  List<Widget> _details(
+    List<Map<String, dynamic>> packages,
+    Map<String, dynamic> pkg,
+  ) {
+    final months = ((pkg['durationMonths'] as num?) ?? 12).toInt();
+    final price = (pkg['price'] as num?) ?? 0;
+    final proposedEnd = _proposedEndDate(months);
     return [
       SectionCard(
         title: 'Gói và thời hạn',
         icon: Icons.event_repeat_outlined,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 6,
+          spacing: 8,
           children: [
-            Text('Gói đang dùng: ${q['packageName']}'),
-            Text('Thời hạn cộng thêm: ${q['months']} tháng'),
-            Text('Hết hạn hiện tại: ${_date(q['currentEndDate'])}'),
-            if (q['billId'] == null)
-              Text('Hạn mới nếu trả hôm nay: ${_date(q['newEndDate'])}'),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedPackageId,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Chọn gói gia hạn',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              items: [
+                for (final p in packages)
+                  if (_pkgId(p).isNotEmpty)
+                    DropdownMenuItem(
+                      value: _pkgId(p),
+                      child: Text(
+                        '${p['packageName'] ?? p['name'] ?? 'Gói dịch vụ'} (${p['durationMonths'] ?? 12} tháng)',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+              ],
+              onChanged: _busy
+                  ? null
+                  : (v) => setState(() => _selectedPackageId = v),
+            ),
+            Text('Thời hạn cộng thêm: $months tháng'),
+            Text('Hết hạn hiện tại: ${_date(widget.contract.endDate)}'),
+            Text('Hạn mới dự kiến: ${_date(proposedEnd)}'),
           ],
         ),
       ),
@@ -110,36 +171,23 @@ class _RenewSheetState extends State<_RenewSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
           children: [
-            if (q['billId'] == null) ...[
-              Text('Giá gói: ${_vnd.format((q['packagePrice'] as num?) ?? 0)}'),
-              if (discount > 0)
-                Text(
-                  'Chiết khấu: ${BusinessParameters.fmt(discount.toDouble())}%',
-                ),
-            ],
             TotalBar(
-              label: q['billId'] == null
-                  ? 'Số tiền thanh toán'
-                  : 'Giá trị hóa đơn',
-              value: _vnd.format((q['amount'] as num?) ?? 0),
+              label: 'Giá gói niêm yết',
+              value: _vnd.format(price),
             ),
           ],
         ),
       ),
-      if (q['billCode'] != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text('Hóa đơn ${q['billCode']} đang chờ thanh toán.'),
-        ),
       const Text(
-        'Thanh toán toàn bộ số tiền trong một lần. Hạn mới được cập nhật sau khi hệ thống xác nhận đã thu đủ.',
+        'Hệ thống sẽ tự áp dụng ưu đãi gia hạn (nếu có) khi lập hóa đơn. Hạn mới được cập nhật sau khi thanh toán đủ.',
       ),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
-    final quote = _quote;
+    final packages = _packages;
+    final selected = _selectedPackage;
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
@@ -154,8 +202,8 @@ class _RenewSheetState extends State<_RenewSheet> {
             ),
             Text('Hợp đồng #${widget.contract.contractNumber}'),
             const SizedBox(height: 12),
-            if (quote != null) ...[
-              ..._details(quote),
+            if (packages != null && selected != null) ...[
+              ..._details(packages, selected),
               if (_submitError != null)
                 Semantics(
                   liveRegion: true,
@@ -177,19 +225,20 @@ class _RenewSheetState extends State<_RenewSheet> {
                 ),
                 onPressed: _busy ? null : _createBill,
                 child: _busy
-                    ? const Text('Đang mở hóa đơn…')
-                    : Text(
-                        quote['billId'] == null
-                            ? 'Lập hóa đơn và thanh toán'
-                            : 'Mở hóa đơn đang chờ',
-                      ),
+                    ? const Text('Đang lập hóa đơn…')
+                    : const Text('Lập hóa đơn và thanh toán'),
+              ),
+            ] else if (packages != null && packages.isEmpty) ...[
+              const Text(
+                'Hiện chưa có gói dịch vụ nào đang hoạt động để gia hạn.',
+                style: TextStyle(color: Color(0xFFDC2626)),
               ),
             ] else if (_error != null) ...[
               Text(_error!, style: const TextStyle(color: Color(0xFFDC2626))),
               TextButton(onPressed: _load, child: const Text('Thử lại')),
             ] else
               const LinearProgressIndicator(
-                semanticsLabel: 'Đang tải dự toán gia hạn',
+                semanticsLabel: 'Đang tải danh sách gói gia hạn',
               ),
             TextButton(
               onPressed: _busy ? null : () => Navigator.pop(context),

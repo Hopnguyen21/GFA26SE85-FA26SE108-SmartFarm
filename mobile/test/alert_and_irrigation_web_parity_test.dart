@@ -341,6 +341,85 @@ void main() {
     },
   );
 
+  testWidgets('Lưu lịch chờ đọc được vụ và gửi lại với đúng mã vụ', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(480, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var seasonsAvailable = false;
+    ApiService.setClientForTesting(
+      MockClient((request) async {
+        calls.add('${request.method} ${request.url.path}');
+        if (request.url.path == '/api/v1/planting-seasons') {
+          return seasonsAvailable
+              ? _json([
+                  {
+                    'seasonId': 'season-1',
+                    'zoneId': 'z1',
+                    'status': 'InProgress',
+                  },
+                ])
+              : _json({'title': 'Không tải được vụ'}, 503);
+        }
+        if (request.method == 'POST' &&
+            request.url.path == '/api/v1/zones/z1/schedules') {
+          bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+          return _json({'scheduleId': 's-new'}, 201);
+        }
+        return _json([]);
+      }),
+    );
+    final provider = FarmProvider()
+      ..switchRole('OWNER')
+      ..setSelectedFarmIdForTesting('f1');
+    await tester.pump(const Duration(milliseconds: 100));
+    provider.setZonesForTesting([
+      ZoneModel.fromJson(
+        {'zoneId': 'z1', 'name': 'Nhà màng 01'},
+        farmId: 'f1',
+        fieldId: 'fl1',
+      ),
+    ]);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<FarmProvider>.value(
+        value: provider,
+        child: const MaterialApp(home: SchedulesAutomationScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    provider.setActuatorsForTesting([
+      ActuatorModel(
+        actuatorId: 'a1',
+        zoneId: 'z1',
+        name: 'Bơm 1',
+        actuatorType: 'PUMP',
+      ),
+    ]);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Thêm Mới'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Thêm lịch tưới định kỳ'));
+    await tester.pumpAndSettle();
+    final save = find.text('Lưu Lịch');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(calls, contains('GET /api/v1/planting-seasons'));
+    expect(bodies, isEmpty);
+    expect(save, findsOneWidget);
+
+    seasonsAvailable = true;
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(bodies.single['plantingSeasonId'], 'season-1');
+    expect(save, findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    provider.dispose();
+  });
+
   test(
     'AutomationApi.createSchedule sinh cron hằng ngày theo hợp đồng backend và chặn quá 30 phút',
     () async {

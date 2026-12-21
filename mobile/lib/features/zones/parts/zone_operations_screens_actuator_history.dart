@@ -122,6 +122,72 @@ class ActuatorHistoryScreen extends StatelessWidget {
                             '${on && secs > 0 ? ' · ${(secs / 60).ceil()} phút' : ''}',
                             style: const TextStyle(fontSize: 11, color: _muted),
                           ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 210),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color:
+                                      '${c['plantingSeasonName'] ?? ''}'
+                                          .trim()
+                                          .isNotEmpty
+                                      ? const Color(0xFFECFDF5)
+                                      : const Color(0xFFF1F5F9),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color:
+                                        '${c['plantingSeasonName'] ?? ''}'
+                                            .trim()
+                                            .isNotEmpty
+                                        ? const Color(0xFFA7F3D0)
+                                        : const Color(0xFFE2E8F0),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.eco_outlined,
+                                      size: 11,
+                                      color:
+                                          '${c['plantingSeasonName'] ?? ''}'
+                                              .trim()
+                                              .isNotEmpty
+                                          ? const Color(0xFF047857)
+                                          : const Color(0xFF64748B),
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Flexible(
+                                      child: Text(
+                                        '${c['plantingSeasonName'] ?? ''}'
+                                                .trim()
+                                                .isNotEmpty
+                                            ? 'Vụ: ${'${c['plantingSeasonName'] ?? ''}'.trim()}'
+                                            : 'Lệnh chung của Zone',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w600,
+                                          color:
+                                              '${c['plantingSeasonName'] ?? ''}'
+                                                  .trim()
+                                                  .isNotEmpty
+                                              ? const Color(0xFF047857)
+                                              : const Color(0xFF64748B),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                           if (observed != null)
                             Text(
                               'Phản hồi cuối: $observed',

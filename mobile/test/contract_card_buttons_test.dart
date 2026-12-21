@@ -43,19 +43,25 @@ void main() {
 
   Future<http.Response> handler(http.Request r) async {
     if (r.url.path == '/api/v1/zones/z1/contracts') return _json(contracts);
-    if (r.url.path.endsWith('/renewal-quote')) {
-      return _json({
-        'packageName': 'Gói Cơ bản',
-        'months': 12,
-        'packagePrice': 1000000,
-        'discountPercent': 10,
-        'amount': 900000,
-        'currentEndDate': '2027-11-25',
-        'newEndDate': '2028-11-25',
-      });
+    if (r.url.path == '/api/v1/contract-packages') {
+      return _json([
+        {
+          'id': 'pkg-basic',
+          'packageName': 'Gói Cơ bản',
+          'durationMonths': 12,
+          'price': 1000000,
+          'status': 'Active',
+        },
+      ]);
     }
-    if (r.method == 'POST' && r.url.path.endsWith('/renew')) {
-      return _json({'billId': 'bill-1', 'billCode': 'GH-DEMO'});
+    if (r.method == 'POST' && r.url.path.endsWith('/renew-package')) {
+      return _json({
+        'bill': {'billId': 'bill-1', 'billCode': 'GH-DEMO'},
+        'packageName': 'Gói Cơ bản',
+        'monthsAdded': 12,
+        'proposedEndDate': '2028-11-25',
+        'finalAmount': 900000,
+      });
     }
     return http.Response('[]', 200);
   }
@@ -157,10 +163,10 @@ void main() {
     );
     await tester.tap(find.text('Mở gia hạn'));
     await tester.pumpAndSettle();
-    expect(find.text('Gói đang dùng: Gói Cơ bản'), findsOneWidget);
+    expect(find.textContaining('Gói Cơ bản (12 tháng)'), findsOneWidget);
     expect(find.text('Thời hạn cộng thêm: 12 tháng'), findsOneWidget);
-    expect(find.text('Hạn mới nếu trả hôm nay: 25/11/2028'), findsOneWidget);
-    expect(find.textContaining('900.000'), findsOneWidget);
+    expect(find.text('Hạn mới dự kiến: 25/11/2028'), findsOneWidget);
+    expect(find.textContaining('1.000.000'), findsOneWidget);
     expect(find.text('Lập hóa đơn và thanh toán'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     await tester.tap(find.text('Lập hóa đơn và thanh toán'));

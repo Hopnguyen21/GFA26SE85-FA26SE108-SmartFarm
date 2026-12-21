@@ -264,11 +264,11 @@ class EstimateSnapshotDialog extends StatelessWidget {
                               borderRadius: BorderRadius.circular(12),
                               child: Column(
                                 children: [
-                                  for (final entry in (data['estimateItems']
-                                              as List? ??
-                                          const [])
-                                      .whereType<Map>()
-                                      .indexed) ...[
+                                  for (final entry
+                                      in (data['estimateItems'] as List? ??
+                                              const [])
+                                          .whereType<Map>()
+                                          .indexed) ...[
                                     if (entry.$1 > 0)
                                       const Divider(
                                         height: 1,

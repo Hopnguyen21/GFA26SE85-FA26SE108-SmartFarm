@@ -11,6 +11,8 @@ import '../../irrigation/season_irrigation_logic.dart';
 import '../../../core/utils/user_error.dart';
 import '../../../core/utils/farm_clock.dart';
 import '../../zones/zone_irrigation_logic.dart' show irrigationActuators;
+import '../../zones/profile_irrigation_logic.dart'
+    show zoneIrrigationScheduleLabel;
 
 /// Dữ liệu biểu diễn một ca tưới trong ngày hôm nay của Zone.
 class ZoneTodaySession {
@@ -26,6 +28,7 @@ class ZoneTodaySession {
   final bool isAutomation;
   final String? nextRun;
   final String? actuatorId;
+  final String? plantingSeasonName;
 
   const ZoneTodaySession({
     required this.id,
@@ -40,6 +43,7 @@ class ZoneTodaySession {
     this.isAutomation = true,
     this.nextRun,
     this.actuatorId,
+    this.plantingSeasonName,
   });
 }
 
@@ -61,6 +65,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
   List<ZoneTodaySession> _sessions = const [];
   String? _seasonStage;
   String? _triggeringSessionId;
+  bool _showAllSessions = false;
 
   /// Trạng thái rơ-le THẬT do backend trả về (chỉ RUNNING sau khi gateway ACK), theo actuatorId.
   final Map<String, ActuatorLiveStatus> _live = {};
@@ -69,6 +74,9 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
   final Map<String, String> _triggeredSession = {};
   Timer? _statusTimer;
   bool _polling = false;
+  bool _wasOnScreen = true;
+  int _pollTicks = 0;
+  String? _lastProviderScheduleSig;
   int _statusGeneration = 0;
   int _loadGeneration = 0;
 
@@ -77,7 +85,24 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
     super.initState();
     _load();
     _statusTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (!_polling && _isOnScreen) _refreshStatus();
+      final onScreen = _isOnScreen;
+      if (onScreen && !_wasOnScreen) {
+        // Quay lại màn hình sau khi chỉnh lịch ở màn khác → đồng bộ lại ngay.
+        _wasOnScreen = true;
+        _pollTicks = 0;
+        if (!_loading) _load();
+        return;
+      }
+      _wasOnScreen = onScreen;
+      if (!onScreen) return;
+      _pollTicks++;
+      // Mỗi 30 giây tự đồng bộ lại danh sách lịch (nhận thay đổi từ Web/thiết bị khác).
+      if (_pollTicks >= 10) {
+        _pollTicks = 0;
+        if (!_loading) _load();
+        return;
+      }
+      if (!_polling) _refreshStatus();
     });
   }
 
@@ -109,6 +134,8 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
         _live.clear();
         _triggeredSession.clear();
         _triggeringSessionId = null;
+        _lastProviderScheduleSig = null;
+        _showAllSessions = false;
       }
       _load();
     }
@@ -311,6 +338,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
                 isAutomation: true,
                 nextRun: s.nextRunFormatted,
                 actuatorId: s.actuatorId,
+                plantingSeasonName: s.plantingSeasonName,
               ),
           ]..sort((a, b) => a.startTime.compareTo(b.startTime));
           _loading = false;
@@ -392,6 +420,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
             isAutomation: true,
             nextRun: s.nextRunFormatted,
             actuatorId: s.actuatorId,
+            plantingSeasonName: s.plantingSeasonName,
           ),
         );
       }
@@ -424,6 +453,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
                 enableRainDelay: false,
                 waterPerPlantMl: ps.waterPerPlantMl,
                 isAutomation: false,
+                plantingSeasonName: currentSeason?['name']?.toString(),
               ),
             );
           }
@@ -458,58 +488,70 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
     }
   }
 
+  final Set<String> _togglingScheduleIds = {};
+
   Future<void> _toggleSchedule(ZoneTodaySession session, bool enable) async {
+    if (_togglingScheduleIds.contains(session.id)) return;
+    _togglingScheduleIds.add(session.id);
     final provider = Provider.of<FarmProvider>(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
-    final ok = await provider.toggleScheduleEnabled(
-      session.id,
-      enable,
-      zoneId: widget.zone.zoneId,
-    );
-    if (!mounted) return;
-    if (ok) {
-      setState(() {
-        final idx = _sessions.indexWhere((s) => s.id == session.id);
-        if (idx != -1) {
-          final old = _sessions[idx];
-          _sessions = List.of(_sessions)
-            ..[idx] = ZoneTodaySession(
-              id: old.id,
-              title: old.title,
-              startTime: old.startTime,
-              durationMinutes: old.durationMinutes,
-              targetDevice: old.targetDevice,
-              isEnabled: enable,
-              enableRainDelay: old.enableRainDelay,
-              rainThresholdPercent: old.rainThresholdPercent,
-              waterPerPlantMl: old.waterPerPlantMl,
-              isAutomation: old.isAutomation,
-              nextRun: old.nextRun,
-              actuatorId: old.actuatorId,
-            );
+    try {
+      final ok = await provider.toggleScheduleEnabled(
+        session.id,
+        enable,
+        zoneId: widget.zone.zoneId,
+      );
+      if (!mounted) return;
+      if (ok) {
+        setState(() {
+          final idx = _sessions.indexWhere((s) => s.id == session.id);
+          if (idx != -1) {
+            final old = _sessions[idx];
+            _sessions = List.of(_sessions)
+              ..[idx] = ZoneTodaySession(
+                id: old.id,
+                title: old.title,
+                startTime: old.startTime,
+                durationMinutes: old.durationMinutes,
+                targetDevice: old.targetDevice,
+                isEnabled: enable,
+                enableRainDelay: old.enableRainDelay,
+                rainThresholdPercent: old.rainThresholdPercent,
+                waterPerPlantMl: old.waterPerPlantMl,
+                isAutomation: old.isAutomation,
+                nextRun: old.nextRun,
+                actuatorId: old.actuatorId,
+                plantingSeasonName: old.plantingSeasonName,
+              );
+          }
+        });
+        if (messenger.mounted) {
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                enable
+                    ? '✅ Đã kích hoạt lịch tự động "${session.title}".'
+                    : '⏸️ Đã tạm dừng lịch tự động "${session.title}".',
+              ),
+              backgroundColor: const Color(0xFF0B5E56),
+              duration: const Duration(seconds: 2),
+            ),
+          );
         }
-      });
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            enable
-                ? '✅ Đã kích hoạt lịch tự động "${session.title}".'
-                : '⏸️ Đã tạm dừng lịch tự động "${session.title}".',
+        await _load(); // hiện đúng dữ liệu máy chủ đang giữ
+      } else if (messenger.mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              provider.lastScheduleError ??
+                  'Không thể đổi trạng thái lịch. Vui lòng kiểm tra quyền hoặc kết nối.',
+            ),
+            backgroundColor: const Color(0xFFE11D48),
           ),
-          backgroundColor: const Color(0xFF0B5E56),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-      await _load(); // hiện đúng dữ liệu máy chủ đang giữ
-    } else {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Không thể đổi trạng thái lịch. Vui lòng kiểm tra quyền hoặc kết nối.',
-          ),
-          backgroundColor: Color(0xFFE11D48),
-        ),
-      );
+        );
+      }
+    } finally {
+      _togglingScheduleIds.remove(session.id);
     }
   }
 
@@ -792,8 +834,8 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
       _showMessage(
         messenger,
         result.acknowledged
-            ? '⚡ Gateway đã xác nhận BẬT thiết bị tưới. Tự ngắt an toàn sau $selectedMinutes phút (BR-SAFE-01).'
-            : 'Đã gửi lệnh bật thiết bị tưới, đang chờ gateway xác nhận. Tự ngắt an toàn sau $selectedMinutes phút (BR-SAFE-01).',
+            ? '⚡ Gateway đã xác nhận BẬT thiết bị tưới. Tự ngắt an toàn sau $selectedMinutes phút.'
+            : 'Đã gửi lệnh bật thiết bị tưới, đang chờ gateway xác nhận. Tự ngắt an toàn sau $selectedMinutes phút.',
       );
       await _refreshStatus();
     } catch (e) {
@@ -810,6 +852,25 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
   @override
   Widget build(BuildContext context) {
     final zone = widget.zone;
+    final provider = context.watch<FarmProvider?>();
+    if (provider != null) {
+      final zId = zone.zoneId.toLowerCase();
+      final sig = provider.schedules
+          .where((s) => s.zoneId.toLowerCase() == zId)
+          .map(
+            (s) =>
+                '${s.scheduleId}:${s.name}:${s.cronExpression}:${s.durationSeconds}:${s.isActive}',
+          )
+          .join('|');
+      if (_lastProviderScheduleSig != null && sig != _lastProviderScheduleSig) {
+        _lastProviderScheduleSig = sig;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_loading) _load();
+        });
+      } else {
+        _lastProviderScheduleSig ??= sig;
+      }
+    }
     final todayText = _formatTodayDate();
     final cropName = zone.currentCrop.trim().isNotEmpty
         ? zone.currentCrop.trim()
@@ -1205,13 +1266,63 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
       );
     }
 
+    const maxCollapsed = 2;
+    final visibleSessions = _showAllSessions || _sessions.length <= maxCollapsed
+        ? _sessions
+        : [
+            for (var i = 0; i < _sessions.length; i++)
+              if (i < maxCollapsed || (_liveFor(_sessions[i])?.isOn ?? false))
+                _sessions[i],
+          ];
+    final hiddenCount = _sessions.length - visibleSessions.length;
+
     return Column(
       children: [
         // Còn ca cũ đang hiện nhưng lần tải mới thất bại: nói rõ là có thể đã cũ.
-        if (_error != null) ...[_errorRow(), const SizedBox(height: 8)],
-        for (var i = 0; i < _sessions.length; i++) ...[
-          if (i > 0) const SizedBox(height: 8),
-          _buildSessionTile(_sessions[i]),
+        if (_error != null) ...[_errorRow(), const SizedBox(height: 6)],
+        for (var i = 0; i < visibleSessions.length; i++) ...[
+          if (i > 0) const SizedBox(height: 6),
+          _buildSessionTile(visibleSessions[i]),
+        ],
+        if (_sessions.length > maxCollapsed) ...[
+          const SizedBox(height: 6),
+          InkWell(
+            key: const ValueKey('today_irrigation_expand_toggle'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() => _showAllSessions = !_showAllSessions),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    _showAllSessions
+                        ? 'Thu gọn lịch tưới'
+                        : 'Xem thêm $hiddenCount ca tưới khác',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF047857),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    _showAllSessions
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 16,
+                    color: const Color(0xFF047857),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ],
     );
@@ -1290,14 +1401,14 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
         session.targetDevice;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
       decoration: BoxDecoration(
         color: isRunningNow
             ? const Color(0xFFECFDF5)
             : (session.isEnabled
                   ? const Color(0xFFF0FDF4)
                   : const Color(0xFFF8FAFC)),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: isRunningNow
               ? const Color(0xFF10B981)
@@ -1308,11 +1419,11 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
         ),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // Khung giờ tưới
+          // Khung giờ tưới gọn
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(8),
@@ -1332,18 +1443,18 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
                   children: [
                     Icon(
                       Icons.access_time_filled,
-                      size: 12,
+                      size: 11,
                       color: isRunningNow
                           ? const Color(0xFF10B981)
                           : (session.isEnabled
                                 ? const Color(0xFF047857)
                                 : const Color(0xFF64748B)),
                     ),
-                    const SizedBox(width: 3),
+                    const SizedBox(width: 2),
                     Text(
                       formatTimeOnly(session.startTime),
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 12.5,
                         fontWeight: FontWeight.bold,
                         fontFeatures: const [FontFeature.tabularFigures()],
                         color: session.isEnabled
@@ -1356,7 +1467,7 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
                 Text(
                   '${session.durationMinutes} phút',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 10.5,
                     fontWeight: FontWeight.w600,
                     fontFeatures: const [FontFeature.tabularFigures()],
                     color: session.isEnabled
@@ -1367,22 +1478,23 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
               ],
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
 
-          // Tên ca & Thiết bị & Trạng thái
+          // Tên ca & Thiết bị & Nút thao tác gọn
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Row(
                   children: [
                     Expanded(
                       child: Text(
-                        session.title,
+                        zoneIrrigationScheduleLabel(session.title),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.bold,
                           color: session.isEnabled
                               ? const Color(0xFF0F172A)
@@ -1394,69 +1506,49 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
                     _buildStatusBadge(session, isRunningNow, isPending),
                   ],
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Row(
                   children: [
                     const Icon(
                       Icons.settings_input_component,
-                      size: 12,
+                      size: 11,
                       color: Color(0xFF64748B),
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 3),
                     Expanded(
                       child: Text(
-                        deviceName,
+                        session.nextRun != null && session.nextRun!.isNotEmpty
+                            ? '$deviceName · ${session.nextRun}'
+                            : deviceName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 10.5,
                           color: Color(0xFF64748B),
                         ),
                       ),
                     ),
                   ],
                 ),
-                // Lần chạy tiếp theo (nếu có từ backend)
-                if (session.nextRun != null && session.nextRun!.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    'Lần chạy tới: ${session.nextRun}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF047857),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 8),
+                const SizedBox(height: 5),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     if (session.isAutomation) ...[
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // Trạng thái Tự động/Tạm dừng đã hiện ở huy hiệu phía trên: không lặp lại chữ ở đây.
-                          SizedBox(
-                            height: 24,
-                            child: FittedBox(
-                              fit: BoxFit.contain,
-                              child: Switch(
-                                value: session.isEnabled,
-                                activeThumbColor: const Color(0xFF047857),
-                                activeTrackColor: const Color(0xFFA7F3D0),
-                                onChanged: (val) =>
-                                    _toggleSchedule(session, val),
-                              ),
-                            ),
+                      SizedBox(
+                        height: 22,
+                        child: FittedBox(
+                          fit: BoxFit.contain,
+                          child: Switch(
+                            value: session.isEnabled,
+                            activeThumbColor: const Color(0xFF047857),
+                            activeTrackColor: const Color(0xFFA7F3D0),
+                            onChanged: (val) => _toggleSchedule(session, val),
                           ),
-                        ],
+                        ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                     ],
-                    // Flexible + căn phải: nút co lại trên màn hẹp/chữ lớn thay vì làm tràn hàng.
                     Flexible(
                       child: Align(
                         alignment: Alignment.centerRight,
@@ -1479,22 +1571,23 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFFDC2626),
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              minimumSize: const Size(0, 30),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: BorderRadius.circular(8),
               ),
             ),
             onPressed: _triggeringSessionId == session.id
                 ? null
                 : () => _stopRunningSession(session),
-            icon: const Icon(Icons.stop_circle_rounded, size: 15),
+            icon: const Icon(Icons.stop_circle_rounded, size: 14),
             label: Text(
               _triggeringSessionId == session.id ? 'Đang ngắt...' : 'Dừng tưới',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 11.5,
+                fontSize: 11,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -1504,22 +1597,23 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
               backgroundColor: const Color(0xFFECFDF5),
               foregroundColor: const Color(0xFF047857),
               side: const BorderSide(color: Color(0xFFA7F3D0)),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              minimumSize: const Size(0, 30),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: BorderRadius.circular(8),
               ),
             ),
             onPressed: _triggeringSessionId == session.id
                 ? null
                 : () => _showTriggerDialog(session),
-            icon: const Icon(Icons.play_circle_fill_rounded, size: 15),
+            icon: const Icon(Icons.play_circle_fill_rounded, size: 14),
             label: Text(
               _triggeringSessionId == session.id ? 'Đang gửi...' : 'Tưới ngay',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 11.5,
+                fontSize: 11,
                 fontWeight: FontWeight.bold,
               ),
             ),

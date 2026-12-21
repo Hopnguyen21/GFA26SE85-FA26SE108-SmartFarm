@@ -172,7 +172,7 @@ Map<String, dynamic> stageIrrigationPayload(
   'sessions': [for (final s in sessions) s.toJson()],
 };
 
-/// Mô tả ngắn một ca: "Tưới sáng · 06:15 · 8 phút · 150 ml/gốc · Nhỏ giọt (tắt)".
+/// Mô tả ngắn một ca: "Tưới sáng · 06:15 · 8 phút · Nhỏ giọt (tắt)".
 String describeProfileSession(ProfileSession s) {
   final mins = s.durationSeconds % 60 == 0
       ? '${s.durationSeconds ~/ 60}'
@@ -181,7 +181,6 @@ String describeProfileSession(ProfileSession s) {
     s.title,
     s.startTime,
     '$mins phút',
-    if (s.waterPerPlantMl != null) '${s.waterPerPlantMl} ml/gốc',
     if (s.method != null && s.method!.isNotEmpty) s.method!,
   ];
   return '${parts.join(' · ')}${s.enabled ? '' : ' (tắt)'}';

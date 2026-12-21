@@ -463,25 +463,37 @@ extension _SchedulesAutomationScreenStateHelpers
       color: color.withValues(alpha: 0.1),
       borderRadius: BorderRadius.circular(6),
     ),
-    child: Text(
-      text,
-      style: TextStyle(
-        fontSize: 10.5,
-        fontWeight: FontWeight.w700,
-        color: color,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 220),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
       ),
     ),
   );
 
-  /// Chip "Ca sáng/trưa/chiều/đêm", hoãn mưa và cảnh báo trùng giờ dưới tên Zone của thẻ lịch.
+  /// Chip mùa vụ, "Ca sáng/trưa/chiều/đêm", hoãn mưa và cảnh báo trùng giờ dưới tên Zone của thẻ lịch.
   Widget _scheduleChips(ScheduleModel sch, bool conflict) {
     final shift = shiftOfTime(sch.startTime);
+    final seasonName = (sch.plantingSeasonName ?? '').trim();
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Wrap(
         spacing: 6,
         runSpacing: 4,
         children: [
+          _miniChip(
+            seasonName.isNotEmpty ? 'Vụ: $seasonName' : 'Lịch chung của Zone',
+            seasonName.isNotEmpty
+                ? const Color(0xFF047857)
+                : const Color(0xFF64748B),
+          ),
           if (shift != null) _miniChip(shift, const Color(0xFF0369A1)),
           if (sch.enableRainDelay)
             _miniChip(

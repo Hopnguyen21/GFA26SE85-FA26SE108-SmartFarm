@@ -74,8 +74,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('rainDelayNote theo quy tắc backend', () {
-    test('dùng ngưỡng riêng của lịch, bằng ngưỡng là hoãn', () {
-      expect(_note(60, schedules: [_schedule()]), 'Hoãn 1 lịch tưới');
+    test('dùng ngưỡng riêng của lịch, bằng ngưỡng là cảnh báo', () {
+      expect(_note(60, schedules: [_schedule()]), 'Cảnh báo mưa: 1 lịch tưới');
       expect(_note(59, schedules: [_schedule()]), isNull);
     });
 
@@ -94,9 +94,9 @@ void main() {
     test('gộp lịch, luật và ngưỡng chung của hệ thống', () {
       expect(
         _note(75, schedules: [_schedule()], rules: [_rule()]),
-        'Hoãn 1 lịch tưới, 1 luật tự động · Chặn bật bơm tay/AI (từ 70%)',
+        'Cảnh báo mưa: 1 lịch tưới, 1 luật tự động · khi bật bơm (từ 70%)',
       );
-      expect(_note(75), 'Chặn bật bơm tay/AI (từ 70%)');
+      expect(_note(75), 'Cảnh báo mưa khi bật bơm (từ 70%)');
     });
 
     test('bỏ qua mục tắt, không bật hoãn mưa, lệnh TẮT, không phải bơm', () {
@@ -134,7 +134,7 @@ void main() {
           ],
           rules: [_rule()],
         ),
-        'Hoãn 1 luật tự động',
+        'Cảnh báo mưa: 1 luật tự động',
       );
     });
   });
@@ -257,7 +257,7 @@ void main() {
       await openSensors(t);
       expect(calls.where((c) => c.endsWith('/z1/schedules')), isNotEmpty);
       expect(
-        find.text('Dự báo 6h: 65% mưa (Hoãn 1 lịch tưới)'),
+        find.text('Dự báo 6h: 65% mưa (Cảnh báo mưa: 1 lịch tưới)'),
         findsOneWidget,
       );
       expect(find.byIcon(Icons.thunderstorm_outlined), findsOneWidget);
@@ -294,8 +294,8 @@ void main() {
       await openSensors(t);
       expect(
         find.text(
-          'Dự báo 6h: 75% mưa (Hoãn 1 lịch tưới, 1 luật tự động · '
-          'Chặn bật bơm tay/AI (từ 70%))',
+          'Dự báo 6h: 75% mưa (Cảnh báo mưa: 1 lịch tưới, 1 luật tự động · '
+          'khi bật bơm (từ 70%))',
         ),
         findsOneWidget,
       );

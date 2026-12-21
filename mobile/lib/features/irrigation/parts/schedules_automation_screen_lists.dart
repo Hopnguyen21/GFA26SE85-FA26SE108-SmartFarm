@@ -585,13 +585,14 @@ extension _SchedulesAutomationScreenStateLists
                     val,
                     zoneId: sch.zoneId,
                   );
-                  if (!ok) {
+                  if (!ok && messenger.mounted) {
                     messenger.showSnackBar(
-                      const SnackBar(
+                      SnackBar(
                         content: Text(
-                          'Không cập nhật được lịch tưới. Kiểm tra kết nối và quyền rồi thử lại.',
+                          provider.lastScheduleError ??
+                              'Không cập nhật được lịch tưới. Kiểm tra kết nối và quyền rồi thử lại.',
                         ),
-                        backgroundColor: Color(0xFFDC2626),
+                        backgroundColor: const Color(0xFFDC2626),
                       ),
                     );
                   }

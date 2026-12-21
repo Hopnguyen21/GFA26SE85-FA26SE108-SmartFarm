@@ -24,9 +24,7 @@ class LoginScreen extends StatefulWidget {
     required this.onLoginSuccess,
     this.initialEmail,
     this.initialMessage,
-    this.showServerPicker = const bool.fromEnvironment(
-      'ENABLE_LOCAL_SERVER_PICKER',
-    ),
+    this.showServerPicker = ApiService.debugServerPickerEnabled,
   });
 
   @override
@@ -169,6 +167,19 @@ class _LoginScreenState extends State<LoginScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  static const _demoAccounts = [
+    (label: 'Chủ trang trại', email: 'owner@smartfarm.demo', icon: Icons.agriculture_outlined),
+    (label: 'Nông dân', email: 'farmer@smartfarm.demo', icon: Icons.person_outline_rounded),
+    (label: 'Kỹ thuật viên', email: 'technician@smartfarm.demo', icon: Icons.engineering_outlined),
+  ];
+
+  Future<void> _quickLogin(String email) async {
+    if (_isLoading) return;
+    _emailCtrl.text = email;
+    _passwordCtrl.text = 'Demo@12345';
+    await _login();
   }
 
   /// Quên mật khẩu: đặt lại xong thì điền sẵn email, xóa mật khẩu và báo thành công (như `onSuccessReset` của web).
@@ -569,7 +580,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   SizedBox(height: 2),
                   Text(
-                    'Nhập tài khoản của bạn để truy cập Workspace',
+                    'Nhập tài khoản của bạn để truy cập không gian làm việc',
                     style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
                   ),
                 ],
@@ -638,7 +649,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 autofillHints: const [AutofillHints.password],
                 onSubmitted: (_) => _login(),
                 suffixIcon: IconButton(
-                  tooltip: 'Hiện hoặc ẩn mật khẩu',
+                  tooltip: _obscurePassword ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
                   icon: Icon(
                     _obscurePassword
                         ? Icons.visibility_outlined
@@ -740,34 +751,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        '•',
-                        style: TextStyle(color: Color(0xFFCBD5E1)),
-                      ),
-                    ),
-                    Material(
-                      type: MaterialType.transparency,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: _isLoading ? null : _openRegister,
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 15,
-                          ),
-                          child: Text(
-                            'Đăng ký?',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: _green,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -805,10 +788,10 @@ class _LoginScreenState extends State<LoginScreen> {
         ],
         SizedBox(
           width: double.infinity,
-          height: 50,
           child: ElevatedButton(
             onPressed: _isLoading ? null : _login,
             style: ElevatedButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
               backgroundColor: _green,
               foregroundColor: Colors.white,
               disabledBackgroundColor: _green.withValues(alpha: 0.6),
@@ -865,6 +848,49 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
           ),
         ),
+        const SizedBox(height: 16),
+        const Divider(height: 1, color: Color(0xFFE2E8F0)),
+        const SizedBox(height: 12),
+        const Text(
+          'Tài khoản mẫu (đăng nhập nhanh)',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF64748B),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final acc in _demoAccounts)
+              OutlinedButton.icon(
+                onPressed: _isLoading ? null : () => _quickLogin(acc.email),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF0F172A),
+                  backgroundColor: const Color(0xFFF8FAFC),
+                  side: const BorderSide(color: Color(0xFFCBD5E1)),
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: Icon(acc.icon, size: 15, color: _green),
+                label: Text(
+                  acc.label,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -895,6 +921,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
     return TextField(
       controller: controller,
+      enabled: !_isLoading,
       obscureText: obscureText,
       keyboardType: keyboardType,
       textInputAction: textInputAction,

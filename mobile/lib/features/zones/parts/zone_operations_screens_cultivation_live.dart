@@ -258,10 +258,31 @@ class _ZoneCultivationLiveState extends State<ZoneCultivationLive> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        '${s.name} · ${s.startTime} · ${s.durationMinutes} phút'
-                        '${s.actuatorName.isNotEmpty ? ' · ${s.actuatorName}' : ''}',
-                        style: const TextStyle(fontSize: 12, color: _ink),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${s.name} · ${s.startTime} · ${s.durationMinutes} phút'
+                            '${s.actuatorName.isNotEmpty ? ' · ${s.actuatorName}' : ''}',
+                            style: const TextStyle(fontSize: 12, color: _ink),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            (s.plantingSeasonName ?? '').trim().isNotEmpty
+                                ? 'Vụ: ${s.plantingSeasonName!.trim()}'
+                                : 'Lịch chung của Zone',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color:
+                                  (s.plantingSeasonName ?? '').trim().isNotEmpty
+                                  ? const Color(0xFF047857)
+                                  : _muted,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],

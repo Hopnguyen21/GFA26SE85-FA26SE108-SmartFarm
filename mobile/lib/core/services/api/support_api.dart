@@ -230,6 +230,21 @@ abstract final class SupportApi {
         .toList();
   }
 
+  /// Danh sách toàn bộ thiết bị trong Farm (bao gồm thiết bị dự phòng chưa gắn Zone để Hot-Swap).
+  static Future<List<Map<String, dynamic>>> listFarmDevices(
+    String farmId,
+  ) async {
+    final resp = await ApiService._getWithAuth(
+      '${ApiService.baseUrl}/api/v1/farms/$farmId/devices',
+    );
+    if (resp == null || resp.statusCode != 200)
+      throw Exception(ApiService._apiErrorMessage(resp));
+    return ApiService._listOf(jsonDecode(utf8.decode(resp.bodyBytes)))
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
   /// Thay nóng thiết bị: POST /zones/{zoneId}/devices/{oldDeviceId}/hot-swap
   static Future<Map<String, dynamic>> hotSwapDevice({
     required String zoneId,

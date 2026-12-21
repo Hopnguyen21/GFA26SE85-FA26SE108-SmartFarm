@@ -101,7 +101,7 @@ extension _IrrigationCalendarScreenStateSessionRow
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '• ${s.method} (${s.volumeMl}ml)',
+                        '• ${s.method}',
                         style: const TextStyle(
                           fontSize: 11,
                           color: Color(0xFF64748B),

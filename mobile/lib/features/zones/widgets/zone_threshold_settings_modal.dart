@@ -24,12 +24,12 @@ Future<void> showZoneThresholdSettingsModal(
   ZoneTelemetrySnapshot? telemetry;
 
   await Future.wait([
-    AutomationApi.getEnvironmentalConfig(zone.zoneId)
-        .then((v) => saved = v)
-        .catchError((Object e) {
-          loadError = userFacingError(e);
-          return null;
-        }),
+    AutomationApi.getEnvironmentalConfig(
+      zone.zoneId,
+    ).then((v) => saved = v).catchError((Object e) {
+      loadError = userFacingError(e);
+      return null;
+    }),
     FarmApi.getZoneTelemetry(zone.zoneId)
         .then<ZoneTelemetrySnapshot?>(
           (raw) => telemetry = ZoneTelemetrySnapshot.fromJson(raw),
@@ -913,8 +913,7 @@ Future<void> showZoneThresholdSettingsModal(
                                         icon: Icons.remove_rounded,
                                         tooltip: 'Giảm 1.000 lux',
                                         color: const Color(0xFFA16207),
-                                        onTap:
-                                            (!submitting && targetLux > 2000)
+                                        onTap: (!submitting && targetLux > 2000)
                                             ? () => setModalState(
                                                 () => targetLux =
                                                     (targetLux - 1000).clamp(
@@ -1197,9 +1196,7 @@ Future<void> showZoneThresholdSettingsModal(
                     ),
                     decoration: const BoxDecoration(
                       color: Colors.white,
-                      border: Border(
-                        top: BorderSide(color: Color(0xFFE2E8F0)),
-                      ),
+                      border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
                     ),
                     child: Row(
                       children: [

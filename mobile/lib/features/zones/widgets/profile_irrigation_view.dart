@@ -399,22 +399,6 @@ Future<StageSessionsEdit?> showStageSessionsEditor(
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: TextField(
-                                controller: rows[i].water,
-                                keyboardType: TextInputType.number,
-                                decoration: InputDecoration(
-                                  labelText: 'ml/gốc',
-                                  isDense: true,
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                         Row(
@@ -538,7 +522,7 @@ Future<StageSessionsEdit?> showStageSessionsEditor(
                 final p = r.toSession();
                 if (p == null) {
                   setLocal(
-                    () => error = 'Thời lượng (phút) và ml/gốc phải là số.',
+                    () => error = 'Thời lượng (phút) phải là số.',
                   );
                   return;
                 }

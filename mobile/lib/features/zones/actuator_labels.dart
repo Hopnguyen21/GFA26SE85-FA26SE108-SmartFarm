@@ -56,6 +56,9 @@ String relaySummary(Iterable<ActuatorModel> acts) {
 countZoneNodes(Iterable<Map<String, dynamic>> nodes) {
   var sensors = 0, actuators = 0, sim = 0, online = 0, total = 0;
   for (final n in nodes) {
+    if ('${n['status'] ?? ''}'.trim().toLowerCase() == 'decommissioned') {
+      continue;
+    }
     total++;
     final type = '${n['deviceType']}'.toLowerCase();
     if (type == 'sensornode') sensors++;

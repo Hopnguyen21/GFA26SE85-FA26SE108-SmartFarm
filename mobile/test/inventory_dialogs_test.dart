@@ -215,6 +215,10 @@ void main() {
       );
 
       await tester.tap(find.text('Zone Trại1'));
+      await tester.pumpAndSettle();
+      // Sau Zone là bước chọn công việc dùng vật tư (để tính vào mùa vụ); không có công việc thì xuất dùng chung.
+      expect(find.text('Công việc sử dụng vật tư'), findsOneWidget);
+      await tester.tap(find.text('Xuất dùng chung cho khu vực'));
       // Bấm đúp "Xác nhận" trong lúc yêu cầu đầu còn đang chờ.
       await tester.pump(const Duration(milliseconds: 20));
       final confirm = find.text('XÁC NHẬN CẬP NHẬT TỒN KHO');
@@ -230,6 +234,7 @@ void main() {
       final body = jsonDecode(issues.single.body) as Map<String, dynamic>;
       expect(body['zoneId'], 'z1');
       expect((body['quantity'] as num).toDouble(), 2.5);
+      expect(body.containsKey('taskId'), isFalse);
     },
   );
 }

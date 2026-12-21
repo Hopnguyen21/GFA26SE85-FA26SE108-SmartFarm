@@ -366,34 +366,36 @@ void main() {
     );
 
     test(
-      'gia hạn: lấy báo giá rồi lập hóa đơn, không gửi giá từ app',
+      'gia hạn gói: tải gói hoạt động rồi gửi POST /renew-package kèm contractPackageId',
       () async {
-        handler = (_) => utf8Json({'contractId': 'c1', 'amount': 900000});
-        final quote = await ContractApi.getRenewalQuote('c1');
-        await ContractApi.createRenewalBill('c1');
-        expect(quote['amount'], 900000);
-        expect(calls.first.url.path, '/api/v1/zone-contracts/c1/renewal-quote');
-        expect(calls.last.method, 'POST');
-        expect(calls.last.url.path, '/api/v1/zone-contracts/c1/renew');
-        expect(body(calls.last), isEmpty);
-      },
-    );
-
-    test(
-      'máy chủ chưa có route xem giá gia hạn trả thông báo cụ thể',
-      () async {
-        handler = (_) => http.Response('', 404);
-        await expectLater(
-          ContractApi.getRenewalQuote('c1'),
-          throwsA(
-            isA<Exception>().having(
-              (error) => error.toString(),
-              'lỗi',
-              contains('chưa hỗ trợ xem giá gia hạn'),
-            ),
-          ),
+        handler = (req) {
+          if (req.url.path == '/api/v1/contract-packages') {
+            return utf8Json([
+              {
+                'id': 'pkg-1',
+                'packageName': 'Gói Cơ bản',
+                'durationMonths': 12,
+                'price': 1000000,
+              },
+            ]);
+          }
+          return utf8Json({
+            'bill': {'billId': 'b1', 'billCode': 'BILL-202612-101'},
+            'finalAmount': 900000,
+          });
+        };
+        final packages = await ContractApi.getContractPackages();
+        final res = await ContractApi.requestPackageRenewal(
+          'c1',
+          contractPackageId: 'pkg-1',
         );
-        expect(calls.single.method, 'GET');
+        expect(packages.single['id'], 'pkg-1');
+        expect(res['finalAmount'], 900000);
+        expect(calls.first.url.path, '/api/v1/contract-packages');
+        expect(calls.first.url.queryParameters['activeOnly'], 'true');
+        expect(calls.last.method, 'POST');
+        expect(calls.last.url.path, '/api/v1/zone-contracts/c1/renew-package');
+        expect(body(calls.last)['contractPackageId'], 'pkg-1');
       },
     );
 

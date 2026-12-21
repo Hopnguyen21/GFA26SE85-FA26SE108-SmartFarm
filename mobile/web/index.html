@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html>
+
 <head>
   <!--
     If you are serving your web app in a path other than the root, change the
@@ -18,11 +19,11 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="description" content="SmartFarm Mobile Web Application">
 
   <style>
-    html, body {
+    html,
+    body {
       margin: 0;
       padding: 0;
       width: 100%;
@@ -38,11 +39,12 @@
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="icon" type="image/png" href="favicon.png" />
 
   <title>smartfarm_mobile</title>
   <link rel="manifest" href="manifest.json">
 </head>
+
 <body>
   <!--
     You can customize the "flutter_bootstrap.js" script.
@@ -52,6 +54,59 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    // Cap Flutter Web DDC debug script loader pool size so Chromium/Edge does not
+    // hit net::ERR_INSUFFICIENT_RESOURCES when loading thousands of .dart.lib.js files.
+    // No-op in profile/release builds where window.$dartLoader is never defined.
+    (function () {
+      const MAX_DDC_POOL_SIZE = 64;
+      let loaderRef;
+      Object.defineProperty(window, '$dartLoader', {
+        configurable: true,
+        enumerable: true,
+        get: function () { return loaderRef; },
+        set: function (value) {
+          loaderRef = value;
+          if (value && typeof value === 'object') {
+            let LoadConfigCtor;
+            Object.defineProperty(value, 'LoadConfiguration', {
+              configurable: true,
+              enumerable: true,
+              get: function () { return LoadConfigCtor; },
+              set: function (Ctor) {
+                if (typeof Ctor === 'function') {
+                  LoadConfigCtor = class extends Ctor {
+                    constructor() {
+                      super();
+                      let poolSize = Math.min(
+                        typeof this.maxRequestPoolSize === 'number' && this.maxRequestPoolSize > 0
+                          ? this.maxRequestPoolSize
+                          : MAX_DDC_POOL_SIZE,
+                        MAX_DDC_POOL_SIZE
+                      );
+                      Object.defineProperty(this, 'maxRequestPoolSize', {
+                        configurable: true,
+                        enumerable: true,
+                        get: function () { return poolSize; },
+                        set: function (v) {
+                          poolSize = (typeof v === 'number' && v > 0)
+                            ? Math.min(v, MAX_DDC_POOL_SIZE)
+                            : MAX_DDC_POOL_SIZE;
+                        },
+                      });
+                    }
+                  };
+                } else {
+                  LoadConfigCtor = Ctor;
+                }
+              },
+            });
+          }
+        },
+      });
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
+
 </html>

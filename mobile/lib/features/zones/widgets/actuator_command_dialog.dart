@@ -46,10 +46,9 @@ class _ActuatorCommandDialogState extends State<_ActuatorCommandDialog> {
   @override
   void initState() {
     super.initState();
-    _minutes = kFailsafeDefaultMinutes.clamp(
-      kFailsafeMinMinutes,
-      _maxMinutes,
-    ).toDouble();
+    _minutes = kFailsafeDefaultMinutes
+        .clamp(kFailsafeMinMinutes, _maxMinutes)
+        .toDouble();
   }
 
   @override
@@ -184,35 +183,42 @@ class _ActuatorCommandDialogState extends State<_ActuatorCommandDialog> {
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 6,
-                      children: [
-                        for (final m in const [5, 10, 15, 30])
-                          if (m <= _maxMinutes) m,
-                        if (!const [5, 10, 15, 30].contains(_maxMinutes))
-                          _maxMinutes,
-                      ].map((m) {
-                        final isSel = _minutes.round() == m;
-                        return ChoiceChip(
-                          key: ValueKey('preset-$m'),
-                          label: Text('$m phút'),
-                          selected: isSel,
-                          showCheckmark: false,
-                          visualDensity: VisualDensity.compact,
-                          labelStyle: TextStyle(
-                            fontSize: 11,
-                            fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
-                            color: isSel ? const Color(0xFF78350F) : const Color(0xFF92400E),
-                          ),
-                          backgroundColor: Colors.white,
-                          selectedColor: const Color(0xFFFDE68A),
-                          side: BorderSide(
-                            color: isSel ? const Color(0xFFD97706) : const Color(0xFFFDE68A),
-                          ),
-                          onSelected: (_) {
-                            AppHaptics.selection();
-                            setState(() => _minutes = m.toDouble());
-                          },
-                        );
-                      }).toList(),
+                      children:
+                          [
+                            for (final m in const [5, 10, 15, 30])
+                              if (m <= _maxMinutes) m,
+                            if (!const [5, 10, 15, 30].contains(_maxMinutes))
+                              _maxMinutes,
+                          ].map((m) {
+                            final isSel = _minutes.round() == m;
+                            return ChoiceChip(
+                              key: ValueKey('preset-$m'),
+                              label: Text('$m phút'),
+                              selected: isSel,
+                              showCheckmark: false,
+                              visualDensity: VisualDensity.compact,
+                              labelStyle: TextStyle(
+                                fontSize: 11,
+                                fontWeight: isSel
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
+                                color: isSel
+                                    ? const Color(0xFF78350F)
+                                    : const Color(0xFF92400E),
+                              ),
+                              backgroundColor: Colors.white,
+                              selectedColor: const Color(0xFFFDE68A),
+                              side: BorderSide(
+                                color: isSel
+                                    ? const Color(0xFFD97706)
+                                    : const Color(0xFFFDE68A),
+                              ),
+                              onSelected: (_) {
+                                AppHaptics.selection();
+                                setState(() => _minutes = m.toDouble());
+                              },
+                            );
+                          }).toList(),
                     ),
                     if (_maxMinutes > kFailsafeMinMinutes)
                       Slider(

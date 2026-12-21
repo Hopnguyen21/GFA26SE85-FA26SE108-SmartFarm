@@ -1585,7 +1585,7 @@ class _ServiceRequestDetailScreenState
     );
   }
 
-  /// Thay nóng: chọn thiết bị mới trong cùng zone → xác nhận cũ/mới/zone → gọi API hot-swap.
+  /// Thay nóng: chọn thiết bị dự phòng cùng Farm (chưa gắn Zone, cùng loại, chưa ngừng dùng) → xác nhận → gọi API hot-swap.
   Future<void> _hotSwap(Map<String, dynamic> r) async {
     final zoneId = '${r['zoneId'] ?? ''}'.trim();
     if (zoneId.isEmpty) {
@@ -1598,32 +1598,58 @@ class _ServiceRequestDetailScreenState
       _snack('Yêu cầu chưa gắn thiết bị cần thay.');
       return;
     }
+    final farmId = '${r['farmId'] ?? _zoneOf(r)?.farmId ?? ''}'.trim();
     List<Map<String, dynamic>> devices;
     try {
-      devices = await SupportApi.listZoneDevices(zoneId);
+      devices = farmId.isNotEmpty
+          ? await SupportApi.listFarmDevices(farmId)
+          : await SupportApi.listZoneDevices(zoneId);
     } catch (e) {
       if (mounted) _snack(userFacingError(e));
       return;
     }
-    final oldDevice = devices
+    var oldDevice = devices
         .where((d) => '${d['deviceId']}'.toLowerCase() == oldId.toLowerCase())
         .firstOrNull;
+    if (oldDevice == null && farmId.isNotEmpty) {
+      try {
+        final zoneDevices = await SupportApi.listZoneDevices(zoneId);
+        oldDevice = zoneDevices
+            .where(
+              (d) => '${d['deviceId']}'.toLowerCase() == oldId.toLowerCase(),
+            )
+            .firstOrNull;
+      } catch (_) {}
+    }
     final oldLabel =
         '${oldDevice?['deviceName'] ?? oldDevice?['hardwareAddress'] ?? 'Thiết bị đang gắn'}'
             .trim();
+    final oldType = '${oldDevice?['deviceType'] ?? ''}'.trim().toLowerCase();
     final zoneLabel = _where(r) ?? 'Khu vực của yêu cầu';
-    final candidates = devices
-        .where((d) => '${d['deviceId']}'.toLowerCase() != oldId.toLowerCase())
-        .toList();
+    final candidates = devices.where((d) {
+      final id = '${d['deviceId'] ?? ''}'.trim().toLowerCase();
+      if (id.isEmpty || id == oldId.toLowerCase()) return false;
+      final assignedZone = '${d['zoneId'] ?? ''}'.trim();
+      if (assignedZone.isNotEmpty && assignedZone.toLowerCase() != 'null') {
+        return false;
+      }
+      final st = '${d['status'] ?? ''}'.trim().toLowerCase();
+      if (st == 'decommissioned') return false;
+      if (oldType.isNotEmpty) {
+        final devType = '${d['deviceType'] ?? ''}'.trim().toLowerCase();
+        if (devType.isNotEmpty && devType != oldType) return false;
+      }
+      return true;
+    }).toList();
     if (!mounted) return;
     if (candidates.isEmpty) {
       _snack(
-        'Zone chưa có thiết bị thay thế khả dụng. Cần cấp phát thiết bị mới trước.',
+        'Trang trại chưa có thiết bị dự phòng cùng loại (chưa gắn Zone) để thay nóng. Cần cấp phát thiết bị mới trước.',
       );
       return;
     }
     String? newId;
-    final notes = TextEditingController();
+    var noteText = '';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -1668,8 +1694,8 @@ class _ServiceRequestDetailScreenState
                   onChanged: (x) => setLocal(() => newId = x),
                 ),
                 TextField(
-                  controller: notes,
                   maxLines: 2,
+                  onChanged: (v) => noteText = v,
                   decoration: const InputDecoration(
                     labelText: 'Ghi chú (tuỳ chọn)',
                   ),
@@ -1695,8 +1721,7 @@ class _ServiceRequestDetailScreenState
         ),
       ),
     );
-    final noteText = notes.text.trim();
-    Future.delayed(const Duration(milliseconds: 500), notes.dispose);
+    final trimmedNote = noteText.trim();
     if (confirmed != true || newId == null || !mounted) return;
     await _run(
       () => SupportApi.hotSwapDevice(
@@ -1704,7 +1729,7 @@ class _ServiceRequestDetailScreenState
         oldDeviceId: oldId,
         serviceRequestId: widget.requestId,
         newDeviceId: newId!,
-        notes: noteText.isEmpty ? null : noteText,
+        notes: trimmedNote.isEmpty ? null : trimmedNote,
       ),
       'Đã gửi yêu cầu thay nóng thiết bị.',
     );
@@ -1768,8 +1793,11 @@ class _ServiceRequestDetailScreenState
       case 'InProgress':
         add('Ghi chẩn đoán', _diagnose);
       case 'Diagnosed':
-        add('Ghi kết quả sửa chữa', _recordWork);
-        if (res == 'Replacement') add('Thay nóng thiết bị', () => _hotSwap(r));
+        if (res == 'Replacement') {
+          add('Thay nóng thiết bị', () => _hotSwap(r));
+        } else {
+          add('Ghi kết quả sửa chữa', _recordWork);
+        }
       case 'WorkCompleted':
         add('Ghi kết quả kiểm tra kết nối', _connectionTest);
       case 'Verified':

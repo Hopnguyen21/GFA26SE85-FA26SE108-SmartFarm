@@ -48,26 +48,36 @@ abstract final class ContractApi {
         as Map<String, dynamic>,
   );
 
-  /// Giá gia hạn gói đang dùng của Zone (backend tính, chỉ Chủ trang trại).
-  static Future<Map<String, dynamic>> getRenewalQuote(String contractId) async {
-    final response = await ApiService._getWithAuth(
-      '${ApiService.baseUrl}/api/v1/zone-contracts/$contractId/renewal-quote',
-    );
-    if (response?.statusCode == 404 &&
-        (response?.body.trim().isEmpty ?? false)) {
-      throw Exception('Máy chủ này chưa hỗ trợ xem giá gia hạn trên mobile.');
-    }
-    return ApiService._decodeUtf8OrThrow(response) as Map<String, dynamic>;
+  /// Danh sách gói dịch vụ hợp đồng (dùng khi gia hạn gói cho Zone).
+  static Future<List<Map<String, dynamic>>> getContractPackages({
+    bool activeOnly = true,
+  }) async {
+    final url =
+        '${ApiService.baseUrl}/api/v1/contract-packages?activeOnly=$activeOnly';
+    return [
+      for (final m in ApiService._listOf(
+        ApiService._decodeUtf8OrThrow(await ApiService._getWithAuth(url)),
+      ))
+        Map<String, dynamic>.from(m),
+    ];
   }
 
-  /// Lập hóa đơn gia hạn; thời hạn chỉ được cộng sau khi thanh toán đủ.
-  static Future<Map<String, dynamic>> createRenewalBill(
-    String contractId,
-  ) async =>
+  /// Yêu cầu gia hạn gói dịch vụ (POST /zone-contracts/{id}/renew-package): lập hóa đơn thanh toán,
+  /// thời hạn hợp đồng chỉ được cộng sau khi hóa đơn được thanh toán đủ.
+  static Future<Map<String, dynamic>> requestPackageRenewal(
+    String contractId, {
+    required String contractPackageId,
+    String? notes,
+    String? paymentMethod,
+  }) async =>
       ApiService._decodeUtf8OrThrow(
             await ApiService._postWithAuth(
-              '${ApiService.baseUrl}/api/v1/zone-contracts/$contractId/renew',
-              <String, dynamic>{},
+              '${ApiService.baseUrl}/api/v1/zone-contracts/$contractId/renew-package',
+              <String, dynamic>{
+                'contractPackageId': contractPackageId,
+                'notes': ?notes,
+                'paymentMethod': ?paymentMethod,
+              },
             ),
           )
           as Map<String, dynamic>;

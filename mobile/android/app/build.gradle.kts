@@ -1,5 +1,6 @@
 import java.util.Properties
 import java.io.FileInputStream
+import java.util.Base64
 
 plugins {
     id("com.android.application")
@@ -12,6 +13,11 @@ val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
+
+val demoHttpApiDefine = Base64.getEncoder().encodeToString("ALLOW_DEMO_HTTP_API=true".toByteArray())
+val allowDemoHttpApi = providers.gradleProperty("dart-defines")
+    .map { it.split(',').contains(demoHttpApiDefine) }
+    .getOrElse(false)
 
 android {
     namespace = "com.smartfarm.smartfarm_mobile"
@@ -33,6 +39,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["smartfarmNetworkSecurityConfig"] = "@null"
     }
 
     signingConfigs {
@@ -61,6 +68,9 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
+            if (allowDemoHttpApi) {
+                manifestPlaceholders["smartfarmNetworkSecurityConfig"] = "@xml/demo_http_network_security"
+            }
             val releaseSigning = signingConfigs.getByName("release")
             if (releaseSigning.storeFile != null && releaseSigning.storeFile!!.exists()) {
                 signingConfig = releaseSigning

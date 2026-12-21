@@ -2,7 +2,7 @@ part of '../api_service.dart';
 
 /// Phiếu xuất kho theo Farm (`/api/v1/farms/{farmId}/stock-outs`): kỹ thuật viên tạo và gửi duyệt phiếu xuất thiết bị theo hợp đồng lắp đặt,
 /// Admin duyệt (trên web). Chỉ Admin và kỹ thuật viên gọi được các API này.
-/// Backend hiện KHÔNG còn controller phiếu xuất/nhập kho, nên lời gọi danh sách báo rõ máy chủ không hỗ trợ.
+/// Máy chủ cũ không có API này (404 không kèm `detail`): lời gọi danh sách báo rõ máy chủ không hỗ trợ thay vì coi là rỗng.
 abstract final class StockOutApi {
   static Future<List<Map<String, dynamic>>> getFarmStockOuts(
     String farmId,

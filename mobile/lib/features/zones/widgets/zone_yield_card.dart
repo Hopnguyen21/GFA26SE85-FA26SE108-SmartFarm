@@ -85,8 +85,7 @@ bool isHarvestStageSeason(
 }
 
 /// Chọn vụ để theo dõi sản lượng:
-/// - Nếu có vụ đang canh tác (InProgress): CHỈ chọn khi vụ này đã đến giai đoạn thu hoạch.
-/// - Nếu vụ đang canh tác chưa đến giai đoạn thu hoạch: không chọn (trả về null để ẩn thẻ).
+/// - Ưu tiên vụ đang canh tác (InProgress) để có thể ghi nhiều đợt thu hoạch sớm/định kỳ (khớp Backend & Web).
 /// - Nếu không có vụ đang canh tác: chọn vụ đã thu hoạch gần nhất (Completed).
 Map<String, dynamic>? pickHarvestSeason(
   Iterable<Map<String, dynamic>> seasons, {
@@ -107,16 +106,7 @@ Map<String, dynamic>? pickHarvestSeason(
     }
   }
 
-  if (running != null) {
-    final isHarvest = isHarvestStageSeason(
-      running,
-      zone: zone,
-      profileStages: profileStages,
-    );
-    return isHarvest ? running : null;
-  }
-
-  return lastDone;
+  return running ?? lastDone;
 }
 
 /// Thẻ "Sản lượng canh tác & thu hoạch" của Zone (giống web): sản lượng thực tế, tấn, năng suất kg/m²,
@@ -144,6 +134,8 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
   bool _loading = true;
   String? _error;
   Map<String, dynamic>? _season;
+  // Các đợt thu hoạch của vụ đang hiển thị (phân loại chất lượng, số đợt); null khi chưa tải được.
+  Map<String, dynamic>? _harvests;
 
   @override
   void initState() {
@@ -194,12 +186,22 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
       }
 
       if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
+      final picked = pickHarvestSeason(
+        mySeasons,
+        zone: widget.zone,
+        profileStages: stages,
+      );
+      Map<String, dynamic>? harvests;
+      final pickedId = picked == null ? null : harvestSeasonId(picked);
+      if (pickedId != null) {
+        try {
+          harvests = await CropApi.getSeasonHarvests(zoneId, pickedId);
+        } catch (_) {}
+      }
+      if (!mounted || seq != _loadSeq || widget.zone.zoneId != zoneId) return;
       setState(() {
-        _season = pickHarvestSeason(
-          mySeasons,
-          zone: widget.zone,
-          profileStages: stages,
-        );
+        _season = picked;
+        _harvests = harvests;
         _loading = false;
       });
     } catch (e) {
@@ -230,8 +232,43 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
 
   @override
   Widget build(BuildContext context) {
-    // Chỉ hiển thị thẻ khi vụ mùa đã đến giai đoạn thu hoạch (hoặc đã thu hoạch)
-    if (_loading || _error != null || _season == null) {
+    if (_loading) return const SizedBox.shrink();
+    if (_error != null) {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFEF2F2),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFFECACA)),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.error_outline_rounded,
+              color: Color(0xFFDC2626),
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Không tải được sản lượng vụ: $_error',
+                style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B)),
+              ),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                foregroundColor: const Color(0xFFDC2626),
+              ),
+              onPressed: _load,
+              child: const Text('Thử lại'),
+            ),
+          ],
+        ),
+      );
+    }
+    if (_season == null) {
       return const SizedBox.shrink();
     }
 
@@ -244,6 +281,18 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
     final area = widget.zone.areaM2;
     final id = harvestSeasonId(s);
     final cached = harvestNotes(s);
+    // Phân loại theo các đợt thu hoạch (nhiều kg nhất trước); vụ ghi theo cách cũ thì lấy từ ghi chú.
+    final grades = [
+      for (final q in (_harvests?['byQuality'] as List? ?? const []))
+        if (q is Map && '${q['qualityGrade'] ?? ''}'.trim().isNotEmpty)
+          '${q['qualityGrade']}',
+    ];
+    final batchCount = (_harvests?['batchCount'] as num?)?.toInt() ?? 0;
+    final quality = grades.isNotEmpty
+        ? grades.join(', ')
+        : (cached?.quality ?? '').isEmpty
+        ? 'Chưa ghi nhận'
+        : cached!.quality;
 
     return Container(
       key: const Key('zone_yield_card'),
@@ -284,6 +333,7 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
                     ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -297,7 +347,7 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
                     done ? 'Đã thu hoạch' : 'Vụ đang canh tác',
                     key: const Key('yield_status'),
                     style: const TextStyle(
-                      fontSize: 10,
+                      fontSize: 11,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
                     ),
@@ -308,7 +358,7 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
             const SizedBox(height: 2),
             const Text(
               'Theo dõi và ghi nhận sản lượng nông sản cho Zone này',
-              style: TextStyle(fontSize: 11, color: Color(0xFFD1FAE5)),
+              style: TextStyle(fontSize: 11, color: Color(0xFFECFDF5)),
             ),
             const SizedBox(height: 10),
             Row(
@@ -352,12 +402,8 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
                     'Cây trồng',
                     seasonCropLabel(s, widget.zone.currentCrop),
                   ),
-                  _line(
-                    'Phân loại chất lượng',
-                    (cached?.quality ?? '').isEmpty
-                        ? 'Chưa ghi nhận'
-                        : cached!.quality,
-                  ),
+                  _line('Phân loại chất lượng', quality),
+                  if (batchCount > 0) _line('Số đợt thu hoạch', '$batchCount'),
                   _line(
                     done ? 'Ngày thu hoạch' : 'Dự kiến kết thúc',
                     harvestDayLabel(
@@ -373,7 +419,7 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
                           'Ghi chú: ${cached!.notes}',
                           style: const TextStyle(
                             fontSize: 11,
-                            color: Color(0xFFD1FAE5),
+                            color: Color(0xFFECFDF5),
                           ),
                         ),
                       ),
@@ -432,7 +478,7 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 10.5, color: Color(0xFFD1FAE5)),
+          style: const TextStyle(fontSize: 10.5, color: Color(0xFFECFDF5)),
         ),
         const SizedBox(height: 2),
         FittedBox(
@@ -447,6 +493,7 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
                     fontSize: 20,
                     fontWeight: FontWeight.w900,
                     color: Colors.white,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
                 if (unit.isNotEmpty)
@@ -454,7 +501,7 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
                     text: ' $unit',
                     style: const TextStyle(
                       fontSize: 11,
-                      color: Color(0xFFD1FAE5),
+                      color: Color(0xFFECFDF5),
                     ),
                   ),
               ],
@@ -464,7 +511,7 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
         ),
         Text(
           sub,
-          style: const TextStyle(fontSize: 10, color: Color(0xFFD1FAE5)),
+          style: const TextStyle(fontSize: 10, color: Color(0xFFECFDF5)),
         ),
       ],
     ),
@@ -475,14 +522,19 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(k, style: const TextStyle(fontSize: 11, color: Color(0xFFD1FAE5))),
+        Flexible(
+          child: Text(
+            k,
+            style: const TextStyle(fontSize: 12, color: Color(0xFFECFDF5)),
+          ),
+        ),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             v,
             textAlign: TextAlign.right,
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
               color: Colors.white,
             ),

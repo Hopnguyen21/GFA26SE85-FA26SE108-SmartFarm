@@ -64,10 +64,6 @@ Future<Uint8List> buildFarmOverviewPdf({
           ('Vụ đang canh tác', value(overview['activeSeasonCount'])),
           ('Thiết bị trực tuyến', value(overview['onlineDeviceCount'])),
           ('Cảnh báo đang mở', value(overview['openAlertCount'])),
-          (
-            'Mặt hàng tồn kho dưới ngưỡng',
-            value(overview['lowStockItemCount']),
-          ),
         ]),
         section('Nước và điện trong kỳ', [
           ('Nước tưới', value(water['total'], " ${water['unit'] ?? 'L'}")),

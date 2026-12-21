@@ -374,7 +374,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                         vertical: 1.5,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFBE123C).withValues(alpha: 0.7),
+                        color: const Color(0xFFBE123C),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -525,9 +525,9 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                         ),
                         SizedBox(width: 3),
                         Text(
-                          'Hoãn tưới',
+                          'Cảnh báo mưa',
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: Color(0xFF1D4ED8),
                           ),
@@ -829,13 +829,16 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                   children: [
                     Row(
                       children: [
-                        const Text(
-                          'LỜI MỜI THAM GIA NÔNG TRẠI',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0369A1),
-                            letterSpacing: 0.5,
+                        const Flexible(
+                          child: Text(
+                            'LỜI MỜI THAM GIA NÔNG TRẠI',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF0369A1),
+                              letterSpacing: 0.5,
+                            ),
                           ),
                         ),
                         if (invitations.length > 1) ...[
@@ -852,7 +855,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                             child: Text(
                               '+${invitations.length - 1}',
                               style: const TextStyle(
-                                fontSize: 10,
+                                fontSize: 11,
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -877,66 +880,70 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
             ],
           ),
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              OutlinedButton(
-                onPressed: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const FarmInvitationsScreen(),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const FarmInvitationsScreen(),
+                      ),
+                    );
+                    if (mounted) await _checkInvitations();
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF0369A1),
+                    side: const BorderSide(color: Color(0xFF93C5FD)),
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                  );
-                  if (mounted) await _checkInvitations();
-                },
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF0369A1),
-                  side: const BorderSide(color: Color(0xFF93C5FD)),
-                  minimumSize: const Size(0, 38),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Text(
+                    'Xem tất cả',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                   ),
                 ),
-                child: const Text(
-                  'Xem tất cả',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.icon(
-                onPressed: _loadingInvitations
-                    ? null
-                    : () => _acceptInvitation(first, provider),
-                style: FilledButton.styleFrom(
-                  backgroundColor: _kGreen,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(0, 38),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+                FilledButton.icon(
+                  onPressed: _loadingInvitations
+                      ? null
+                      : () => _acceptInvitation(first, provider),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _kGreen,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: _loadingInvitations
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.check_circle_outline, size: 16),
+                  label: Text(
+                    _loadingInvitations ? 'Đang tham gia...' : 'Chấp nhận ngay',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-                icon: _loadingInvitations
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.check_circle_outline, size: 16),
-                label: Text(
-                  _loadingInvitations ? 'Đang tham gia...' : 'Chấp nhận ngay',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -1055,7 +1062,7 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
             ),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            child: FilledButton.icon(
               onPressed: () => _openAlertsTasks(1),
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFFE11D48),
@@ -1064,8 +1071,10 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              child: const Text(
-                'Kiểm tra ngay ➔',
+              iconAlignment: IconAlignment.end,
+              icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+              label: const Text(
+                'Kiểm tra ngay',
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
               ),
             ),
@@ -1228,46 +1237,42 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Expanded(
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF047857),
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(0, 44),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF047857),
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 44),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  onPressed: () async {
-                    final err = await provider.performTaskAction(
-                      first.taskId,
-                      'Accept',
-                    );
-                    if (!mounted) return;
-                    _rebuild(() {
-                      if (err == null) {
-                        _feedback = (
-                          ok: true,
-                          message: 'Đã nhận việc "${first.title}" thành công!',
-                        );
-                      } else {
-                        _feedback = (ok: false, message: err);
-                      }
-                    });
-                  },
-                  icon: const Icon(
-                    Icons.check_circle_outline_rounded,
-                    size: 16,
-                  ),
-                  label: const Text(
-                    'Nhận việc ngay',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+                onPressed: _actingTaskId == first.taskId
+                    ? null
+                    : () => _quickAction(provider, first, 'Accept'),
+                icon: _actingTaskId == first.taskId
+                    ? const SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.check_circle_outline_rounded, size: 16),
+                label: Text(
+                  _actingTaskId == first.taskId
+                      ? 'Đang xử lý...'
+                      : 'Nhận việc ngay',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
                   backgroundColor: Colors.white,

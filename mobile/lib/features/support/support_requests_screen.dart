@@ -110,6 +110,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
           context.read<FarmProvider>().currentRole == 'OWNER');
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -145,8 +146,19 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
     return z == null ? '' : '${z.name} · ${z.farmName}';
   }
 
+  bool _creating = false;
+
   Future<void> _create() async {
-    if (!_canCreate) return;
+    if (!_canCreate || _creating) return;
+    _creating = true;
+    try {
+      await _createInternal();
+    } finally {
+      _creating = false;
+    }
+  }
+
+  Future<void> _createInternal() async {
     final locked = widget.zone;
     final zones = locked != null
         ? [locked]
@@ -525,7 +537,9 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(context, false),
+                  onPressed: isUploadingImage
+                      ? null
+                      : () => Navigator.pop(context, false),
                   child: const Text('Huỷ'),
                 ),
                 FilledButton(
@@ -1519,6 +1533,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     final isOwner = _isOwner;
     final isTech = _isTechnician;
     setState(() {
@@ -1720,6 +1735,7 @@ class _QuotationPanelState extends State<QuotationPanel> {
   }
 
   Future<void> _sign({required bool deposit}) async {
+    if (_busy) return;
     if (!deposit && !_acceptanceConfirmed) {
       setState(
         () => _signError =

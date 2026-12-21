@@ -213,32 +213,38 @@ void main() {
     );
   });
 
-  testWidgets('Local và Deployment lưu lựa chọn và xóa mật khẩu đang nhập', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    ApiService.baseUrl = ApiService.defaultBaseUrl;
+  testWidgets(
+    'Debug có nút Local, mặc định dùng Deployment và ghi nhớ khi chuyển',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      ApiService.baseUrl = ApiService.defaultBaseUrl;
+      await tester.pumpWidget(
+        MaterialApp(home: LoginScreen(onLoginSuccess: () {})),
+      );
+      await tester.pumpAndSettle();
+      final local = find.widgetWithText(ChoiceChip, 'Local');
+      expect(local, findsOneWidget);
+      expect(ApiService.baseUrl, ApiService.defaultBaseUrl);
+      await tester.ensureVisible(local);
+      await tester.tap(local);
+      await tester.pumpAndSettle();
+      expect(ApiService.baseUrl, ApiService.debugLocalBaseUrl);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString('debug_backend_url'),
+        ApiService.debugLocalBaseUrl,
+      );
+    },
+  );
+
+  testWidgets('Màn đăng nhập ẩn Local khi tắt bộ chọn máy chủ', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: LoginScreen(onLoginSuccess: () {}, showServerPicker: true),
+        home: LoginScreen(onLoginSuccess: () {}, showServerPicker: false),
       ),
     );
     await tester.pumpAndSettle();
-    final password = find.byType(TextField).last;
-    await tester.enterText(password, 'password-for-old-server');
-    final local = find.widgetWithText(ChoiceChip, 'Local');
-    await tester.ensureVisible(local);
-    await tester.tap(local);
-    await tester.pumpAndSettle();
-    expect(ApiService.baseUrl, ApiService.debugLocalBaseUrl);
-    expect(tester.widget<TextField>(password).controller!.text, isEmpty);
-    await ApiService.loadDebugBaseUrl();
-    expect(ApiService.baseUrl, ApiService.debugLocalBaseUrl);
-    final deployment = find.widgetWithText(ChoiceChip, 'Deployment');
-    await tester.ensureVisible(deployment);
-    await tester.tap(deployment);
-    await tester.pumpAndSettle();
-    expect(ApiService.baseUrl, ApiService.defaultBaseUrl);
+    expect(find.widgetWithText(ChoiceChip, 'Local'), findsNothing);
   });
 
   test(

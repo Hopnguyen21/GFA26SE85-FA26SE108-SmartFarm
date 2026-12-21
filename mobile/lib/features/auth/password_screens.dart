@@ -219,7 +219,35 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         'Nếu email tồn tại, mã xác nhận đã được gửi. Nhập mã và mật khẩu mới.',
                         style: TextStyle(fontSize: 12),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 12,
+                        children: [
+                          TextButton(
+                            onPressed: _busy ? null : _sendCode,
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              minimumSize: const Size(44, 44),
+                            ),
+                            child: const Text('Gửi lại mã'),
+                          ),
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() {
+                                    _codeSent = false;
+                                    _token.clear();
+                                    _error = null;
+                                  }),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              minimumSize: const Size(44, 44),
+                            ),
+                            child: const Text('Đổi email'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
                       TextField(
                         controller: _token,
                         enabled: !_busy,

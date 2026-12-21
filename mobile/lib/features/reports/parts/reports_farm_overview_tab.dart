@@ -272,34 +272,13 @@ class _ReportsFarmOverviewTabState extends State<ReportsFarmOverviewTab> {
               ],
             ),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _kpiCard(
-                    title: 'Công việc mở',
-                    value: '${o['openTaskCount'] ?? 0} việc',
-                    subtitle: 'Cần nhân công thực hiện',
-                    icon: Icons.assignment_outlined,
-                    color: const Color(0xFFD97706),
-                    bgTint: const Color(0xFFFFFBEB),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _kpiCard(
-                    title: 'Vật tư sắp hết',
-                    value: '${o['lowStockItemCount'] ?? 0} mục',
-                    subtitle: 'Dưới ngưỡng tồn an toàn',
-                    icon: Icons.inventory_2_outlined,
-                    color: ((o['lowStockItemCount'] as num?) ?? 0) > 0
-                        ? const Color(0xFFE11D48)
-                        : const Color(0xFF64748B),
-                    bgTint: ((o['lowStockItemCount'] as num?) ?? 0) > 0
-                        ? const Color(0xFFFFF1F2)
-                        : const Color(0xFFF8FAFC),
-                  ),
-                ),
-              ],
+            _kpiCard(
+              title: 'Công việc mở',
+              value: '${o['openTaskCount'] ?? 0} việc',
+              subtitle: 'Cần nhân công thực hiện',
+              icon: Icons.assignment_outlined,
+              color: const Color(0xFFD97706),
+              bgTint: const Color(0xFFFFFBEB),
             ),
             const SizedBox(height: 16),
 

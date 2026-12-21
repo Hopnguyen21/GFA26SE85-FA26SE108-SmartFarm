@@ -58,9 +58,21 @@ bool _isIrrigationActuator(ActuatorModel a) {
       t.contains('irrigation');
 }
 
-/// Thiết bị có thể dùng để đồng bộ lịch tưới: bơm/van/tưới. Không tự chọn thiết bị khác (quạt, đèn...).
+bool _isActiveActuator(ActuatorModel a) =>
+    a.status.toUpperCase() != 'DECOMMISSIONED';
+
+/// Thiết bị có thể dùng để đồng bộ lịch tưới: bơm/van/tưới (bỏ thiết bị đã ngừng sử dụng). Không tự chọn thiết bị khác (quạt, đèn...).
 List<ActuatorModel> irrigationActuators(List<ActuatorModel> all) =>
-    all.where(_isIrrigationActuator).toList();
+    all.where((a) => _isActiveActuator(a) && _isIrrigationActuator(a)).toList();
+
+/// Thiết bị nhận được lịch tưới đồng bộ: chỉ máy bơm (khớp quy tắc thiết bị tưới của backend: tên chứa "pump"/"water").
+/// Van không được gắn lịch vụ và không được hoãn khi mưa nên backend từ chối đồng bộ vào van.
+List<ActuatorModel> syncableIrrigationActuators(List<ActuatorModel> all) =>
+    all.where((a) {
+      if (!_isActiveActuator(a)) return false;
+      final t = a.actuatorType.toLowerCase();
+      return t.contains('pump') || t.contains('water');
+    }).toList();
 
 enum SyncProblemKind {
   noActuator,
@@ -89,15 +101,18 @@ enum SyncProblemKind {
     return (
       kind: SyncProblemKind.wrongZoneActuator,
       message: backendMessage,
-      hint: 'Chỉ đồng bộ được vào bơm/van đã gán cho chính Zone này.',
+      hint: 'Chỉ đồng bộ được vào máy bơm đã gán cho chính Zone này.',
     );
   }
-  if (m.contains('chưa có thiết bị van') || m.contains('actuator')) {
+  if (m.contains('chưa có máy bơm tưới') ||
+      m.contains('không phải máy bơm tưới') ||
+      m.contains('chưa có thiết bị van') ||
+      m.contains('actuator')) {
     return (
       kind: SyncProblemKind.noActuator,
       message: backendMessage,
       hint:
-          'Zone cần có bơm hoặc van tưới (do kỹ thuật viên lắp và gán vào Zone) trước khi đồng bộ.',
+          'Zone cần có máy bơm tưới (do kỹ thuật viên lắp và gán vào Zone) trước khi đồng bộ. Van không nhận lịch tưới đồng bộ.',
     );
   }
   if (m.contains('chưa có lịch tưới mẫu') ||

@@ -284,7 +284,7 @@ void main() {
 
   group('ZoneIrrigationPanel (lịch của hồ sơ gắn trên Zone)', () {
     testWidgets(
-      'hiển thị lịch của hồ sơ theo giai đoạn (giờ, phút, ml/gốc, tắt) và lịch đang áp dụng cho thiết bị',
+      'hiển thị lịch của hồ sơ theo giai đoạn (giờ, phút, phương thức, tắt) và lịch đang áp dụng cho thiết bị',
       (tester) async {
         _route(schedules: [_sched()]);
         await _pump(tester);
@@ -303,7 +303,7 @@ void main() {
         expect(find.textContaining('múi giờ Asia/Ho_Chi_Minh'), findsOneWidget);
         expect(
           find.textContaining(
-            'Tưới sáng · 06:00 · 8 phút · 200 ml/gốc · Nhỏ giọt',
+            'Tưới sáng · 06:00 · 8 phút · Nhỏ giọt',
           ),
           findsOneWidget,
         );

@@ -328,7 +328,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Khả năng mưa cao ($rainProb) - Kích hoạt quy tắc tự động hoãn tưới (BR-AUTOMATION-01)',
+                      'Khả năng mưa cao ($rainProb) — Hệ thống sẽ gửi cảnh báo khi bơm tưới chạy (không chặn tưới).',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

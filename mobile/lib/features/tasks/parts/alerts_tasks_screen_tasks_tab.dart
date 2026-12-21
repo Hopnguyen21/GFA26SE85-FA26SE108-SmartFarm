@@ -201,6 +201,75 @@ extension _AlertsTasksScreenTasksTab on AlertsTasksScreen {
                                       ],
                                     ),
                                   ),
+                                  ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth:
+                                          MediaQuery.of(context).size.width *
+                                          0.55,
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            (task.plantingSeasonName ?? '')
+                                                .trim()
+                                                .isNotEmpty
+                                            ? const Color(0xFFECFDF5)
+                                            : const Color(0xFFF1F5F9),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color:
+                                              (task.plantingSeasonName ?? '')
+                                                  .trim()
+                                                  .isNotEmpty
+                                              ? const Color(0xFFA7F3D0)
+                                              : const Color(0xFFE2E8F0),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.eco_outlined,
+                                            size: 12,
+                                            color:
+                                                (task.plantingSeasonName ?? '')
+                                                    .trim()
+                                                    .isNotEmpty
+                                                ? const Color(0xFF047857)
+                                                : const Color(0xFF64748B),
+                                          ),
+                                          const SizedBox(width: 3),
+                                          Flexible(
+                                            child: Text(
+                                              (task.plantingSeasonName ?? '')
+                                                      .trim()
+                                                      .isNotEmpty
+                                                  ? task.plantingSeasonName!
+                                                      .trim()
+                                                  : 'Việc chung của Zone',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color:
+                                                    (task.plantingSeasonName ??
+                                                            '')
+                                                        .trim()
+                                                        .isNotEmpty
+                                                    ? const Color(0xFF047857)
+                                                    : const Color(0xFF64748B),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                   Builder(
                                     builder: (context) {
                                       final due = dueLabel(task.dueAtUtc);
