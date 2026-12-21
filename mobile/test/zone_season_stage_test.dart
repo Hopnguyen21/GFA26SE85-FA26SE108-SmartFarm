@@ -72,12 +72,6 @@ Map<String, dynamic> _season(String status, {String stage = 'st1'}) => {
   'expectedEndDate': '2027-01-30',
 };
 
-final _stages = [
-  {'stageId': 'st2', 'name': 'Ra hoa', 'stageOrder': 2, 'durationDays': 30},
-  {'stageId': 'st1', 'name': 'Cây con', 'stageOrder': 1, 'durationDays': 20},
-  {'stageId': 'st3', 'name': 'Thu hoạch', 'stageOrder': 3, 'durationDays': 40},
-];
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -179,76 +173,20 @@ void main() {
   });
 
   testWidgets(
-    'Owner chuyển giai đoạn: gợi ý giai đoạn kế tiếp, PUT đúng API rồi tải lại',
+    'ZoneSeasonsSection không còn nút Chuyển giai đoạn thủ công cho Owner',
     (tester) async {
-      var current = 'st1';
-      handler = (r) async {
-        if (r.url.path == '/api/v1/planting-seasons') {
-          return utf8Json([_season('InProgress', stage: current)]);
-        }
-        if (r.url.path == '/api/v1/growth-profiles/p1/stages') {
-          return utf8Json(_stages);
-        }
-        if (r.method == 'PUT' &&
-            r.url.path == '/api/v1/zones/z1/planting-seasons/s1/stage') {
-          current = '${jsonDecode(r.body)['growthStageId']}';
-          return utf8Json(_season('InProgress', stage: current));
-        }
-        return utf8Json([]);
-      };
+      handler = (r) async => r.url.path == '/api/v1/planting-seasons'
+          ? utf8Json([_season('InProgress', stage: 'st1')])
+          : utf8Json([]);
       await _pump(tester);
 
       expect(find.text('Vụ Đông - Xuân 2026'), findsOneWidget);
       expect(find.text('Tiến độ thời gian'), findsOneWidget);
       expect(find.text('Cây con'), findsOneWidget);
-
-      await tester.tap(find.text('Chuyển giai đoạn'));
-      await tester.pumpAndSettle();
-      expect(find.text('1. Cây con (hiện tại)'), findsOneWidget);
-      expect(find.text('2. Ra hoa'), findsOneWidget);
-      expect(find.text('3. Thu hoạch'), findsOneWidget);
-
-      // Giai đoạn kế tiếp đã được chọn sẵn nên bấm lưu được ngay.
-      await tester.tap(find.widgetWithText(FilledButton, 'Chuyển giai đoạn'));
-      await tester.pumpAndSettle();
-
-      final put = calls.singleWhere((c) => c.method == 'PUT');
-      expect(put.url.path, '/api/v1/zones/z1/planting-seasons/s1/stage');
-      expect(jsonDecode(put.body), {'growthStageId': 'st2'});
-      expect(find.text('Ra hoa'), findsOneWidget, reason: 'đã tải lại vụ');
-      expect(find.text('Cây con'), findsNothing);
+      expect(find.text('Chuyển giai đoạn'), findsNothing);
       await _dispose(tester);
     },
   );
-
-  testWidgets('backend từ chối: giữ hộp thoại và hiện lý do', (tester) async {
-    handler = (r) async {
-      if (r.url.path == '/api/v1/planting-seasons') {
-        return utf8Json([_season('InProgress')]);
-      }
-      if (r.url.path == '/api/v1/growth-profiles/p1/stages') {
-        return utf8Json(_stages);
-      }
-      if (r.method == 'PUT') {
-        return utf8Json({'detail': 'Season is already in this stage.'}, 409);
-      }
-      return utf8Json([]);
-    };
-    await _pump(tester);
-    await tester.tap(find.text('Chuyển giai đoạn'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('3. Thu hoạch'));
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Chuyển giai đoạn'));
-    await tester.pumpAndSettle();
-
-    expect(jsonDecode(calls.singleWhere((c) => c.method == 'PUT').body), {
-      'growthStageId': 'st3',
-    });
-    expect(find.text('3. Thu hoạch'), findsOneWidget, reason: 'vẫn mở');
-    expect(find.textContaining('already in this stage'), findsOneWidget);
-    await _dispose(tester);
-  });
 
   testWidgets('vụ không đang chạy hoặc Farmer: không có nút chuyển giai đoạn', (
     tester,
@@ -305,7 +243,7 @@ void main() {
         );
         expect(find.text('Đang canh tác'), findsOneWidget);
         expect(find.text('Bắt đầu vụ'), findsNothing);
-        expect(find.text('Chuyển giai đoạn'), findsOneWidget);
+        expect(find.text('Chuyển giai đoạn'), findsNothing);
         await _dispose(tester);
       },
     );

@@ -15,6 +15,7 @@
         android:label="SmartFarm"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:networkSecurityConfig="${smartfarmNetworkSecurityConfig}"
         android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"

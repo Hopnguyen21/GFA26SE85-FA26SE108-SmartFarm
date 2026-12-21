@@ -604,7 +604,7 @@ class _ZoneProfileDetailPageState extends State<ZoneProfileDetailPage> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '"Hồ sơ" = lịch tưới đã lưu trong hồ sơ này (dùng để đồng bộ xuống thiết bị). "Lịch mẫu của cây" = chỉ để '
+                    '"Hồ sơ" = lịch tưới đã lưu trong hồ sơ này. "Lịch mẫu của cây" = chỉ để '
                     'tham khảo, không phải dữ liệu của hồ sơ. Đây là lịch khuyến nghị, khác với lịch điều khiển đang chạy trên thiết bị.',
                     style: TextStyle(
                       fontSize: 11,

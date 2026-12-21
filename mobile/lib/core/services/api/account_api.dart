@@ -109,7 +109,8 @@ abstract final class AccountApi {
   // Backend hỗ trợ đầy đủ các endpoint: POST /auth/forgot-password, POST /auth/reset-password, PUT /users/me/password
   static Never _throwPasswordError(http.Response? resp) {
     final code = resp?.statusCode;
-    if (code == 404 || code == 405 || code == 501) {
+    final bodyEmpty = resp == null || resp.bodyBytes.isEmpty;
+    if (code == 405 || code == 501 || (code == 404 && bodyEmpty)) {
       throw UnsupportedApiException('Máy chủ chưa hỗ trợ chức năng này.');
     }
     throw Exception(ApiService._apiErrorMessage(resp));

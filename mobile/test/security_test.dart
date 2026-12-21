@@ -120,6 +120,31 @@ void main() {
       );
     });
 
+    test('Release HTTP access requires opting in and the demo API origin', () {
+      const allowDemoHttpApi = bool.fromEnvironment('ALLOW_DEMO_HTTP_API');
+      const baseUrl = 'http://160.191.50.86';
+      final loginUri = Uri.parse('$baseUrl/api/v1/auth/login');
+      final allowed = allowDemoHttpApi
+          ? returnsNormally
+          : throwsA(isA<SecurityException>());
+
+      expect(
+        () => ApiService.validateAndNormalizeBaseUrl(baseUrl, isRelease: true),
+        allowed,
+      );
+      expect(
+        () => ApiService.assertSecureRequest(loginUri, isRelease: true),
+        allowed,
+      );
+      expect(
+        () => ApiService.assertSecureRequest(
+          loginUri.replace(port: 8080),
+          isRelease: true,
+        ),
+        throwsA(isA<SecurityException>()),
+      );
+    });
+
     test('Release mode rejects untrusted hosts even with HTTPS', () {
       expect(
         () => ApiService.validateAndNormalizeBaseUrl(

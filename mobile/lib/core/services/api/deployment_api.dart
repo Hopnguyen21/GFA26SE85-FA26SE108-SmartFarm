@@ -365,6 +365,21 @@ abstract final class DeploymentApi {
         .toList();
   }
 
+  /// Gán Gateway cho yêu cầu triển khai (`PUT /platform/deployment-requests/{id}/gateway`).
+  /// Gateway chưa gắn, hoặc đang phục vụ chính Zone của yêu cầu từ đợt trước, được chuyển sang yêu cầu này;
+  /// Gateway đang phục vụ Zone khác bị từ chối (409).
+  static Future<void> assignGatewayToDeploymentRequest(
+    String deploymentRequestId,
+    String gatewayId,
+  ) async {
+    ApiService._decodeOrThrow(
+      await ApiService._putWithAuth(
+        '${ApiService.baseUrl}/api/v1/platform/deployment-requests/$deploymentRequestId/gateway',
+        {'gatewayId': gatewayId},
+      ),
+    );
+  }
+
   static Future<IotDevice> assignDeviceToZone(
     String zoneId,
     String deviceId, {

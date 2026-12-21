@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../../core/models/models.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/utils/crop_emoji.dart';
 import '../../../core/utils/export_utils.dart';
-import '../../../core/utils/profile_name.dart';
 import '../../../core/utils/user_error.dart';
+import '../../zones/widgets/season_activity_sheet.dart';
 
 /// Modal BottomSheet hiển thị báo cáo tóm tắt mùa vụ của một Phân khu (Zone).
 /// Gọi GET /api/v1/zones/{zoneId}/report/season-summary
@@ -51,6 +52,9 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
   bool _exporting = false;
   String? _error;
   Map<String, dynamic>? _data;
+  Map<String, dynamic>? _seasonMeta;
+  List<TaskModel> _tasks = const [];
+  List<Map<String, dynamic>> _harvestEntries = const [];
 
   @override
   void initState() {
@@ -69,7 +73,72 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
         seasonId: widget.seasonId,
       );
       if (!mounted) return;
-      setState(() => _data = res);
+      final resolvedSeasonId = '${res['seasonId'] ?? widget.seasonId ?? ''}'
+          .trim();
+      final resolvedFarmId = '${res['farmId'] ?? ''}'.trim();
+
+      // Tải thêm dữ liệu thật song song (không chặn báo cáo chính nếu 1 nguồn lỗi).
+      final metaFuture = CropApi.getPlantingSeasons(zoneId: widget.zoneId)
+          .then<Map<String, dynamic>?>((list) {
+            for (final s in list) {
+              final sid = '${s['seasonId'] ?? s['plantingSeasonId'] ?? ''}'
+                  .trim();
+              if (sid.isNotEmpty &&
+                  sid.toLowerCase() == resolvedSeasonId.toLowerCase()) {
+                return s;
+              }
+            }
+            return null;
+          })
+          .catchError((_) => null);
+
+      final tasksFuture =
+          (resolvedFarmId.isNotEmpty && resolvedSeasonId.isNotEmpty)
+          ? TaskApi.getTasks(resolvedFarmId, plantingSeasonId: resolvedSeasonId)
+                .then(
+                  (list) => list
+                      .where(
+                        (t) =>
+                            t.zoneId == null ||
+                            t.zoneId!.isEmpty ||
+                            t.zoneId!.toLowerCase() ==
+                                widget.zoneId.toLowerCase(),
+                      )
+                      .toList(),
+                )
+                .catchError((_) => const <TaskModel>[])
+          : Future.value(const <TaskModel>[]);
+
+      final harvestFuture = resolvedSeasonId.isNotEmpty
+          ? CropApi.getSeasonActivity(
+                  widget.zoneId,
+                  resolvedSeasonId,
+                  category: 'Harvest',
+                  limit: 50,
+                )
+                .then((act) {
+                  final raw = act['entries'];
+                  if (raw is! List) return const <Map<String, dynamic>>[];
+                  return raw
+                      .whereType<Map>()
+                      .map((e) => Map<String, dynamic>.from(e))
+                      .toList();
+                })
+                .catchError((_) => const <Map<String, dynamic>>[])
+          : Future.value(const <Map<String, dynamic>>[]);
+
+      final extras = await Future.wait<Object?>([
+        metaFuture,
+        tasksFuture,
+        harvestFuture,
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _data = res;
+        _seasonMeta = extras[0] as Map<String, dynamic>?;
+        _tasks = extras[1] as List<TaskModel>;
+        _harvestEntries = extras[2] as List<Map<String, dynamic>>;
+      });
     } catch (e) {
       if (!mounted) return;
       final msg = userFacingError(e);
@@ -207,7 +276,35 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
                       ],
                     ),
                   ),
-                  if (_data != null)
+                  if (_data != null) ...[
+                    if ((widget.seasonId ??
+                            _data?['seasonId']?.toString() ??
+                            _data?['plantingSeasonId']?.toString() ??
+                            '')
+                        .isNotEmpty)
+                      IconButton(
+                        icon: const Icon(
+                          Icons.history_edu_rounded,
+                          color: Color(0xFF047857),
+                        ),
+                        tooltip: 'Nhật ký hoạt động vụ này',
+                        onPressed: () {
+                          final sid =
+                              widget.seasonId ??
+                              _data?['seasonId']?.toString() ??
+                              _data?['plantingSeasonId']?.toString() ??
+                              '';
+                          if (sid.isEmpty) return;
+                          showSeasonActivitySheet(
+                            context,
+                            zoneId: widget.zoneId,
+                            zoneName: widget.zoneName,
+                            seasonId: sid,
+                            seasonName:
+                                '${_data?['seasonName'] ?? widget.zoneName}',
+                          );
+                        },
+                      ),
                     IconButton(
                       icon: _exporting
                           ? const SizedBox(
@@ -225,6 +322,7 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
                       tooltip: 'Xuất Excel vụ này',
                       onPressed: _exporting ? null : _exportExcel,
                     ),
+                  ],
                   IconButton(
                     tooltip: 'Đóng',
                     icon: const Icon(Icons.close, color: Color(0xFF64748B)),
@@ -285,24 +383,87 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
 
   Widget _buildReportContent(ScrollController scrollController) {
     final d = _data!;
+    final seasonId = '${d['seasonId'] ?? widget.seasonId ?? ''}'.trim();
     final seasonName = '${d['seasonName'] ?? '—'}';
     final cropName = displayCropName(
       '${d['cropName'] ?? widget.cropLabel ?? 'Cây trồng'}',
     );
     final varietyName = d['varietyName'] as String?;
     final growthStageName = displayStageName('${d['growthStageName'] ?? '—'}');
+    final profileName = displayProfileNameOrNull(
+      _seasonMeta?['growthProfileName']?.toString(),
+      zoneName: widget.zoneName,
+    );
     final status = '${d['status'] ?? '—'}';
-    final startDate = _fmtDate(d['startDate']);
-    final endDate = _fmtDate(d['endDate']);
+    final startDateRaw = d['startDate'];
+    final endDateRaw = d['endDate'];
+    final expectedEndRaw = _seasonMeta?['expectedEndDate'];
+    final startDate = _fmtDate(startDateRaw);
+    final endDate = _fmtDate(endDateRaw ?? expectedEndRaw);
+    final hasActualEnd = endDateRaw != null && '$endDateRaw'.trim().isNotEmpty;
     final actualYieldKg = d['actualYieldKg'] as num?;
     final previousYieldKg = d['previousYieldKg'] as num?;
-    final waterLiters = (d['waterLiters'] as num?)?.toDouble() ?? 0.0;
-    final electricityKWh = (d['electricityKWh'] as num?)?.toDouble() ?? 0.0;
-    final materialIssued =
-        (d['materialIssuedQuantity'] as num?)?.toDouble() ?? 0.0;
     final alertCount = (d['alertCount'] as num?)?.toInt() ?? 0;
     final cmdCount =
         (d['acknowledgedIrrigationCommandCount'] as num?)?.toInt() ?? 0;
+
+    // Tính tiến độ thời gian canh tác (dựa trên ngày bắt đầu & dự kiến / thực tế kết thúc).
+    final parsedStart = DateTime.tryParse('$startDateRaw');
+    final parsedEnd = DateTime.tryParse('${endDateRaw ?? expectedEndRaw}');
+    int? elapsedDays;
+    int? totalCycleDays;
+    if (parsedStart != null) {
+      final startDay = DateTime.utc(
+        parsedStart.year,
+        parsedStart.month,
+        parsedStart.day,
+      );
+      final now = DateTime.now();
+      final refDay = hasActualEnd && parsedEnd != null
+          ? DateTime.utc(parsedEnd.year, parsedEnd.month, parsedEnd.day)
+          : DateTime.utc(now.year, now.month, now.day);
+      elapsedDays = (refDay.difference(startDay).inDays + 1).clamp(1, 9999);
+      if (parsedEnd != null) {
+        final endDay = DateTime.utc(
+          parsedEnd.year,
+          parsedEnd.month,
+          parsedEnd.day,
+        );
+        final span = endDay.difference(startDay).inDays + 1;
+        if (span > 0) {
+          totalCycleDays = span;
+          if (elapsedDays > totalCycleDays) elapsedDays = totalCycleDays;
+        }
+      }
+    }
+
+    // Tổng hợp công việc thật trong vụ.
+    final nowUtc = DateTime.now().toUtc();
+    var doneTasks = 0;
+    var inProgressTasks = 0;
+    var overdueTasks = 0;
+    var pendingTasks = 0;
+    for (final t in _tasks) {
+      final st = t.status.toLowerCase();
+      final isDoneTask =
+          t.isCompleted || st == 'completed' || st == 'approved';
+      if (isDoneTask) {
+        doneTasks++;
+      } else if (st == 'overdue' ||
+          (t.dueAtUtc != null && t.dueAtUtc!.isBefore(nowUtc))) {
+        overdueTasks++;
+      } else if (st == 'inprogress' || st == 'accepted') {
+        inProgressTasks++;
+      } else {
+        pendingTasks++;
+      }
+    }
+    final totalTasks = _tasks.length;
+    final taskCompletionPct = totalTasks > 0
+        ? ((doneTasks * 100) / totalTasks).round()
+        : 0;
+
+    final harvestCount = _harvestEntries.length;
 
     final isDone = status == 'Completed';
     final statusVi = switch (status.toLowerCase()) {
@@ -423,18 +584,76 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        'Giai đoạn hiện tại: $growthStageName',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Giai đoạn hiện tại: $growthStageName',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (profileName != null && profileName.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              'Hồ sơ: $profileName',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFFD1FAE5),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
+              if (elapsedDays != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      totalCycleDays != null
+                          ? 'Tiến độ chu kỳ: Ngày $elapsedDays / $totalCycleDays'
+                          : 'Thời gian đã canh tác: $elapsedDays ngày',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFFD1FAE5),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (totalCycleDays != null)
+                      Text(
+                        '${((elapsedDays / totalCycleDays) * 100).round().clamp(0, 100)}%',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                  ],
+                ),
+                if (totalCycleDays != null) ...[
+                  const SizedBox(height: 5),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: (elapsedDays / totalCycleDays).clamp(0.0, 1.0),
+                      minHeight: 5,
+                      backgroundColor: Colors.white.withValues(alpha: 0.2),
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        Color(0xFFA7F3D0),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
               const SizedBox(height: 8),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -444,7 +663,7 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
                     style: const TextStyle(fontSize: 11, color: Colors.white70),
                   ),
                   Text(
-                    'Kết thúc: $endDate',
+                    '${hasActualEnd ? 'Kết thúc' : 'Dự kiến'}: $endDate',
                     style: const TextStyle(fontSize: 11, color: Colors.white70),
                   ),
                 ],
@@ -455,9 +674,9 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
 
         const SizedBox(height: 18),
 
-        // Card 2: Tài nguyên & Vận hành trong vụ
+        // Card 2: Vận hành trong vụ (2x2 chỉ số thật)
         const Text(
-          'TÀI NGUYÊN & VẬN HÀNH TRONG VỤ',
+          'VẬN HÀNH TRONG VỤ',
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w800,
@@ -470,38 +689,12 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
           children: [
             Expanded(
               child: _statTile(
-                title: 'Nước tưới tiêu thụ',
-                value: '${waterLiters.toStringAsFixed(1)} L',
-                subtitle: '$cmdCount lệnh tưới hoàn thành',
+                title: 'Lượt tưới hoàn thành',
+                value: '$cmdCount lượt',
+                subtitle: 'Đã xác nhận qua IoT',
                 icon: Icons.water_drop_rounded,
                 color: const Color(0xFF0284C7),
                 bgTint: const Color(0xFFF0F9FF),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _statTile(
-                title: 'Điện năng tiêu thụ',
-                value: '${electricityKWh.toStringAsFixed(2)} kWh',
-                subtitle: 'Máy bơm & van điện',
-                icon: Icons.bolt_rounded,
-                color: const Color(0xFFD97706),
-                bgTint: const Color(0xFFFFFBEB),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _statTile(
-                title: 'Vật tư đã xuất kho',
-                value: '${materialIssued.toStringAsFixed(1)} kg/L',
-                subtitle: 'Phân bón & chế phẩm',
-                icon: Icons.inventory_2_rounded,
-                color: const Color(0xFF0F766E),
-                bgTint: const Color(0xFFF0FDF4),
               ),
             ),
             const SizedBox(width: 10),
@@ -521,6 +714,124 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
             ),
           ],
         ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _statTile(
+                title: 'Công việc trong vụ',
+                value: totalTasks > 0 ? '$doneTasks / $totalTasks' : '0',
+                subtitle: totalTasks > 0
+                    ? 'Hoàn thành $taskCompletionPct%'
+                    : 'Chưa có công việc',
+                icon: Icons.assignment_turned_in_rounded,
+                color: const Color(0xFF4F46E5),
+                bgTint: const Color(0xFFEEF2FF),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _statTile(
+                title: 'Đợt thu hoạch',
+                value: '$harvestCount đợt',
+                subtitle: harvestCount > 0
+                    ? 'Đã ghi nhận trong vụ'
+                    : 'Chưa ghi nhận đợt nào',
+                icon: Icons.agriculture_rounded,
+                color: const Color(0xFF047857),
+                bgTint: const Color(0xFFECFDF5),
+              ),
+            ),
+          ],
+        ),
+
+        if (totalTasks > 0) ...[
+          const SizedBox(height: 18),
+          const Text(
+            'TIẾN ĐỘ CÔNG VIỆC TRONG VỤ',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF64748B),
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Đã hoàn thành $doneTasks/$totalTasks công việc',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    Text(
+                      '$taskCompletionPct%',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF047857),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: (doneTasks / totalTasks).clamp(0.0, 1.0),
+                    minHeight: 7,
+                    backgroundColor: const Color(0xFFE2E8F0),
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      Color(0xFF047857),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _miniChip(
+                      'Đã xong: $doneTasks',
+                      const Color(0xFF047857),
+                      const Color(0xFFECFDF5),
+                    ),
+                    _miniChip(
+                      'Đang làm: $inProgressTasks',
+                      const Color(0xFF0284C7),
+                      const Color(0xFFF0F9FF),
+                    ),
+                    _miniChip(
+                      'Chờ nhận: $pendingTasks',
+                      const Color(0xFF64748B),
+                      const Color(0xFFF1F5F9),
+                    ),
+                    if (overdueTasks > 0)
+                      _miniChip(
+                        'Quá hạn: $overdueTasks',
+                        const Color(0xFFDC2626),
+                        const Color(0xFFFEF2F2),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
 
         const SizedBox(height: 18),
 
@@ -567,7 +878,7 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
                   Text(
                     actualYieldKg != null
                         ? _fmtKg(actualYieldKg)
-                        : (isDone ? 'Chưa ghi nhận' : 'Đang nuôi trái'),
+                        : (isDone ? 'Chưa ghi nhận' : 'Chưa thu hoạch'),
                     style: TextStyle(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w800,
@@ -666,7 +977,91 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
           ),
         ),
 
-        const SizedBox(height: 22),
+        if (_harvestEntries.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Các đợt thu hoạch gần đây',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    Text(
+                      '$harvestCount đợt',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF047857),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                for (var i = 0; i < _harvestEntries.length && i < 5; i++) ...[
+                  if (i > 0)
+                    const Divider(height: 12, color: Color(0xFFF1F5F9)),
+                  _harvestRow(_harvestEntries[i]),
+                ],
+                if (_harvestEntries.length > 5) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Và ${_harvestEntries.length - 5} đợt khác trong nhật ký hoạt động.',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+
+        const SizedBox(height: 18),
+
+        if (seasonId.isNotEmpty) ...[
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => showSeasonActivitySheet(
+                context,
+                zoneId: widget.zoneId,
+                zoneName: widget.zoneName,
+                seasonId: seasonId,
+                seasonName: seasonName,
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF047857),
+                side: const BorderSide(color: Color(0xFFA7F3D0)),
+                backgroundColor: const Color(0xFFF0FDF4),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              icon: const Icon(Icons.history_edu_rounded, size: 18),
+              label: const Text(
+                'Xem nhật ký hoạt động đầy đủ',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
 
         // Nút xuất Excel vụ này
         SizedBox(
@@ -700,6 +1095,80 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
             ),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _miniChip(String label, Color color, Color bg) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+    decoration: BoxDecoration(
+      color: bg,
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: color.withValues(alpha: 0.25)),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        color: color,
+      ),
+    ),
+  );
+
+  Widget _harvestRow(Map<String, dynamic> entry) {
+    final title = '${entry['title'] ?? 'Đợt thu hoạch'}'.trim();
+    final actor = '${entry['actorName'] ?? ''}'.trim();
+    final dateStr = _fmtDate(entry['occurredAtUtc'] ?? entry['occurredAt']);
+    final qty = entry['quantity'];
+    final qtyNum = qty is num ? qty : num.tryParse('${qty ?? ''}');
+    final unit = '${entry['unit'] ?? 'kg'}'.trim();
+    final meta = [
+      if (dateStr != '—') dateStr,
+      if (actor.isNotEmpty) actor,
+    ].join(' · ');
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title.isNotEmpty ? title : 'Đợt thu hoạch',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              if (meta.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  meta,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (qtyNum != null) ...[
+          const SizedBox(width: 8),
+          Text(
+            unit.toLowerCase() == 'kg' ? _fmtKg(qtyNum) : '$qtyNum $unit',
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF047857),
+            ),
+          ),
+        ],
       ],
     );
   }

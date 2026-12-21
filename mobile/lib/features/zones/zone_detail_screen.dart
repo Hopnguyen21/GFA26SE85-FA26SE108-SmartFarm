@@ -247,7 +247,11 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
     }
     final zone = live;
     final zoneActuators = provider.actuators
-        .where((a) => a.zoneId.toLowerCase() == zone.zoneId.toLowerCase())
+        .where(
+          (a) =>
+              a.zoneId.toLowerCase() == zone.zoneId.toLowerCase() &&
+              a.status.toUpperCase() != 'DECOMMISSIONED',
+        )
         .toList();
     final isOwner = provider.currentRole == 'OWNER';
 

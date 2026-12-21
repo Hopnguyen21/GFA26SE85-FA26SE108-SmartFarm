@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/models/models.dart';
 import '../../core/providers/farm_provider.dart';
 import '../../core/utils/due_label.dart';
+import '../../core/utils/task_types.dart';
 import 'widgets/task_actions.dart';
 import 'widgets/task_auto_refresh.dart';
 
@@ -139,6 +140,61 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           Text(
             subtitle,
             style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
+          ),
+          if (task.taskType != 'Other') ...[
+            const SizedBox(height: 6),
+            Text(
+              'Loại công việc: ${farmTaskTypeLabels[task.taskType] ?? task.taskType}',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF047857),
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: (task.plantingSeasonName ?? '').trim().isNotEmpty
+                  ? const Color(0xFFECFDF5)
+                  : const Color(0xFFF1F5F9),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: (task.plantingSeasonName ?? '').trim().isNotEmpty
+                    ? const Color(0xFFA7F3D0)
+                    : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.eco_outlined,
+                  size: 13,
+                  color: (task.plantingSeasonName ?? '').trim().isNotEmpty
+                      ? const Color(0xFF047857)
+                      : const Color(0xFF64748B),
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    (task.plantingSeasonName ?? '').trim().isNotEmpty
+                        ? 'Mùa vụ: ${task.plantingSeasonName!.trim()}'
+                        : 'Việc chung của Zone',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: (task.plantingSeasonName ?? '').trim().isNotEmpty
+                          ? const Color(0xFF047857)
+                          : const Color(0xFF64748B),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           if ((task.description ?? '').isNotEmpty) ...[
             const SizedBox(height: 8),

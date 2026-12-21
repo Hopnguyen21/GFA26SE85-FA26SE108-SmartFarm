@@ -84,6 +84,9 @@ class SeasonIrrigationCalendar {
   final String? updatedAtUtc;
   final List<SeasonDay> days;
 
+  /// Lịch tưới tự động của Zone tự đổi theo kế hoạch của từng ngày (bật khi Owner đồng bộ theo kế hoạch vụ).
+  final bool autoSyncEnabled;
+
   const SeasonIrrigationCalendar({
     required this.seasonId,
     required this.zoneId,
@@ -101,6 +104,7 @@ class SeasonIrrigationCalendar {
     required this.isEditable,
     required this.updatedAtUtc,
     required this.days,
+    this.autoSyncEnabled = false,
   });
 
   bool get isStale => status == 'Stale';
@@ -158,6 +162,7 @@ class SeasonIrrigationCalendar {
           for (final d in jsonList(jsonField(j, 'days')))
             if (d is Map) SeasonDay.fromJson(Map<String, dynamic>.from(d)),
         ],
+        autoSyncEnabled: jsonField(j, 'autoSyncEnabled') == true,
       );
 }
 

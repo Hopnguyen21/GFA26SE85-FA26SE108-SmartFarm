@@ -20,6 +20,9 @@ class ScheduleModel {
   final String cronExpression;
   final bool enableRainDelay;
   final double rainThresholdPercent;
+  final String? plantingSeasonId;
+  final String? plantingSeasonName;
+  final String? timeZone;
 
   ScheduleModel({
     required this.scheduleId,
@@ -38,6 +41,9 @@ class ScheduleModel {
     this.cronExpression = '',
     this.enableRainDelay = true,
     this.rainThresholdPercent = 70.0,
+    this.plantingSeasonId,
+    this.plantingSeasonName,
+    this.timeZone,
   });
 
   factory ScheduleModel.fromJson(
@@ -91,10 +97,17 @@ class ScheduleModel {
       cronExpression: json['cronExpression']?.toString() ?? '',
       enableRainDelay: rainDelay,
       rainThresholdPercent: rainThreshold,
+      plantingSeasonId: json['plantingSeasonId']?.toString(),
+      plantingSeasonName: json['plantingSeasonName']?.toString(),
+      timeZone: json['timeZone']?.toString(),
     );
   }
 
-  ScheduleModel copyWith({String? zoneName, String? actuatorName}) =>
+  ScheduleModel copyWith({
+    String? zoneName,
+    String? actuatorName,
+    String? plantingSeasonName,
+  }) =>
       ScheduleModel(
         scheduleId: scheduleId,
         zoneId: zoneId,
@@ -112,7 +125,134 @@ class ScheduleModel {
         cronExpression: cronExpression,
         enableRainDelay: enableRainDelay,
         rainThresholdPercent: rainThresholdPercent,
+        plantingSeasonId: plantingSeasonId,
+        plantingSeasonName: plantingSeasonName ?? this.plantingSeasonName,
+        timeZone: timeZone,
       );
+}
+
+/// Một lượt thực thi tưới thực tế gắn với mùa vụ (`SeasonIrrigationRunView`).
+class SeasonIrrigationRunModel {
+  final String commandId;
+  final String actuatorId;
+  final String actuatorType;
+  final int relayChannel;
+  final String triggerSource;
+  final DateTime? scheduledAtUtc;
+  final DateTime? queuedAtUtc;
+  final DateTime? confirmedStartedAtUtc;
+  final DateTime? confirmedStoppedAtUtc;
+  final int durationSeconds;
+  final String status;
+  final String? errorCode;
+  final String? errorMessage;
+
+  const SeasonIrrigationRunModel({
+    required this.commandId,
+    required this.actuatorId,
+    required this.actuatorType,
+    required this.relayChannel,
+    required this.triggerSource,
+    this.scheduledAtUtc,
+    this.queuedAtUtc,
+    this.confirmedStartedAtUtc,
+    this.confirmedStoppedAtUtc,
+    required this.durationSeconds,
+    required this.status,
+    this.errorCode,
+    this.errorMessage,
+  });
+
+  factory SeasonIrrigationRunModel.fromJson(Map<String, dynamic> json) {
+    DateTime? parseUtc(Object? v) {
+      final s = v?.toString().trim();
+      if (s == null || s.isEmpty) return null;
+      return DateTime.tryParse(s)?.toUtc();
+    }
+
+    return SeasonIrrigationRunModel(
+      commandId: json['commandId']?.toString() ?? '',
+      actuatorId: json['actuatorId']?.toString() ?? '',
+      actuatorType: json['actuatorType']?.toString() ?? '',
+      relayChannel: (json['relayChannel'] as num?)?.toInt() ?? 0,
+      triggerSource: json['triggerSource']?.toString() ?? 'Manual',
+      scheduledAtUtc: parseUtc(json['scheduledAtUtc']),
+      queuedAtUtc: parseUtc(json['queuedAtUtc']),
+      confirmedStartedAtUtc: parseUtc(json['confirmedStartedAtUtc']),
+      confirmedStoppedAtUtc: parseUtc(json['confirmedStoppedAtUtc']),
+      durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 0,
+      status: json['status']?.toString() ?? 'Pending',
+      errorCode: json['errorCode']?.toString(),
+      errorMessage: json['errorMessage']?.toString(),
+    );
+  }
+
+  /// Thời lượng chạy thực tế (giây) tính từ hai mốc xác nhận thật của thiết bị.
+  int? get actualDurationSeconds {
+    final start = confirmedStartedAtUtc;
+    final stop = confirmedStoppedAtUtc;
+    if (start == null || stop == null) return null;
+    final diff = stop.difference(start).inSeconds;
+    return diff >= 0 ? diff : null;
+  }
+
+  String get sourceLabel => switch (triggerSource) {
+    'Schedule' => 'Theo lịch',
+    'AutoRule' => 'Luật tự động',
+    'AI_APPROVED' => 'AI duyệt',
+    _ => 'Thủ công',
+  };
+
+  String get deviceLabel => switch (actuatorType) {
+    'IrrigationPump' => 'Bơm tưới',
+    'MistSprayer' => 'Phun sương',
+    'SolenoidValve' => 'Van điện từ',
+    _ => actuatorType.isNotEmpty ? actuatorType : 'Thiết bị tưới',
+  };
+
+  String get statusLabel {
+    if (errorCode == 'SCHEDULE_MISSED') return 'Bỏ lỡ';
+    if (errorCode == 'SCHEDULE_SKIPPED') return 'Bỏ qua';
+    if (confirmedStoppedAtUtc != null) return 'Đã xác nhận dừng';
+    if (status == 'Acknowledged' && confirmedStartedAtUtc != null) {
+      return 'Đã xác nhận bật';
+    }
+    return switch (status) {
+      'Pending' => 'Đang chờ gửi',
+      'Sent' => 'Đã gửi, chờ thiết bị',
+      'Acknowledged' => 'Thiết bị đã phản hồi',
+      'Failed' => 'Lỗi',
+      'TimedOut' => 'Hết thời gian chờ',
+      'Cancelled' => 'Đã hủy',
+      _ => status,
+    };
+  }
+}
+
+/// Lịch sử các lần tưới của một mùa vụ (`SeasonIrrigationHistoryView`).
+class SeasonIrrigationHistoryModel {
+  final String plantingSeasonId;
+  final String timeZone;
+  final List<SeasonIrrigationRunModel> runs;
+
+  const SeasonIrrigationHistoryModel({
+    required this.plantingSeasonId,
+    required this.timeZone,
+    required this.runs,
+  });
+
+  factory SeasonIrrigationHistoryModel.fromJson(Map<String, dynamic> json) {
+    final rawRuns = json['runs'] as List<dynamic>? ?? const [];
+    return SeasonIrrigationHistoryModel(
+      plantingSeasonId: json['plantingSeasonId']?.toString() ?? '',
+      timeZone: json['timeZone']?.toString() ?? 'Asia/Ho_Chi_Minh',
+      runs: [
+        for (final item in rawRuns)
+          if (item is Map)
+            SeasonIrrigationRunModel.fromJson(Map<String, dynamic>.from(item)),
+      ],
+    );
+  }
 }
 
 class AutomationRuleModel {

@@ -120,7 +120,10 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                         child: InkWell(
                           onTap: () {
                             AppHaptics.selection();
-                            _rebuild(() => _filter = f);
+                            _rebuild(() {
+                              _filter = f;
+                              _taskPage = 1;
+                            });
                           },
                           borderRadius: BorderRadius.circular(9),
                           child: AnimatedContainer(
@@ -203,8 +206,26 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                 ],
               ),
             )
-          else
-            for (final t in shown) _taskCard(provider, t),
+          else ...() {
+            final totalPages =
+                (shown.length + _FarmerDashboardScreenState._taskPageSize - 1) ~/
+                _FarmerDashboardScreenState._taskPageSize;
+            final safePage = _taskPage.clamp(1, totalPages);
+            final start = (safePage - 1) * _FarmerDashboardScreenState._taskPageSize;
+            final end = (start + _FarmerDashboardScreenState._taskPageSize)
+                .clamp(0, shown.length);
+            final paged = shown.sublist(start, end);
+            return [
+              for (final t in paged) _taskCard(provider, t),
+              ListPaginationBar(
+                page: safePage,
+                pageSize: _FarmerDashboardScreenState._taskPageSize,
+                totalItems: shown.length,
+                itemLabel: 'công việc',
+                onPageChanged: (p) => _rebuild(() => _taskPage = p),
+              ),
+            ];
+          }(),
         ],
       ),
     );
@@ -223,7 +244,7 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
       DueTone.soon => (const Color(0xFFE0F2FE), const Color(0xFF075985)),
       _ => (const Color(0xFFF1F5F9), const Color(0xFF475569)),
     };
-    final canComplete = status == 'InProgress' || status == 'Overdue';
+    final canComplete = status == 'InProgress';
     final showProgress = [
       'Accepted',
       'InProgress',
@@ -312,6 +333,55 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                     ),
                   ),
                 ],
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 220),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (t.plantingSeasonName ?? '').isNotEmpty
+                        ? const Color(0xFFECFDF5)
+                        : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: (t.plantingSeasonName ?? '').isNotEmpty
+                          ? const Color(0xFFA7F3D0)
+                          : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.eco_outlined,
+                        size: 12,
+                        color: (t.plantingSeasonName ?? '').isNotEmpty
+                            ? const Color(0xFF047857)
+                            : const Color(0xFF64748B),
+                      ),
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          (t.plantingSeasonName ?? '').isNotEmpty
+                              ? 'Vụ: ${t.plantingSeasonName}'
+                              : 'Việc chung của Zone',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: (t.plantingSeasonName ?? '').isNotEmpty
+                                ? const Color(0xFF047857)
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
               if (t.createdAtUtc != null)
                 Text(
@@ -439,12 +509,14 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                   color: Color(0xFF047857),
                 ),
                 const SizedBox(width: 4),
-                Text(
-                  'Ảnh báo cáo thực địa (${mine.imageUrls.length} ảnh):',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF047857),
+                Expanded(
+                  child: Text(
+                    'Ảnh báo cáo thực địa (${mine.imageUrls.length} ảnh):',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF047857),
+                    ),
                   ),
                 ),
               ],
@@ -533,13 +605,28 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                 ),
               if (status == 'Pending') ...[
                 FilledButton.icon(
-                  onPressed: () => _quickAction(provider, t, 'Accept'),
+                  onPressed: _actingTaskId == t.taskId
+                      ? null
+                      : () => _quickAction(provider, t, 'Accept'),
                   style: _btn(bg: const Color(0xFF0284C7)),
-                  icon: const Icon(Icons.check_circle_outline, size: 14),
-                  label: const Text('Nhận việc'),
+                  icon: _actingTaskId == t.taskId
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.check_circle_outline, size: 14),
+                  label: Text(
+                    _actingTaskId == t.taskId ? 'Đang xử lý...' : 'Nhận việc',
+                  ),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () => _declineDialog(provider, t),
+                  onPressed: _actingTaskId == t.taskId
+                      ? null
+                      : () => _declineDialog(provider, t),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: const Color(0xFFDC2626),
                     minimumSize: const Size(0, 44),
@@ -557,13 +644,28 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
               ],
               if (status == 'Accepted') ...[
                 FilledButton.icon(
-                  onPressed: () => _quickAction(provider, t, 'Start'),
+                  onPressed: _actingTaskId == t.taskId
+                      ? null
+                      : () => _quickAction(provider, t, 'Start'),
                   style: _btn(bg: _kGreen),
-                  icon: const Icon(Icons.play_arrow, size: 15),
-                  label: const Text('Bắt đầu làm'),
+                  icon: _actingTaskId == t.taskId
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.play_arrow, size: 15),
+                  label: Text(
+                    _actingTaskId == t.taskId ? 'Đang xử lý...' : 'Bắt đầu làm',
+                  ),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () => _failDialog(provider, t),
+                  onPressed: _actingTaskId == t.taskId
+                      ? null
+                      : () => _failDialog(provider, t),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: const Color(0xFFDC2626),
                     minimumSize: const Size(0, 44),
@@ -581,7 +683,9 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
               ],
               if (canComplete) ...[
                 OutlinedButton.icon(
-                  onPressed: () => _progressDialog(provider, t),
+                  onPressed: _actingTaskId == t.taskId
+                      ? null
+                      : () => _progressDialog(provider, t),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: const Color(0xFF0F766E),
                     minimumSize: const Size(0, 44),
@@ -597,13 +701,17 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                   ),
                 ),
                 FilledButton.icon(
-                  onPressed: () => _completeDialog(provider, t),
+                  onPressed: _actingTaskId == t.taskId
+                      ? null
+                      : () => _completeDialog(provider, t),
                   style: _btn(bg: const Color(0xFF047857)),
                   icon: const Icon(Icons.send, size: 13),
                   label: const Text('Nộp kết quả'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () => _failDialog(provider, t),
+                  onPressed: _actingTaskId == t.taskId
+                      ? null
+                      : () => _failDialog(provider, t),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: const Color(0xFFDC2626),
                     minimumSize: const Size(0, 44),
@@ -619,7 +727,40 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                   ),
                 ),
               ],
-              TextButton(
+              if (status == 'Overdue')
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFFECACA)),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.hourglass_bottom_rounded,
+                        size: 14,
+                        color: Color(0xFFDC2626),
+                      ),
+                      SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          'Chờ chủ trang trại gia hạn để tiếp tục',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFFB91C1C),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              TextButton.icon(
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -630,8 +771,10 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
                   minimumSize: const Size(0, 44),
                   foregroundColor: const Color(0xFF475569),
                 ),
-                child: const Text(
-                  'Chi tiết ➔',
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(Icons.chevron_right_rounded, size: 16),
+                label: const Text(
+                  'Chi tiết',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                 ),
               ),
@@ -667,23 +810,30 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
     TaskModel t,
     String action,
   ) async {
-    final error = await provider.performTaskAction(t.taskId, action);
-    if (!mounted) return;
-    _rebuild(
-      () => _feedback = error == null
-          ? (
-              ok: true,
-              message: action == 'Accept'
-                  ? 'Đã nhận việc thành công!'
-                  : 'Đã bắt đầu công việc!',
-            )
-          : (ok: false, message: error),
-    );
+    if (_actingTaskId == t.taskId) return;
+    _rebuild(() => _actingTaskId = t.taskId);
+    try {
+      final error = await provider.performTaskAction(t.taskId, action);
+      if (!mounted) return;
+      _rebuild(
+        () => _feedback = error == null
+            ? (
+                ok: true,
+                message: action == 'Accept'
+                    ? 'Đã nhận việc thành công!'
+                    : 'Đã bắt đầu công việc!',
+              )
+            : (ok: false, message: error),
+      );
+    } finally {
+      if (mounted) _rebuild(() => _actingTaskId = null);
+    }
   }
 
   Future<void> _declineDialog(FarmProvider provider, TaskModel t) async {
     final submitted = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => _DeclineTaskDialog(task: t, provider: provider),
     );
     if (submitted == true && mounted) {
@@ -696,6 +846,7 @@ extension _FarmerDashboardTasks on _FarmerDashboardScreenState {
   Future<void> _failDialog(FarmProvider provider, TaskModel t) async {
     final submitted = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => _FailTaskDialog(task: t, provider: provider),
     );
     if (submitted == true && mounted) {
@@ -790,56 +941,73 @@ class _DeclineTaskDialogState extends State<_DeclineTaskDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text(
-        'Từ Chối Nhận Việc',
-        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.task.title,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+    return PopScope(
+      canPop: !_submitting,
+      child: AlertDialog(
+        title: const Text(
+          'Từ Chối Nhận Việc',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.task.title,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Lý do từ chối (không bắt buộc):',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 4),
+              TextField(
+                controller: _ctrl,
+                enabled: !_submitting,
+                maxLines: 2,
+                onChanged: (_) {
+                  if (_localError != null) setState(() => _localError = null);
+                },
+                decoration: const InputDecoration(
+                  hintText: 'Nhập lý do bạn không thể nhận công việc này...',
+                  hintStyle: TextStyle(fontSize: 12),
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (_localError != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _localError!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFFDC2626),
+                  ),
+                ),
+              ],
+            ],
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'Lý do từ chối (không bắt buộc):',
-            style: TextStyle(fontSize: 12),
+        ),
+        actions: [
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+            onPressed: _submitting ? null : () => Navigator.pop(context, false),
+            child: const Text('Quay lại'),
           ),
-          const SizedBox(height: 4),
-          TextField(
-            controller: _ctrl,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              hintText: 'Nhập lý do bạn không thể nhận công việc này...',
-              hintStyle: TextStyle(fontSize: 12),
-              border: OutlineInputBorder(),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              minimumSize: const Size(0, 44),
             ),
+            onPressed: _submitting ? null : _submit,
+            child: Text(_submitting ? 'Đang gửi...' : 'Xác nhận từ chối'),
           ),
-          if (_localError != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              _localError!,
-              style: const TextStyle(fontSize: 11, color: Color(0xFFDC2626)),
-            ),
-          ],
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => Navigator.pop(context, false),
-          child: const Text('Quay lại'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFFDC2626),
-          ),
-          onPressed: _submitting ? null : _submit,
-          child: Text(_submitting ? 'Đang gửi...' : 'Xác nhận từ chối'),
-        ),
-      ],
     );
   }
 }
@@ -898,60 +1066,77 @@ class _FailTaskDialogState extends State<_FailTaskDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text(
-        'Báo Không Thể Hoàn Thành',
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.bold,
-          color: Color(0xFFDC2626),
+    return PopScope(
+      canPop: !_submitting,
+      child: AlertDialog(
+        title: const Text(
+          'Báo Không Thể Hoàn Thành',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+            color: Color(0xFFDC2626),
+          ),
         ),
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.task.title,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.task.title,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Vì sao không thể hoàn thành? *',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              TextField(
+                controller: _ctrl,
+                enabled: !_submitting,
+                maxLines: 2,
+                onChanged: (_) {
+                  if (_localError != null) setState(() => _localError = null);
+                },
+                decoration: const InputDecoration(
+                  hintText: 'Mô tả trở ngại, sự cố thiết bị, thời tiết...',
+                  hintStyle: TextStyle(fontSize: 12),
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (_localError != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _localError!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFFDC2626),
+                  ),
+                ),
+              ],
+            ],
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'Vì sao không thể hoàn thành? *',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+        ),
+        actions: [
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+            onPressed: _submitting ? null : () => Navigator.pop(context, false),
+            child: const Text('Quay lại'),
           ),
-          const SizedBox(height: 4),
-          TextField(
-            controller: _ctrl,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              hintText: 'Mô tả trở ngại, sự cố thiết bị, thời tiết...',
-              hintStyle: TextStyle(fontSize: 12),
-              border: OutlineInputBorder(),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              minimumSize: const Size(0, 44),
             ),
+            onPressed: _submitting ? null : _submit,
+            child: Text(_submitting ? 'Đang gửi...' : 'Gửi báo cáo'),
           ),
-          if (_localError != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              _localError!,
-              style: const TextStyle(fontSize: 11, color: Color(0xFFDC2626)),
-            ),
-          ],
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => Navigator.pop(context, false),
-          child: const Text('Quay lại'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFFDC2626),
-          ),
-          onPressed: _submitting ? null : _submit,
-          child: Text(_submitting ? 'Đang gửi...' : 'Gửi báo cáo'),
-        ),
-      ],
     );
   }
 }

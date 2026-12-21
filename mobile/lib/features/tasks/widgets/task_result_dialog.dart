@@ -10,6 +10,7 @@ import '../../../core/services/recoverable_photo_picker.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/user_error.dart';
 import '../../../core/widgets/photo_strip.dart';
+import '../../zones/widgets/record_yield_dialog.dart' show harvestQualityGrades;
 
 /// Số ảnh tối đa cho một kết quả công việc (khớp giới hạn của máy chủ).
 const kMaxTaskPhotos = 10;
@@ -36,6 +37,12 @@ class TaskResultDialog extends StatefulWidget {
 
 class _TaskResultDialogState extends State<TaskResultDialog> {
   late final TextEditingController _ctrl;
+  // Việc thu hoạch: số kg đã hái được ghi thành một đợt thu hoạch của vụ.
+  final _kgCtrl = TextEditingController();
+  String? _harvestGrade;
+  bool get _isHarvest =>
+      widget.task.taskType == 'Harvesting' &&
+      (widget.task.plantingSeasonId ?? '').isNotEmpty;
   bool _submitting = false;
   bool _uploadingImage = false;
   final List<String> _imageUrls = [];
@@ -145,10 +152,13 @@ class _TaskResultDialogState extends State<TaskResultDialog> {
   @override
   void dispose() {
     _ctrl.dispose();
+    _kgCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _pickAndUploadImage({bool camera = false}) => _addPhoto(() async {
+  Future<void> _pickAndUploadImage({
+    bool camera = false,
+  }) => _addPhoto(() async {
     // Lưu mô tả trước khi rời app sang camera/thư viện, phòng khi Android đóng app.
     await _saveDraft();
     return RecoverablePhotoPicker.pick(
@@ -251,6 +261,17 @@ class _TaskResultDialogState extends State<TaskResultDialog> {
       setState(() => _localError = 'Vui lòng nhập mô tả kết quả đã làm.');
       return;
     }
+    final kgText = _kgCtrl.text.trim().replaceAll(',', '.');
+    final kg = kgText.isEmpty ? null : double.tryParse(kgText);
+    if (_isHarvest &&
+        kgText.isNotEmpty &&
+        (kg == null || !kg.isFinite || kg < 0.01 || kg > 999999999)) {
+      setState(
+        () => _localError =
+            'Số kg thu hoạch phải từ 0,01 đến 999.999.999 kg (bỏ trống nếu chưa cân).',
+      );
+      return;
+    }
     setState(() {
       _submitting = true;
       _localError = null;
@@ -274,6 +295,8 @@ class _TaskResultDialogState extends State<TaskResultDialog> {
       'Complete',
       result: text,
       imageUrls: _imageUrls.isNotEmpty ? _imageUrls : null,
+      harvestedKg: _isHarvest ? kg : null,
+      harvestQualityGrade: _isHarvest && kg != null ? _harvestGrade : null,
     );
     if (!mounted) return;
     if (error == null) {
@@ -443,6 +466,43 @@ class _TaskResultDialogState extends State<TaskResultDialog> {
                 border: OutlineInputBorder(),
               ),
             ),
+            if (_isHarvest) ...[
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('task_harvest_kg'),
+                controller: _kgCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Số kg đã thu hoạch',
+                  helperText:
+                      'Được cộng vào sản lượng của vụ. Bỏ trống nếu chưa cân.',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _harvestGrade,
+                decoration: const InputDecoration(
+                  labelText: 'Phân loại chất lượng',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (final g in harvestQualityGrades)
+                    DropdownMenuItem(
+                      value: g,
+                      child: Text(
+                        g,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                ],
+                onChanged: (v) => setState(() => _harvestGrade = v),
+              ),
+            ],
             const SizedBox(height: 10),
             const Text(
               'Ảnh minh chứng',

@@ -16,6 +16,9 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
   ZoneModel get zone => widget.zone;
   int _version = 0; // đổi để tải lại danh sách sau khi tạo vụ
   bool _hasRunning = false; // Zone đã có vụ đang canh tác: không tạo thêm vụ
+  bool _exporting = false;
+  int _seasonPage = 1;
+  static const int _seasonPageSize = 10;
 
   static const _statusVi = {
     'Planned': ('Dự kiến', Color(0xFF0284C7)),
@@ -31,6 +34,8 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
   }
 
   Future<void> _export(BuildContext context) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
     try {
       final bytes = await CropApi.downloadSeasonSummaryExcel(zone.zoneId);
       await saveAndShareFile(
@@ -40,8 +45,11 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       );
     } catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         _toast(context, 'Xuất Excel thất bại: ${_err(e)}', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
   }
 
@@ -73,6 +81,8 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
       appBar: AppBar(
         title: Text(
           'Vụ trồng · ${zone.name}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.bold,
@@ -86,15 +96,23 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
           if (isOwner)
             IconButton(
               tooltip: 'Xuất Excel tổng kết vụ',
-              icon: const Icon(
-                Icons.file_download_outlined,
-                color: AppColors.ink,
-              ),
-              onPressed: () => _export(context),
+              icon: _exporting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(
+                      Icons.file_download_outlined,
+                      color: AppColors.ink,
+                    ),
+              onPressed: _exporting ? null : () => _export(context),
             ),
         ],
       ),
-      body: _AsyncList<List<Map<String, dynamic>>>(
+      body: SafeArea(
+        top: false,
+        child: _AsyncList<List<Map<String, dynamic>>>(
         key: ValueKey('seasons_$_version'),
         load: () async {
           final list = await CropApi.getPlantingSeasons(zoneId: zone.zoneId);
@@ -116,12 +134,35 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
               Icons.eco_outlined,
             );
           }
+          final totalPages =
+              (seasons.length + _seasonPageSize - 1) ~/ _seasonPageSize;
+          final safePage = _seasonPage.clamp(1, totalPages);
+          final startIdx = (safePage - 1) * _seasonPageSize;
+          final endIdx = (startIdx + _seasonPageSize).clamp(0, seasons.length);
+          final pagedSeasons = seasons.sublist(startIdx, endIdx);
           return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: seasons.length,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              isOwner && !_hasRunning ? 92 : 24,
+            ),
+            itemCount:
+                pagedSeasons.length +
+                (seasons.length > _seasonPageSize ? 1 : 0),
             separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemBuilder: (context, i) {
-              final s = seasons[i];
+              if (i == pagedSeasons.length) {
+                return ListPaginationBar(
+                  page: safePage,
+                  pageSize: _seasonPageSize,
+                  totalItems: seasons.length,
+                  itemLabel: 'vụ trồng',
+                  onPageChanged: (p) => setState(() => _seasonPage = p),
+                );
+              }
+              final s = pagedSeasons[i];
               final status =
                   _statusVi['${s['status']}'] ?? ('${s['status']}', _muted);
               final yieldKg = s['actualYieldKg'];
@@ -130,9 +171,9 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
                   statusCode == 'InProgress' || statusCode == 'Planned';
               final profileId = _validId(s['growthProfileId']);
               final seasonId = _validId(s['seasonId'] ?? s['plantingSeasonId']);
-              // Cùng quy tắc với thẻ sản lượng và mục vụ trồng ở Zone Detail: chỉ ghi sản lượng khi vụ đã thu hoạch
-              // hoặc đang ở giai đoạn thu hoạch (isHarvestStageSeason).
-              final canYield = isHarvestStageSeason(s, zone: zone);
+              // Khớp quy tắc Backend & Web: vụ đang canh tác (InProgress) hoặc đã kết thúc (Completed) đều mở được Sản lượng.
+              final canYield =
+                  statusCode == 'InProgress' || statusCode == 'Completed';
               return Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -147,7 +188,9 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            '${s['name']}',
+                            '${s['name'] ?? 'Vụ trồng'}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
@@ -155,10 +198,11 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
                             ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           status.$1,
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.bold,
                             color: status.$2,
                           ),
@@ -211,6 +255,21 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
                                   ),
                                 ),
                         ),
+                        if (seasonId != null)
+                          TextButton.icon(
+                            icon: const Icon(
+                              Icons.history_edu_rounded,
+                              size: 16,
+                            ),
+                            label: const Text('Nhật ký hoạt động'),
+                            onPressed: () => showSeasonActivitySheet(
+                              context,
+                              zoneId: zone.zoneId,
+                              zoneName: zone.name,
+                              seasonId: seasonId,
+                              seasonName: '${s['name'] ?? 'Vụ trồng'}',
+                            ),
+                          ),
                         if (open && seasonId != null)
                           TextButton.icon(
                             icon: const Icon(
@@ -265,6 +324,7 @@ class _ZonePlantingSeasonsScreenState extends State<ZonePlantingSeasonsScreen> {
             },
           );
         },
+      ),
       ),
     );
   }

@@ -11,8 +11,8 @@ import '../zone_auto_season.dart'
     show hasRunningSeason, seasonCropLabel, startSeasonForZone;
 import '../zone_operations_screens.dart';
 import 'record_yield_dialog.dart';
-import 'change_stage_dialog.dart';
-import 'zone_yield_card.dart' show isHarvestStageSeason;
+import 'season_tasks_sheet.dart';
+import 'season_activity_sheet.dart';
 import '../../../core/utils/user_error.dart';
 
 const _ink = Color(0xFF0F172A);
@@ -40,7 +40,7 @@ Future<bool> confirmStartSeason(
         content: Text(
           'Vụ: ${season['name'] ?? '—'}\n'
           'Cây: ${season['cropName'] ?? '—'}\n'
-          'Dự kiến ${season['startDate'] ?? '—'} → ${season['expectedEndDate'] ?? '—'}\n\n'
+          'Dự kiến ${formatDate(season['startDate'])} → ${formatDate(season['expectedEndDate'])}\n\n'
           'Vụ chuyển sang đang canh tác; cây và hồ sơ của vụ được áp dụng cho Zone. '
           'Zone chỉ có một vụ đang canh tác, và chỉ bắt đầu được khi đã đến ngày bắt đầu của vụ.',
           style: const TextStyle(fontSize: 13, height: 1.4),
@@ -131,8 +131,19 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _seasons = [];
+  bool _showPastSeasons = false;
+  final Set<String> _expandedPastSeasonKeys = {};
 
   bool get _hasRunning => hasRunningSeason(_seasons);
+
+  static bool _isOpenSeason(Map<String, dynamic> s) {
+    final st = '${s['status']}';
+    return st == 'InProgress' || st == 'Planned';
+  }
+
+  static String _seasonKey(Map<String, dynamic> s, int index) =>
+      validId(s['seasonId'] ?? s['plantingSeasonId']) ??
+      '${s['name'] ?? 'season'}_$index';
 
   @override
   void initState() {
@@ -143,8 +154,13 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
   @override
   void didUpdateWidget(ZoneSeasonsSection old) {
     super.didUpdateWidget(old);
-    if (old.version != widget.version || old.zone.zoneId != widget.zone.zoneId)
+    if (old.zone.zoneId != widget.zone.zoneId) {
+      _showPastSeasons = false;
+      _expandedPastSeasonKeys.clear();
+    }
+    if (old.version != widget.version || old.zone.zoneId != widget.zone.zoneId) {
       _load();
+    }
   }
 
   int _loadSeq = 0;
@@ -188,14 +204,22 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
     if (created == true) await _changed();
   }
 
+  String? _startingSeasonId;
+
   /// Bắt đầu một vụ dự kiến: xác nhận, gọi backend, rồi báo kết quả (kể cả lý do bị từ chối) và tải lại.
   Future<void> _startSeason(Map<String, dynamic> s, String seasonId) async {
+    if (_startingSeasonId != null) return;
     final ok = await confirmStartSeason(context, s);
     if (!ok || !mounted) return;
-    final result = await startSeasonForZone(widget.zone.zoneId, seasonId);
-    if (!mounted) return;
-    showAppSnack(context, result.message, error: !result.ok);
-    if (result.ok) await _changed();
+    setState(() => _startingSeasonId = seasonId);
+    try {
+      final result = await startSeasonForZone(widget.zone.zoneId, seasonId);
+      if (!mounted) return;
+      showAppSnack(context, result.message, error: !result.ok);
+      if (result.ok) await _changed();
+    } finally {
+      if (mounted) setState(() => _startingSeasonId = null);
+    }
   }
 
   @override
@@ -253,7 +277,6 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
               ),
               IconButton(
                 tooltip: 'Tải lại',
-                visualDensity: VisualDensity.compact,
                 onPressed: _loading ? null : _load,
                 icon: const Icon(Icons.refresh, size: 18),
               ),
@@ -276,7 +299,11 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                     ),
                   ),
                 ),
-                TextButton(onPressed: _load, child: const Text('Thử lại')),
+                TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+                  onPressed: _load,
+                  child: const Text('Thử lại'),
+                ),
               ],
             )
           else if (_seasons.isEmpty)
@@ -287,9 +314,16 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                 style: TextStyle(fontSize: 12, color: _muted),
               ),
             )
-          else
-            for (final s in _seasons)
+          else ...[
+            for (final s in _seasons.where(_isOpenSeason))
               _card(s, canYield: canYield, farmTimeZone: farmTimeZone),
+            if (_seasons.any((s) => !_isOpenSeason(s)))
+              _pastSeasonsSection(
+                _seasons.where((s) => !_isOpenSeason(s)).toList(),
+                canYield: canYield,
+                farmTimeZone: farmTimeZone,
+              ),
+          ],
           if (isOwner)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -329,6 +363,221 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                         icon: const Icon(Icons.add, size: 18),
                         label: const Text('Tạo vụ trồng cho Zone này'),
                       ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pastSeasonsSection(
+    List<Map<String, dynamic>> pastSeasons, {
+    required bool canYield,
+    required String? farmTimeZone,
+  }) {
+    final latestName = '${pastSeasons.first['name'] ?? ''}'.trim();
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            key: const ValueKey('past_seasons_dropdown_toggle'),
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => setState(() => _showPastSeasons = !_showPastSeasons),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEDE9FE),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.history_rounded,
+                      size: 16,
+                      color: Color(0xFF6D28D9),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Mùa vụ cũ (${pastSeasons.length})',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: _ink,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          _showPastSeasons
+                              ? 'Nhấn để thu gọn danh sách'
+                              : (latestName.isNotEmpty
+                                    ? 'Gần nhất: $latestName'
+                                    : 'Nhấn để xem các vụ đã kết thúc'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11, color: _muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    _showPastSeasons
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 22,
+                    color: _muted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_showPastSeasons)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              child: Column(
+                children: [
+                  if (pastSeasons.length == 1)
+                    _card(
+                      pastSeasons.first,
+                      canYield: canYield,
+                      farmTimeZone: farmTimeZone,
+                    )
+                  else
+                    for (int i = 0; i < pastSeasons.length; i++)
+                      _pastSeasonTile(
+                        pastSeasons[i],
+                        itemKey: _seasonKey(pastSeasons[i], i),
+                        canYield: canYield,
+                        farmTimeZone: farmTimeZone,
+                      ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pastSeasonTile(
+    Map<String, dynamic> s, {
+    required String itemKey,
+    required bool canYield,
+    required String? farmTimeZone,
+  }) {
+    final expanded = _expandedPastSeasonKeys.contains(itemKey);
+    final statusCode = '${s['status']}';
+    final status = _statusVi[statusCode] ?? (statusCode, _muted);
+    final startStr = formatDate(s['startDate']);
+    final endStr = formatDate(s['actualEndDate'] ?? s['expectedEndDate']);
+    final yieldKg = s['actualYieldKg'];
+    final metaParts = <String>[
+      if (startStr != '—' || endStr != '—') '$startStr → $endStr',
+      if (yieldKg != null) '$yieldKg kg',
+    ];
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() {
+              if (expanded) {
+                _expandedPastSeasonKeys.remove(itemKey);
+              } else {
+                _expandedPastSeasonKeys.add(itemKey);
+              }
+            }),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${s['name'] ?? '—'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: _ink,
+                          ),
+                        ),
+                        if (metaParts.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            metaParts.join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11, color: _muted),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: status.$2.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: status.$2.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Text(
+                      status.$1,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.bold,
+                        color: status.$2,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    expanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 18,
+                    color: _muted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: _card(
+                s,
+                canYield: canYield,
+                farmTimeZone: farmTimeZone,
               ),
             ),
         ],
@@ -376,23 +625,16 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
     final seasonId = validId(s['seasonId'] ?? s['plantingSeasonId']);
     final profileId = validId(s['growthProfileId']);
     final yieldKg = s['actualYieldKg'];
-    final isHarvest =
-        statusCode == 'Completed' ||
-        (statusCode == 'InProgress' &&
-            isHarvestStageSeason(s, zone: widget.zone));
+    final canYieldStatus =
+        statusCode == 'InProgress' || statusCode == 'Completed';
     final progress = s['progressPercent'] ?? s['progress'];
     final timeProgress = seasonTimeProgress(s, farmTimeZone: farmTimeZone);
     final isOwner = context.read<FarmProvider>().currentRole == 'OWNER';
     final canRecord =
         canYield &&
-        isHarvest &&
+        canYieldStatus &&
         seasonId != null &&
         (statusCode != 'Completed' || isOwner);
-    final canChangeStage =
-        isOwner &&
-        statusCode == 'InProgress' &&
-        seasonId != null &&
-        profileId != null;
     // Vụ dự kiến chỉ chạy thật sau khi Owner bắt đầu vụ tường minh.
     // Vụ dự kiến chỉ bắt đầu được khi Zone chưa có vụ nào đang canh tác (backend từ chối nếu có).
     final canStart =
@@ -429,6 +671,8 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
               Expanded(
                 child: Text(
                   '${s['name'] ?? '—'}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
@@ -436,6 +680,7 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -511,7 +756,7 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                   backgroundColor: Colors.white,
                   foregroundColor: const Color(0xFF0B5E56),
                   side: const BorderSide(color: Color(0xFFA7F3D0)),
-                  minimumSize: const Size(0, 36),
+                  minimumSize: const Size(0, 44),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 6,
@@ -559,7 +804,7 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFF0B5E56),
                     foregroundColor: Colors.white,
-                    minimumSize: const Size(0, 36),
+                    minimumSize: const Size(0, 44),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 6,
@@ -572,17 +817,32 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  icon: const Icon(Icons.play_arrow, size: 17),
-                  label: const Text('Bắt đầu vụ'),
-                  onPressed: () => _startSeason(s, seasonId),
+                  icon: _startingSeasonId == seasonId
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.play_arrow, size: 17),
+                  label: Text(
+                    _startingSeasonId == seasonId
+                        ? 'Đang bắt đầu...'
+                        : 'Bắt đầu vụ',
+                  ),
+                  onPressed: _startingSeasonId != null
+                      ? null
+                      : () => _startSeason(s, seasonId),
                 ),
-              if (canChangeStage)
+              if (seasonId != null)
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     backgroundColor: Colors.white,
                     foregroundColor: const Color(0xFF0B5E56),
                     side: const BorderSide(color: Color(0xFFA7F3D0)),
-                    minimumSize: const Size(0, 36),
+                    minimumSize: const Size(0, 44),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 6,
@@ -595,16 +855,46 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  icon: const Icon(Icons.skip_next_outlined, size: 16),
-                  label: const Text('Chuyển giai đoạn'),
-                  onPressed: () async {
-                    final ok = await showChangeStageDialog(
-                      context,
-                      widget.zone.zoneId,
-                      s,
-                    );
-                    if (ok == true) await _changed();
-                  },
+                  icon: const Icon(Icons.history_edu_rounded, size: 15),
+                  label: const Text('Nhật ký hoạt động'),
+                  onPressed: () => showSeasonActivitySheet(
+                    context,
+                    zoneId: widget.zone.zoneId,
+                    zoneName: widget.zone.name,
+                    seasonId: seasonId,
+                    seasonName: '${s['name'] ?? 'Mùa vụ'}',
+                  ),
+                ),
+              if (seasonId != null && widget.zone.farmId.isNotEmpty)
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF0369A1),
+                    side: const BorderSide(color: Color(0xFFBAE6FD)),
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  icon: const Icon(Icons.assignment_outlined, size: 15),
+                  label: const Text('Công việc'),
+                  onPressed: () => showSeasonTasksSheet(
+                    context,
+                    farmId: widget.zone.farmId,
+                    zoneId: widget.zone.zoneId,
+                    zoneName: widget.zone.name,
+                    seasonId: seasonId,
+                    seasonName: '${s['name'] ?? 'Mùa vụ'}',
+                    canCreateTask: isOwner && open,
+                  ),
                 ),
               if (open && seasonId != null)
                 OutlinedButton.icon(
@@ -612,7 +902,7 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                     backgroundColor: Colors.white,
                     foregroundColor: const Color(0xFF0B5E56),
                     side: const BorderSide(color: Color(0xFFA7F3D0)),
-                    minimumSize: const Size(0, 36),
+                    minimumSize: const Size(0, 44),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 6,
@@ -642,7 +932,7 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFFD1FAE5),
                     foregroundColor: const Color(0xFF065F46),
-                    minimumSize: const Size(0, 36),
+                    minimumSize: const Size(0, 44),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 6,
@@ -673,14 +963,12 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                 ),
             ],
           ),
-          if (statusCode == 'InProgress' && canYield)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
+          if (statusCode == 'InProgress' && canYield && isOwner)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
               child: Text(
-                isHarvest
-                    ? 'Kết thúc vụ: dùng "Ghi sản lượng" và tích "Kết thúc vụ".'
-                    : 'Nút "Ghi sản lượng" (kết thúc vụ) hiện khi vụ tới giai đoạn thu hoạch.',
-                style: const TextStyle(fontSize: 10.5, color: _muted),
+                'Ghi từng đợt thu hoạch hoặc kết thúc vụ trong mục "Ghi sản lượng".',
+                style: TextStyle(fontSize: 10.5, color: _muted),
               ),
             ),
         ],

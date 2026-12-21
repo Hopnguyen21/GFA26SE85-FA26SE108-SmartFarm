@@ -144,7 +144,7 @@ class _ServiceRequestPayOSSheetState extends State<_ServiceRequestPayOSSheet>
       _error = null;
     });
     try {
-      final res = await PaymentApi.confirmManualPayOS(link.orderCode);
+      final res = await PaymentApi.checkPayOSStatus(link.orderCode);
       if (!mounted || _done) return;
       if (!_handleStatus(res, link)) {
         setState(() {
@@ -160,10 +160,7 @@ class _ServiceRequestPayOSSheetState extends State<_ServiceRequestPayOSSheet>
     }
   }
 
-  bool _handleStatus(
-    PayOSPaymentStatusModel res,
-    PayOSPaymentLinkModel link,
-  ) {
+  bool _handleStatus(PayOSPaymentStatusModel res, PayOSPaymentLinkModel link) {
     if (res.isSuccess) {
       _done = true;
       _timer?.cancel();
@@ -369,16 +366,14 @@ class _ServiceRequestPayOSSheetState extends State<_ServiceRequestPayOSSheet>
                   ),
                 ),
                 const SizedBox(height: 12),
-                _infoRow(
-                  'Ngân hàng',
-                  link.bankName ?? link.bankBin ?? 'PayOS',
-                ),
+                _infoRow('Ngân hàng', link.bankName ?? link.bankBin ?? 'PayOS'),
                 if (link.bankAccountNumber != null &&
                     link.bankAccountNumber!.isNotEmpty)
                   _infoRow(
                     'Số tài khoản',
                     link.bankAccountNumber!,
-                    onCopy: () => _copy('số tài khoản', link.bankAccountNumber!),
+                    onCopy: () =>
+                        _copy('số tài khoản', link.bankAccountNumber!),
                   ),
                 if (link.bankAccountName != null &&
                     link.bankAccountName!.isNotEmpty)
@@ -391,7 +386,8 @@ class _ServiceRequestPayOSSheetState extends State<_ServiceRequestPayOSSheet>
                 _infoRow(
                   'Nội dung CK',
                   link.description,
-                  onCopy: () => _copy('nội dung chuyển khoản', link.description),
+                  onCopy: () =>
+                      _copy('nội dung chuyển khoản', link.description),
                 ),
               ],
               if (_error != null) ...[

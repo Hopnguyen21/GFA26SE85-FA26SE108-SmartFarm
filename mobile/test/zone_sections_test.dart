@@ -168,14 +168,16 @@ void main() {
         await _pump(tester, ZoneSeasonsSection(zone: _zone));
 
         expect(find.text('Vụ đang chạy'), findsOneWidget);
-        expect(find.text('Vụ đã hủy'), findsOneWidget);
+        // Mùa vụ cũ được thu gọn mặc định trong dropdown Mùa vụ cũ (1).
+        expect(find.text('Mùa vụ cũ (1)'), findsOneWidget);
+        expect(find.text('Vụ đã hủy'), findsNothing);
+        expect(find.text('Đã hủy'), findsNothing);
         expect(
           find.text('Vụ của Zone khác'),
           findsNothing,
           reason: 'không lấy vụ của Zone khác',
         );
         expect(find.text('Đang canh tác'), findsOneWidget);
-        expect(find.text('Đã hủy'), findsOneWidget);
         expect(
           find.text('Lịch tưới theo ngày'),
           findsOneWidget,
@@ -183,10 +185,18 @@ void main() {
         );
         expect(
           find.text('Ghi sản lượng'),
-          findsNothing,
+          findsOneWidget,
           reason:
-              'vụ chưa tới giai đoạn thu hoạch (và vụ đã hủy) không ghi sản lượng',
+              'vụ đang canh tác mở được Ghi sản lượng (vụ đã hủy thì không)',
         );
+
+        // Mở dropdown Mùa vụ cũ (1) để xem chi tiết vụ đã hủy.
+        await tester.tap(
+          find.byKey(const ValueKey('past_seasons_dropdown_toggle')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Vụ đã hủy'), findsOneWidget);
+        expect(find.text('Đã hủy'), findsOneWidget);
         expect(find.text('Giai đoạn (thiếu hồ sơ)'), findsOneWidget);
         final stageButton = tester.widget<TextButton>(
           find.widgetWithText(TextButton, 'Giai đoạn (thiếu hồ sơ)'),

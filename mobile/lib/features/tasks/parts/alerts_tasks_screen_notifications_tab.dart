@@ -155,10 +155,6 @@ class _NotificationsTabViewState extends State<NotificationsTabView> {
           'Xem tư vấn AI',
           Icons.auto_awesome_outlined,
         ),
-        NotificationDestination.inventory => (
-          'Xem kho vật tư',
-          Icons.warehouse_outlined,
-        ),
         NotificationDestination.devices => (
           'Xem thiết bị IoT',
           Icons.sensors_outlined,

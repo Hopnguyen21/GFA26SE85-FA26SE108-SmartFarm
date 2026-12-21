@@ -1855,13 +1855,17 @@ class _RuleEditorState extends State<_RuleEditor> {
     final provider = context.read<FarmProvider>();
     var actuators = provider.actuators
         .where(
-          (a) => a.zoneId.toLowerCase() == widget.zone.zoneId.toLowerCase(),
+          (a) =>
+              a.zoneId.toLowerCase() == widget.zone.zoneId.toLowerCase() &&
+              a.status.toUpperCase() != 'DECOMMISSIONED',
         )
         .toList();
     if (actuators.isEmpty) {
       if (mounted) setState(() => _loadingActuators = true);
       try {
-        actuators = await FarmApi.fetchZoneActuators(widget.zone.zoneId);
+        actuators = (await FarmApi.fetchZoneActuators(
+          widget.zone.zoneId,
+        )).where((a) => a.status.toUpperCase() != 'DECOMMISSIONED').toList();
       } catch (_) {}
     }
 

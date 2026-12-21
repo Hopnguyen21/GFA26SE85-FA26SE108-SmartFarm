@@ -69,20 +69,25 @@ class _IrrigationDialogState extends State<_IrrigationDialog> {
     super.dispose();
   }
 
-  /// Thiết bị bơm/van của Zone; không có loại phù hợp thì lấy toàn bộ như web.
+  /// Chỉ lấy thiết bị tưới phù hợp (bơm, van nước, phun sương); không hiển thị quạt/đèn.
   List<ActuatorModel> get _actuators {
     final id = _zoneId?.toLowerCase();
     final list = widget.provider.actuators
         .where((a) => a.zoneId.toLowerCase() == id)
         .toList();
-    final pumps = list.where((a) {
+    return list.where((a) {
+      final t = a.actuatorType.toLowerCase();
       final n = a.name.toLowerCase();
-      return a.actuatorType == 'PUMP' ||
-          a.actuatorType == 'VALVE' ||
+      return t.contains('pump') ||
+          t.contains('water') ||
+          t.contains('valve') ||
+          t.contains('mist') ||
+          t.contains('sprayer') ||
+          t.contains('irrigation') ||
           n.contains('bơm') ||
-          n.contains('tưới');
+          n.contains('tưới') ||
+          n.contains('phun sương');
     }).toList();
-    return pumps.isNotEmpty ? pumps : list;
   }
 
   Future<void> _loadActuators() async {

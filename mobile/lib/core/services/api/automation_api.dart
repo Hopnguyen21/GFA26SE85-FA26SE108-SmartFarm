@@ -253,6 +253,31 @@ abstract final class AutomationApi {
     );
   }
 
+  /// GET /zones/{zoneId}/planting-seasons/{seasonId}/irrigation-history:
+  /// Lịch sử các lượt tưới thực tế gắn với một mùa vụ.
+  static Future<SeasonIrrigationHistoryModel> getSeasonIrrigationHistory(
+    String zoneId,
+    String seasonId, {
+    DateTime? fromUtc,
+    DateTime? toUtc,
+    int limit = 50,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final f = (fromUtc ?? now.subtract(const Duration(days: 7)))
+        .toUtc()
+        .toIso8601String();
+    final t = (toUtc ?? now).toUtc().toIso8601String();
+    final data = ApiService._decodeUtf8OrThrow(
+      await ApiService._getWithAuth(
+        '${ApiService.baseUrl}/api/v1/zones/$zoneId/planting-seasons/$seasonId/irrigation-history'
+        '?fromUtc=${Uri.encodeQueryComponent(f)}&toUtc=${Uri.encodeQueryComponent(t)}&limit=$limit',
+      ),
+    );
+    return SeasonIrrigationHistoryModel.fromJson(
+      data is Map<String, dynamic> ? data : const <String, dynamic>{},
+    );
+  }
+
   /// GET /zones/{id}/actuators/history: nhật ký lệnh điều khiển (mặc định 7 ngày gần nhất).
   static Future<List<Map<String, dynamic>>> getActuatorHistory(
     String zoneId, {
@@ -366,6 +391,7 @@ abstract final class AutomationApi {
     required int durationMinutes,
     bool enableRainDelay = true,
     double? rainThresholdPercent,
+    String? plantingSeasonId,
   }) async {
     final parts = startTime.split(':');
     final h = int.tryParse(parts.first);
@@ -399,6 +425,8 @@ abstract final class AutomationApi {
         'enableRainDelay': enableRainDelay,
         'rainThresholdPercent': rainPct,
         'isActive': true,
+        if (plantingSeasonId != null && plantingSeasonId.isNotEmpty)
+          'plantingSeasonId': plantingSeasonId,
       },
     );
     if (resp == null || (resp.statusCode != 200 && resp.statusCode != 201)) {

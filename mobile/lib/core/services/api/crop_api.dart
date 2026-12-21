@@ -2,6 +2,35 @@ part of '../api_service.dart';
 
 /// Cây trồng, hồ sơ sinh trưởng, giai đoạn, mùa vụ và vụ trồng.
 abstract final class CropApi {
+  static Future<Map<String, dynamic>> getSeasonActivity(
+    String zoneId,
+    String seasonId, {
+    String? category,
+    String? taskType,
+    List<String>? excludeCategories,
+    int offset = 0,
+    int limit = 30,
+  }) async {
+    final excluded = excludeCategories != null && excludeCategories.isNotEmpty
+        ? excludeCategories.join(',')
+        : null;
+    final query = Uri(
+      queryParameters: {
+        'category': ?category,
+        'taskType': ?taskType,
+        'excludeCategories': ?excluded,
+        'offset': '$offset',
+        'limit': '$limit',
+      },
+    ).query;
+    final data = ApiService._decodeOrThrow(
+      await ApiService._getWithAuth(
+        '${ApiService.baseUrl}/api/v1/zones/$zoneId/planting-seasons/$seasonId/activity?$query',
+      ),
+    );
+    return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+  }
+
   /// GET /planting-seasons?farmId=&zoneId=: các vụ trồng của Zone/Farm. Mobile không dùng mùa vụ chung (FarmingSeason).
   static Future<List<Map<String, dynamic>>> getPlantingSeasons({
     String? farmId,
@@ -49,6 +78,67 @@ abstract final class CropApi {
   }
 
   /// PUT /zones/{z}/planting-seasons/{s}/close (Owner): đóng vụ. Không gửi sản lượng thì giữ số đã lưu.
+  /// GET .../planting-seasons/{id}/harvests: các đợt thu hoạch, tổng và tổng theo phân loại.
+  static Future<Map<String, dynamic>> getSeasonHarvests(
+    String zoneId,
+    String seasonId,
+  ) async {
+    final data = ApiService._decodeOrThrow(
+      await ApiService._getWithAuth(
+        '${ApiService.baseUrl}/api/v1/zones/$zoneId/planting-seasons/$seasonId/harvests',
+      ),
+    );
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
+  }
+
+  static Map<String, dynamic> _harvestBody(
+    DateTime harvestDate,
+    double quantityKg,
+    String? qualityGrade,
+    String? notes,
+  ) => {
+    'harvestDate': ApiService._isoDate(harvestDate),
+    'quantityKg': quantityKg,
+    if (qualityGrade != null && qualityGrade.isNotEmpty)
+      'qualityGrade': qualityGrade,
+    if (notes != null && notes.isNotEmpty) 'notes': notes,
+  };
+
+  /// POST (thêm) hoặc PUT (sửa, khi có [batchId]) một đợt thu hoạch; trả về danh sách đợt mới.
+  static Future<Map<String, dynamic>> saveSeasonHarvest(
+    String zoneId,
+    String seasonId, {
+    String? batchId,
+    required DateTime harvestDate,
+    required double quantityKg,
+    String? qualityGrade,
+    String? notes,
+  }) async {
+    final url =
+        '${ApiService.baseUrl}/api/v1/zones/$zoneId/planting-seasons/$seasonId/harvests';
+    final body = _harvestBody(harvestDate, quantityKg, qualityGrade, notes);
+    final data = ApiService._decodeOrThrow(
+      batchId == null
+          ? await ApiService._postWithAuth(url, body)
+          : await ApiService._putWithAuth('$url/$batchId', body),
+    );
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
+  }
+
+  /// Xóa (lưu trữ) một đợt thu hoạch; tổng sản lượng của vụ được tính lại.
+  static Future<Map<String, dynamic>> deleteSeasonHarvest(
+    String zoneId,
+    String seasonId,
+    String batchId,
+  ) async {
+    final data = ApiService._decodeOrThrow(
+      await ApiService._deleteWithAuth(
+        '${ApiService.baseUrl}/api/v1/zones/$zoneId/planting-seasons/$seasonId/harvests/$batchId',
+      ),
+    );
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
+  }
+
   static Future<Map<String, dynamic>> closeSeason(
     String zoneId,
     String seasonId, {

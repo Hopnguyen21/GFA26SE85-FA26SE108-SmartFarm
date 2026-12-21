@@ -276,6 +276,9 @@ void main() {
           : _json({'detail': 'boom'}, 500);
     }
     if (p.endsWith('/farms/f1/gateways')) return _json(gateways);
+    if (r.method == 'PUT' && p.endsWith('/deployment-requests/dep1/gateway')) {
+      return _json({'gatewayId': (jsonDecode(r.body) as Map)['gatewayId']});
+    }
     if (r.method == 'GET' && p.endsWith('/devices/map-locations')) {
       return _json(locations);
     }
@@ -983,6 +986,44 @@ void main() {
   );
 
   testWidgets(
+    'cấp phát bằng Gateway cũ của cùng Zone: gán Gateway cho yêu cầu này trước, rồi mới cấp phát Node',
+    (tester) async {
+      devices = [dev('a')];
+      gateways = [
+        {
+          'gatewayId': 'g-old',
+          'deploymentRequestId': 'dep-cu',
+          'zoneId': 'z1',
+          'macAddress': 'BB',
+          'gatewaySerial': 'GW-OLD',
+          'status': 'Online',
+        },
+      ];
+      await pump(tester, width: 1200);
+      await act(tester, () async {
+        await tester.tap(find.text('Chọn Node từ kho để cấp phát'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('node-hw-n1')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('node-address-ok')));
+        await tester.pumpAndSettle();
+      });
+      final assign = calls.indexWhere(
+        (c) =>
+            c.method == 'PUT' &&
+            c.url.path.endsWith('/deployment-requests/dep1/gateway'),
+      );
+      expect(assign, isNot(-1));
+      expect((jsonDecode(calls[assign].body) as Map)['gatewayId'], 'g-old');
+      expect(calls.indexOf(provisionPosts.single), greaterThan(assign));
+      expect(
+        (jsonDecode(provisionPosts.single.body) as Map)['gatewayId'],
+        'g-old',
+      );
+    },
+  );
+
+  testWidgets(
     'dòng hợp đồng chưa có thiết bị: cấp phát thiết bị thật rồi chọn để chấm (qua API cấp phát, không tạo giả)',
     (tester) async {
       devices = [dev('a')]; // hợp đồng 2 cảm biến, mới có 1
@@ -1063,14 +1104,15 @@ void main() {
   );
 
   testWidgets(
-    'trang trại đã có Gateway từ đợt lắp đặt trước: dùng luôn, không đòi cấp phát Gateway lại',
+    'Zone đã có Gateway từ đợt lắp đặt trước: dùng luôn, không đòi cấp phát Gateway lại',
     (tester) async {
       devices = [dev('a')];
       gateways = [
         {
           'gatewayId': 'g-old',
           'deploymentRequestId':
-              'dep-cu-khac', // Gateway của yêu cầu khác trong cùng trang trại
+              'dep-cu-khac', // Gateway của yêu cầu trước, cùng Zone này
+          'zoneId': 'z1',
           'macAddress': 'BB',
           'gatewaySerial': 'GW-OLD',
           'status': 'Online',
@@ -1080,6 +1122,26 @@ void main() {
       expect(find.textContaining('Cần kích hoạt Gateway trước'), findsNothing);
       expect(find.textContaining('chưa có Gateway nào'), findsNothing);
       expect(find.text('Chọn Gateway & kết nối'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Gateway đang phục vụ Zone khác của trang trại: không dùng, phải cấp phát Gateway cho Zone này',
+    (tester) async {
+      devices = [dev('a')];
+      gateways = [
+        {
+          'gatewayId': 'g-zone-khac',
+          'deploymentRequestId': 'dep-zone-khac',
+          'zoneId': 'z2',
+          'macAddress': 'CC',
+          'gatewaySerial': 'GW-Z2',
+          'status': 'Online',
+        },
+      ];
+      await pump(tester, width: 1200);
+      expect(find.text('Chọn Gateway & kết nối'), findsNothing);
+      expect(find.text('Cấp phát Gateway kết nối'), findsOneWidget);
     },
   );
 

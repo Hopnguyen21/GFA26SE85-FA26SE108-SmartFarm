@@ -438,6 +438,10 @@ class TaskModel {
   bool isCompleted;
   final String status;
   final String? zoneId;
+  final String? plantingSeasonId;
+  final String? plantingSeasonName;
+  /// Loại công việc (Fertilizing, Spraying...); 'Other' khi không phân loại.
+  final String taskType;
   final List<TaskAssignmentModel> assignments;
 
   /// Hạn chót và ngày tạo gốc (UTC) để tính nhãn "Quá hạn / Hôm nay / Còn N ngày" như web.
@@ -457,6 +461,9 @@ class TaskModel {
     this.isCompleted = false,
     this.status = '',
     this.zoneId,
+    this.plantingSeasonId,
+    this.plantingSeasonName,
+    this.taskType = 'Other',
     this.assignments = const [],
     this.dueAtUtc,
     this.createdAtUtc,
@@ -494,6 +501,9 @@ class TaskModel {
           : json['assignedFarmerId']?.toString(),
       status: status,
       zoneId: json['zoneId']?.toString(),
+      plantingSeasonId: json['plantingSeasonId']?.toString(),
+      plantingSeasonName: json['plantingSeasonName']?.toString(),
+      taskType: json['taskType']?.toString() ?? 'Other',
       assignments: assignments,
       description: json['description']?.toString(),
       requirements: formatTaskRequirements(

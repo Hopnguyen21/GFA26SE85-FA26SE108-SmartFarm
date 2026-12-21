@@ -59,6 +59,8 @@ extension FarmProviderChatSchedules on FarmProvider {
     _notify();
   }
 
+  String? get lastScheduleError => _lastScheduleError;
+
   /// Bật/tắt một lịch tưới. PUT của backend ghi đè toàn bộ lịch, nên luôn đọc lại lịch THẬT từ máy chủ ngay trước khi
   /// gửi (bộ nhớ app có thể chưa có hoặc đã cũ, ví dụ vừa sửa trên web). Không đọc được lịch thì không gửi gì.
   Future<bool> toggleScheduleEnabled(
@@ -66,19 +68,26 @@ extension FarmProviderChatSchedules on FarmProvider {
     bool enable, {
     String? zoneId,
   }) async {
+    _lastScheduleError = null;
     final cached = _schedules
         .where((s) => s.scheduleId == scheduleId)
         .firstOrNull;
     final targetZoneId = zoneId?.isNotEmpty == true
         ? zoneId!
         : cached?.zoneId ?? '';
-    if (targetZoneId.isEmpty) return false;
+    if (targetZoneId.isEmpty) {
+      _lastScheduleError = 'Không xác định được Zone của lịch tưới.';
+      return false;
+    }
     try {
       final fresh = await AutomationApi.fetchZoneSchedules(targetZoneId);
       final current = fresh
           .where((s) => s.scheduleId == scheduleId)
           .firstOrNull;
-      if (current == null) return false;
+      if (current == null) {
+        _lastScheduleError = 'Không tìm thấy lịch tưới trên máy chủ.';
+        return false;
+      }
       final saved = await AutomationApi.updateSchedule(
         targetZoneId,
         scheduleId,
@@ -104,7 +113,8 @@ extension FarmProviderChatSchedules on FarmProvider {
       ];
       _notify();
       return true;
-    } catch (_) {
+    } catch (e) {
+      _lastScheduleError = userFacingError(e);
       return false;
     }
   }

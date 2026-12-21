@@ -202,15 +202,12 @@ extension _HomeScreenOwnerActions on HomeScreen {
               ),
             ),
             const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: tile(
-                icon: Icons.insights_rounded,
-                color: const Color(0xFF047857),
-                title: 'Báo cáo Tổng hợp',
-                subtitle: 'Trang trại, zone, vụ, năng suất',
-                onTap: () => open(const ReportsScreen()),
-              ),
+            tile(
+              icon: Icons.insights_rounded,
+              color: const Color(0xFF047857),
+              title: 'Báo cáo Tổng hợp',
+              subtitle: 'Trang trại, zone, vụ, năng suất',
+              onTap: () => open(const ReportsScreen()),
             ),
           ],
         ),

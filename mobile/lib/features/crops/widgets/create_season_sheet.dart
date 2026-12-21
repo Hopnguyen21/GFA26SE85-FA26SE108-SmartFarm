@@ -134,6 +134,7 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
     });
   }
 
+  String? _zonePresetCropId;
   bool get _zoneHasCrop => !widget.zone.currentCrop.startsWith('Chưa gán cây');
 
   @override
@@ -178,10 +179,24 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
           );
         } catch (_) {}
       }
+      final usedFarmingIds = <String>{
+        for (final ps in seasons)
+          if ('${ps['status'] ?? ''}'.toLowerCase() != 'cancelled' &&
+              ps['farmingSeasonId'] != null)
+            '${ps['farmingSeasonId']}'.toLowerCase(),
+      };
+      final linkableFarming = farming.where((s) {
+        final fid = _farmingId(s)?.toLowerCase();
+        if (fid == null) return false;
+        if (usedFarmingIds.contains(fid)) return false;
+        final st = '${s['status'] ?? ''}'.toLowerCase();
+        if (st == 'completed') return false;
+        return true;
+      }).toList();
       if (!mounted) return;
       String? scheduleProfileToFetch;
       setState(() {
-        _farmingSeasons = farming;
+        _farmingSeasons = linkableFarming;
         _end = DateTime(_start.year, _start.month, _start.day + autoSeasonDays);
         // Gán trước để _applyDefaultEnd tìm thấy số ngày của hồ sơ đã gắn.
         _profiles = profiles;
@@ -196,6 +211,7 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
             .toList();
         if (preset != null) {
           final presetCropId = '${preset['cropId'] ?? ''}';
+          _zonePresetCropId = presetCropId.isEmpty ? null : presetCropId.toLowerCase();
           final matchedCrop = _crops
               .where(
                 (c) =>
@@ -450,6 +466,16 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
       setState(
         () => _error =
             'Hãy chọn cây, hồ sơ sinh trưởng, đặt tên và chọn ngày kết thúc dự kiến.',
+      );
+      return;
+    }
+    final cropChanged =
+        _zonePresetCropId != null &&
+        _zonePresetCropId != _cropId?.toLowerCase();
+    if (cropChanged && !_confirmChange) {
+      setState(
+        () => _error =
+            'Cây của vụ mới khác cây hiện tại của Zone. Hãy tích chọn "Xác nhận đổi cây của Zone" trước khi tạo vụ.',
       );
       return;
     }
@@ -1057,8 +1083,10 @@ class _NewFarmingSeasonDialogState extends State<_NewFarmingSeasonDialog> {
   final _name = TextEditingController();
   final _code = TextEditingController();
   final _year = TextEditingController();
-  late DateTime _start = DateTime.now();
-  late DateTime _end = DateTime.now().add(const Duration(days: 120));
+  late DateTime _start = DateUtils.dateOnly(DateTime.now());
+  late DateTime _end = DateUtils.dateOnly(
+    DateTime.now(),
+  ).add(const Duration(days: 120));
   bool _saving = false;
   String? _error;
 
@@ -1112,7 +1140,7 @@ class _NewFarmingSeasonDialogState extends State<_NewFarmingSeasonDialog> {
       setState(() => _error = 'Năm không hợp lệ.');
       return;
     }
-    if (!_end.isAfter(_start)) {
+    if (!DateUtils.dateOnly(_end).isAfter(DateUtils.dateOnly(_start))) {
       setState(() => _error = 'Ngày kết thúc phải sau ngày bắt đầu.');
       return;
     }

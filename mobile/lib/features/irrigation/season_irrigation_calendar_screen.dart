@@ -5,6 +5,7 @@ import '../../core/services/api_service.dart';
 import '../../core/widgets/wheel_time_picker.dart';
 import '../zones/profile_irrigation_logic.dart';
 import 'season_irrigation_logic.dart';
+import 'season_irrigation_history_sheet.dart';
 import '../../core/utils/user_error.dart';
 
 const _ink = Color(0xFF0F172A);
@@ -259,8 +260,7 @@ class _SeasonIrrigationCalendarScreenState
   bool _isScheduleForToday(ScheduleModel s, DateTime now) {
     final cron = s.cronExpression.trim();
     if (cron.isEmpty) {
-      return s.daysOfWeek.isEmpty ||
-          s.daysOfWeek.contains('${now.weekday}');
+      return s.daysOfWeek.isEmpty || s.daysOfWeek.contains('${now.weekday}');
     }
     if (RegExp(r'\*\s+\*\s+\*').hasMatch(cron)) return true;
     final parts = cron.split(RegExp(r'\s+'));
@@ -348,9 +348,13 @@ class _SeasonIrrigationCalendarScreenState
       final json = results[0]! as Map<String, dynamic>;
       final schedules = results[1] as List<ScheduleModel>? ?? const [];
       final now = DateTime.now();
+      final targetSeasonLower = id.toLowerCase();
       final todayLive = [
         for (final s in schedules)
-          if (_isScheduleForToday(s, now))
+          if (_isScheduleForToday(s, now) &&
+              (s.plantingSeasonId == null ||
+                  s.plantingSeasonId!.isEmpty ||
+                  s.plantingSeasonId!.toLowerCase() == targetSeasonLower))
             ProfileSession(
               title: s.name.isNotEmpty ? s.name : 'Tưới định kỳ',
               startTime: s.startTime,
@@ -701,6 +705,20 @@ class _SeasonIrrigationCalendarScreenState
         foregroundColor: AppColors.ink,
         elevation: 0,
         actions: [
+          if (_cal != null)
+            IconButton(
+              icon: const Icon(Icons.history_rounded, color: AppColors.ink),
+              tooltip: 'Lịch sử tưới của vụ',
+              onPressed: _busy
+                  ? null
+                  : () => showSeasonIrrigationHistorySheet(
+                      context,
+                      zoneId: _cal!.zoneId,
+                      zoneName: widget.zone.name,
+                      seasonId: _cal!.seasonId,
+                      seasonName: _cal!.seasonName,
+                    ),
+            ),
           IconButton(
             icon: const Icon(Icons.refresh, color: AppColors.ink),
             tooltip: 'Tải lại',
@@ -708,7 +726,7 @@ class _SeasonIrrigationCalendarScreenState
           ),
           if (_cal != null && _cal!.isEditable && _cal!.hasOverrides)
             IconButton(
-              icon: const Icon(Icons.restore, color: AppColors.ink),
+              icon: const Icon(Icons.restart_alt_rounded, color: AppColors.ink),
               tooltip: 'Khôi phục chuẩn gốc',
               onPressed: _busy ? null : _resetAllToTemplate,
             ),
@@ -803,7 +821,11 @@ class _SeasonIrrigationCalendarScreenState
         children: [
           // 1. Main Header Banner (Tiến trình vụ mùa & thông số)
           _buildHeaderBanner(c),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
+          if (c.seasonStatus == 'InProgress') ...[
+            _buildAutoSyncNote(c),
+            const SizedBox(height: 14),
+          ],
 
           // 2. 4 Growth Stages Bar (Tổng quan 4 Giai đoạn sinh trưởng)
           _buildGrowthStagesOverview(c),
@@ -828,6 +850,40 @@ class _SeasonIrrigationCalendarScreenState
           ],
 
           const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  /// Cho biết thiết bị có đang tưới theo kế hoạch từng ngày hay không.
+  Widget _buildAutoSyncNote(SeasonIrrigationCalendar c) {
+    final on = c.autoSyncEnabled;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: on ? const Color(0xFFECFDF5) : const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: on ? const Color(0xFFA7F3D0) : const Color(0xFFFDE68A),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            on ? Icons.sync_rounded : Icons.sync_disabled_rounded,
+            size: 18,
+            color: on ? const Color(0xFF047857) : const Color(0xFFB45309),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              on
+                  ? 'Tự đồng bộ hằng ngày: BẬT. Mỗi ngày lịch tưới tự động của khu được thay bằng các ca của ngày đó trong kế hoạch này.'
+                  : 'Tự đồng bộ hằng ngày: TẮT. Lịch tưới tự động không tự đổi theo kế hoạch từng ngày. Bấm "Đồng bộ lịch" (không chọn giai đoạn) để bật.',
+              style: const TextStyle(fontSize: 12, color: Color(0xFF334155)),
+            ),
+          ),
         ],
       ),
     );
@@ -1985,7 +2041,7 @@ class _SeasonIrrigationCalendarScreenState
               index: _activeDaySessions.length + i,
               session: _extraSessions[i],
               sessionTypeTitle: _extraSessions[i].title.trim().isNotEmpty
-                  ? _extraSessions[i].title
+                  ? zoneIrrigationScheduleLabel(_extraSessions[i].title)
                   : 'Ca bổ sung ${i + 1}',
               icon: Icons.water_drop_outlined,
               themeColor: const Color(0xFF0D9488),
@@ -1996,58 +2052,57 @@ class _SeasonIrrigationCalendarScreenState
             ),
           ],
           if (canEdit && _savedSessionCount < _kMaxSessionsPerDay) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
-              height: 44,
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
                   foregroundColor: const Color(0xFF0B5E56),
-                  side: const BorderSide(color: Color(0xFF99F6E4)),
-                  backgroundColor: const Color(0xFFF0FDFA),
+                  side: const BorderSide(color: Color(0xFFA7F3D0)),
+                  backgroundColor: const Color(0xFFECFDF5),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                 ),
                 onPressed: _busy ? null : _addExtraSession,
-                icon: const Icon(Icons.add_circle_outline, size: 18),
+                icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
                 label: Text(
                   'Thêm ca tưới ($_savedSessionCount/$_kMaxSessionsPerDay)',
                   style: const TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
             ),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
           // Save button for this day
           if (canEdit)
             SizedBox(
               width: double.infinity,
-              height: 46,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
                   backgroundColor: _hasUnsavedChanges
                       ? const Color(0xFF047857)
                       : const Color(0xFF0B5E56),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  elevation: _hasUnsavedChanges ? 3 : 0,
+                  elevation: _hasUnsavedChanges ? 2 : 0,
                 ),
                 onPressed: _busy ? null : _saveCurrentDay,
                 icon: const Icon(Icons.save_outlined, size: 18),
                 label: Text(
                   _hasUnsavedChanges
-                      ? 'LƯU THAY ĐỔI NGÀY ${selectedDay.dayNumber}'
-                      : 'LƯU CẤU HÌNH NGÀY ${selectedDay.dayNumber}',
+                      ? 'Lưu thay đổi Ngày ${selectedDay.dayNumber}'
+                      : 'Lưu cấu hình Ngày ${selectedDay.dayNumber}',
                   style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.3,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -2074,16 +2129,27 @@ class _SeasonIrrigationCalendarScreenState
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
       padding: EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: session.enabled ? 12 : 8,
+        horizontal: 14,
+        vertical: session.enabled ? 14 : 10,
       ),
       decoration: BoxDecoration(
-        color: session.enabled ? bgColor : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(14),
+        color: session.enabled ? Colors.white : const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: session.enabled ? borderColor : const Color(0xFFE2E8F0),
-          width: session.enabled ? 1.3 : 1,
+          color: session.enabled
+              ? borderColor.withValues(alpha: 0.9)
+              : const Color(0xFFE2E8F0),
+          width: session.enabled ? 1.2 : 1,
         ),
+        boxShadow: session.enabled
+            ? [
+                BoxShadow(
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ]
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2093,105 +2159,122 @@ class _SeasonIrrigationCalendarScreenState
             onTap: canEdit && !session.enabled
                 ? () => _toggleSession(index, true)
                 : null,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Checkbox(
-                        value: session.enabled,
-                        activeColor: themeColor,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        visualDensity: VisualDensity.compact,
-                        onChanged: canEdit
-                            ? (val) => _toggleSession(index, val ?? false)
-                            : null,
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        icon,
-                        size: 16,
-                        color: session.enabled ? themeColor : _muted,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          sessionTypeTitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: session.enabled ? _ink : _muted,
-                          ),
-                        ),
-                      ),
-                    ],
+                Checkbox(
+                  value: session.enabled,
+                  activeColor: themeColor,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(5),
                   ),
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                  onChanged: canEdit
+                      ? (val) => _toggleSession(index, val ?? false)
+                      : null,
                 ),
                 const SizedBox(width: 6),
-                InkWell(
-                  onTap: canEdit && session.enabled
-                      ? () => _pickTime(index)
-                      : null,
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: session.enabled ? bgColor : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: session.enabled
+                          ? borderColor.withValues(alpha: 0.7)
+                          : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 16,
+                    color: session.enabled ? themeColor : _muted,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    sessionTypeTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.25,
+                      fontWeight: FontWeight.w700,
+                      color: session.enabled ? _ink : _muted,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Material(
+                  color: session.enabled ? bgColor : const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: session.enabled
-                            ? themeColor.withValues(alpha: 0.45)
-                            : const Color(0xFFCBD5E1),
+                  child: InkWell(
+                    onTap: canEdit && session.enabled
+                        ? () => _pickTime(index)
+                        : null,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 38),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
                       ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.schedule,
-                          size: 13,
-                          color: session.enabled ? themeColor : _muted,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: session.enabled
+                              ? themeColor.withValues(alpha: 0.35)
+                              : const Color(0xFFCBD5E1),
                         ),
-                        const SizedBox(width: 4),
-                        Text(
-                          session.startTime,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 14,
                             color: session.enabled ? themeColor : _muted,
-                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 4),
+                          Text(
+                            session.startTime,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: session.enabled ? themeColor : _muted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
                 if (onRemove != null) ...[
-                  const SizedBox(width: 2),
-                  IconButton(
-                    tooltip: 'Xóa ca này',
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints(
-                      minWidth: 36,
-                      minHeight: 36,
+                  const SizedBox(width: 6),
+                  Material(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(10),
+                    child: IconButton(
+                      tooltip: 'Xóa ca này',
+                      constraints: const BoxConstraints(
+                        minWidth: 38,
+                        minHeight: 38,
+                      ),
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        size: 18,
+                        color: Color(0xFFDC2626),
+                      ),
+                      onPressed: _busy ? null : onRemove,
                     ),
-                    padding: EdgeInsets.zero,
-                    icon: const Icon(
-                      Icons.delete_outline_rounded,
-                      size: 18,
-                      color: Color(0xFFDC2626),
-                    ),
-                    onPressed: _busy ? null : onRemove,
                   ),
                 ],
               ],
@@ -2200,12 +2283,9 @@ class _SeasonIrrigationCalendarScreenState
 
           // Chỉ mở phần chỉnh chi tiết khi ca đang bật (Progressive Disclosure)
           if (session.enabled) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Divider(
-                height: 1,
-                color: borderColor.withValues(alpha: 0.7),
-              ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Divider(height: 1, color: Color(0xFFF1F5F9)),
             ),
 
             // Duration Row
@@ -2216,9 +2296,9 @@ class _SeasonIrrigationCalendarScreenState
                   child: Text(
                     'Thời lượng tưới',
                     style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: _ink,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF334155),
                     ),
                   ),
                 ),
@@ -2226,81 +2306,82 @@ class _SeasonIrrigationCalendarScreenState
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _stepperButton(
-                      icon: Icons.remove,
+                      icon: Icons.remove_rounded,
                       enabled: canEdit,
+                      tooltip: 'Giảm 5 phút',
                       onPressed: () => _adjustDuration(index, -5),
                     ),
                     Container(
-                      width: 88,
+                      width: 82,
                       alignment: Alignment.center,
                       child: Text(
                         '$durationMinutes phút',
                         style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.bold,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
                           color: _ink,
                           fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
                     _stepperButton(
-                      icon: Icons.add,
+                      icon: Icons.add_rounded,
                       enabled: canEdit,
+                      tooltip: 'Tăng 5 phút',
                       onPressed: () => _adjustDuration(index, 5),
                     ),
                   ],
                 ),
               ],
             ),
-            if (canEdit)
-              Padding(
-                padding: const EdgeInsets.only(top: 6, bottom: 4),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      for (final preset in [5, 10, 15, 20])
-                        InkWell(
-                          onTap: () {
-                            final delta = preset - durationMinutes;
-                            _adjustDuration(index, delta);
-                          },
-                          borderRadius: BorderRadius.circular(8),
+            if (canEdit) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  for (final preset in const [5, 10, 15, 20]) ...[
+                    if (preset != 5) const SizedBox(width: 8),
+                    Expanded(
+                      child: Material(
+                        color: durationMinutes == preset
+                            ? themeColor
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(10),
+                        child: InkWell(
+                          onTap: () =>
+                              _adjustDuration(index, preset - durationMinutes),
+                          borderRadius: BorderRadius.circular(10),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
-                            ),
+                            constraints: const BoxConstraints(minHeight: 38),
+                            alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: durationMinutes == preset
-                                  ? themeColor
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(10),
                               border: Border.all(
                                 color: durationMinutes == preset
                                     ? themeColor
-                                    : const Color(0xFFCBD5E1),
+                                    : const Color(0xFFE2E8F0),
                               ),
                             ),
                             child: Text(
-                              '$preset p',
+                              '${preset}p',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                                 color: durationMinutes == preset
                                     ? Colors.white
-                                    : _muted,
+                                    : const Color(0xFF475569),
                               ),
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
+            ],
           ],
         ],
       ),
@@ -2310,20 +2391,27 @@ class _SeasonIrrigationCalendarScreenState
   Widget _stepperButton({
     required IconData icon,
     required bool enabled,
+    required String tooltip,
     required VoidCallback onPressed,
   }) {
-    return InkWell(
-      onTap: enabled ? onPressed : null,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-          color: enabled ? Colors.white : const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFCBD5E1)),
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: enabled ? const Color(0xFFF8FAFC) : const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: enabled ? onPressed : null,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFCBD5E1)),
+            ),
+            child: Icon(icon, size: 18, color: enabled ? _ink : _muted),
+          ),
         ),
-        child: Icon(icon, size: 16, color: enabled ? _ink : _muted),
       ),
     );
   }

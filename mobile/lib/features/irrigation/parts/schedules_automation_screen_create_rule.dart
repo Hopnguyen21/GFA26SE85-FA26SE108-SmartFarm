@@ -89,7 +89,11 @@ extension _SchedulesAutomationScreenStateCreateRule
     List<ActuatorModel> actuatorsOf(String? zId) {
       if (zId == null || zId.isEmpty) return const [];
       return provider.actuators
-          .where((a) => a.zoneId.toLowerCase() == zId.toLowerCase())
+          .where(
+            (a) =>
+                a.zoneId.toLowerCase() == zId.toLowerCase() &&
+                a.status.toUpperCase() != 'DECOMMISSIONED',
+          )
           .toList();
     }
 

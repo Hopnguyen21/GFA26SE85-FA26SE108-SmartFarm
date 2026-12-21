@@ -132,6 +132,9 @@ void main() {
           'gatewayId': 'gw-1',
         });
       }
+      if (r.method == 'PUT' && p.endsWith('/gateway')) {
+        return json({'gatewayId': 'gw-1'});
+      }
       return http.Response('', 404);
     }
 
@@ -182,6 +185,15 @@ void main() {
           'deploymentRequestId': 'dep-1',
           'frequencyBand': '433MHz',
         });
+        // Kích hoạt chỉ tạo Gateway chưa gán: app gán ngay cho đúng yêu cầu, sau bước kích hoạt.
+        final assign = calls.indexWhere(
+          (c) =>
+              c.method == 'PUT' &&
+              c.url.path ==
+                  '/api/v1/platform/deployment-requests/dep-1/gateway',
+        );
+        expect(assign, greaterThan(calls.indexOf(act)));
+        expect(jsonDecode(calls[assign].body), {'gatewayId': 'gw-1'});
       },
     );
 

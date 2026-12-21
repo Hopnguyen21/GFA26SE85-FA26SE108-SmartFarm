@@ -271,10 +271,34 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
                     )
                   // Không có cảnh báo nhưng cũng không có số đo còn hiệu lực thì KHÔNG khẳng định "An toàn" (chưa biết gì về Zone).
                   : (z.allMetricsFresh
-                        ? _chip(
-                            '✓ An toàn',
-                            const Color(0xFFD1FAE5),
-                            const Color(0xFF065F46),
+                        ? Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFD1FAE5),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.check_circle_outline_rounded,
+                                  size: 12,
+                                  color: Color(0xFF065F46),
+                                ),
+                                SizedBox(width: 3),
+                                Text(
+                                  'An toàn',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF065F46),
+                                  ),
+                                ),
+                              ],
+                            ),
                           )
                         : _chip(
                             z.telemetryIsFresh
@@ -308,12 +332,14 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
                     color: Color(0xFF94A3B8),
                   ),
                   SizedBox(width: 6),
-                  Text(
-                    'Chưa có số đo cảm biến gửi về',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF64748B),
-                      fontWeight: FontWeight.w500,
+                  Flexible(
+                    child: Text(
+                      'Chưa có số đo cảm biến gửi về',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF64748B),
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ],
@@ -376,6 +402,28 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
               OutlinedButton.icon(
                 onPressed: () => Navigator.push(
                   context,
+                  MaterialPageRoute(
+                    builder: (_) => ZonePlantingSeasonsScreen(zone: z),
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  side: const BorderSide(color: Color(0xFFA7F3D0)),
+                  backgroundColor: const Color(0xFFECFDF5),
+                  foregroundColor: _kGreen,
+                ),
+                icon: const Icon(Icons.eco_outlined, size: 15),
+                label: const Text(
+                  'Mùa vụ',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
                   MaterialPageRoute(builder: (_) => ZoneDetailScreen(zone: z)),
                 ),
                 style: OutlinedButton.styleFrom(
@@ -388,11 +436,11 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
                 ),
                 icon: const Icon(Icons.info_outline, size: 14),
                 label: const Text(
-                  'Chi tiết Zone ➔',
+                  'Chi tiết Zone',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                 ),
               ),
-              OutlinedButton(
+              OutlinedButton.icon(
                 onPressed: () => _goTab(2),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 44),
@@ -402,8 +450,9 @@ extension _FarmerDashboardZones on _FarmerDashboardScreenState {
                   side: const BorderSide(color: Color(0xFFCBD5E1)),
                   foregroundColor: const Color(0xFF334155),
                 ),
-                child: const Text(
-                  'Bản đồ GIS ➔',
+                icon: const Icon(Icons.map_outlined, size: 14),
+                label: const Text(
+                  'Bản đồ GIS',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                 ),
               ),

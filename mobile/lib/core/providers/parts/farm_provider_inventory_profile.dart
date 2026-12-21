@@ -40,10 +40,20 @@ extension FarmProviderInventoryProfile on FarmProvider {
         () => TaskApi.receiveInventory(_selectedFarmId, itemId, quantity),
       );
 
-  Future<String?> issueStock(String itemId, double quantity, String zoneId) =>
-      _inventoryCall(
-        () => TaskApi.issueInventory(_selectedFarmId, itemId, quantity, zoneId),
-      );
+  Future<String?> issueStock(
+    String itemId,
+    double quantity,
+    String zoneId, {
+    String? taskId,
+  }) => _inventoryCall(
+    () => TaskApi.issueInventory(
+      _selectedFarmId,
+      itemId,
+      quantity,
+      zoneId,
+      taskId: taskId,
+    ),
+  );
 
   /// Xóa toàn bộ dữ liệu phiên khi đăng xuất (Clean state on logout)
   void resetState() {

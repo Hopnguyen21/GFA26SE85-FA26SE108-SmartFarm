@@ -39,7 +39,7 @@ extension _SchedulesAutomationScreenStateCreateSchedule
       text: BusinessParametersStore.current.rainGuardThresholdPercent
           .toStringAsFixed(0),
     );
-    bool enableRainDelay = true;
+    bool enableRainDelay = false;
     String? formError;
     bool saving = false;
 
@@ -289,6 +289,22 @@ extension _SchedulesAutomationScreenStateCreateSchedule
                         formError = null;
                       });
                       try {
+                        final seasons = await CropApi.getPlantingSeasons(
+                          zoneId: zone.zoneId,
+                        );
+                        final running = seasons
+                            .where((s) => s['status'] == 'InProgress')
+                            .firstOrNull;
+                        final activeSeasonId =
+                            (running?['plantingSeasonId'] as String?) ??
+                            (running?['seasonId'] as String?);
+                        if (running != null &&
+                            (activeSeasonId == null ||
+                                activeSeasonId.isEmpty)) {
+                          throw StateError(
+                            'Không xác định được vụ đang canh tác.',
+                          );
+                        }
                         await AutomationApi.createSchedule(
                           zoneId: zone.zoneId,
                           actuatorId: actuator.actuatorId,
@@ -297,6 +313,7 @@ extension _SchedulesAutomationScreenStateCreateSchedule
                           durationMinutes: dur,
                           enableRainDelay: enableRainDelay,
                           rainThresholdPercent: rain,
+                          plantingSeasonId: activeSeasonId,
                         );
                         await provider.fetchSchedules(zoneId: zone.zoneId);
                       } catch (e) {

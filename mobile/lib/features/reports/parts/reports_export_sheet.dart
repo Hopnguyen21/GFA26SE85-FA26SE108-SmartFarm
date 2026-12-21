@@ -217,16 +217,6 @@ class _ReportExportSheetState extends State<_ReportExportSheet> {
               fileSuffix: 'cong-viec-nhan-cong',
             ),
             _tile(
-              kindKey: 'inventory',
-              kindParam: 'inventory',
-              title: 'Báo Cáo Kho Vật Tư & Phân Bón',
-              subtitle:
-                  'Tồn kho, nhập xuất và các mặt hàng dưới ngưỡng an toàn',
-              icon: Icons.inventory_2_rounded,
-              color: const Color(0xFF0F766E),
-              fileSuffix: 'kho-vat-tu',
-            ),
-            _tile(
               kindKey: 'maintenance',
               kindParam: 'maintenance',
               title: 'Báo Cáo Bảo Trì & Thiết Bị IoT',

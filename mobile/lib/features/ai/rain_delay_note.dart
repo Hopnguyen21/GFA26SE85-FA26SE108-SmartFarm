@@ -1,11 +1,11 @@
 import '../../core/models/models.dart';
 
-/// Ghi chú hoãn tưới cạnh dự báo mưa của một Zone, theo đúng điều kiện backend (`ControlService.EnsureRainAsync`):
-/// chỉ chặn lệnh BẬT của máy bơm và khi xác suất mưa **bằng hoặc vượt** ngưỡng.
-/// - Lịch tưới / luật tự động: đang hoạt động, có bật hoãn mưa, mỗi mục một ngưỡng riêng.
+/// Ghi chú cảnh báo mưa cạnh dự báo thời tiết của một Zone, theo đúng điều kiện backend (`ControlService.EnsureRainAsync`):
+/// gửi thông báo cảnh báo (không chặn lệnh tưới) cho máy bơm khi xác suất mưa **bằng hoặc vượt** ngưỡng.
+/// - Lịch tưới / luật tự động: đang hoạt động, có bật cảnh báo mưa, mỗi mục một ngưỡng riêng.
 /// - Lệnh bơm bật tay hoặc do AI đề xuất: ngưỡng chung do Admin cấu hình ([platformThreshold]).
 ///
-/// Trả null khi không có gì bị hoãn (hoặc chưa biết Zone có máy bơm nào).
+/// Trả null khi không có mục nào vượt ngưỡng cảnh báo (hoặc chưa biết Zone có máy bơm nào).
 String? rainDelayNote({
   required num rainPercent,
   required List<dynamic> actuators,
@@ -47,9 +47,11 @@ String? rainDelayNote({
   final blocksDirect = rainPercent >= platformThreshold;
 
   final parts = [
-    if (automated.isNotEmpty) 'Hoãn $automated',
+    if (automated.isNotEmpty) 'Cảnh báo mưa: $automated',
     if (blocksDirect)
-      'Chặn bật bơm tay/AI (từ ${BusinessParameters.fmt(platformThreshold)}%)',
+      automated.isNotEmpty
+          ? 'khi bật bơm (từ ${BusinessParameters.fmt(platformThreshold)}%)'
+          : 'Cảnh báo mưa khi bật bơm (từ ${BusinessParameters.fmt(platformThreshold)}%)',
   ];
   return parts.isEmpty ? null : parts.join(' · ');
 }

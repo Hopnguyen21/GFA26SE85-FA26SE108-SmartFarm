@@ -83,6 +83,33 @@ Future<void> _pump(WidgetTester tester, {String role = 'FarmOwner'}) async {
 
 FarmProvider? _provider;
 
+Map<String, dynamic> _batch(num kg, {String? notes}) => {
+  'batchId': 'b$kg',
+  'harvestDate': '2026-12-01',
+  'quantityKg': kg,
+  'qualityGrade': null,
+  'notes': notes,
+  'recordedByUserId': 'u1',
+  'recordedByName': 'Chủ trại',
+  'createdAtUtc': '2026-12-01T00:00:00Z',
+  'canEdit': true,
+};
+
+Map<String, dynamic> _harvests({
+  List<Map<String, dynamic>> batches = const [],
+  bool canAdd = true,
+}) => {
+  'seasonId': 's1',
+  'seasonStatus': 'InProgress',
+  'totalKg': batches.isEmpty
+      ? null
+      : batches.fold<num>(0, (a, b) => a + (b['quantityKg'] as num)),
+  'batchCount': batches.length,
+  'canAdd': canAdd,
+  'byQuality': const [],
+  'batches': batches,
+};
+
 Future<void> _dispose(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 1));
@@ -147,7 +174,7 @@ void main() {
     await _dispose(tester);
   });
 
-  testWidgets('vụ đang chạy ở giai đoạn Cây con: ẩn hoàn toàn thẻ sản lượng', (
+  testWidgets('vụ đang chạy ở giai đoạn Cây con: vẫn hiện thẻ sản lượng để ghi thu hoạch', (
     tester,
   ) async {
     handler = (r) async => _json([
@@ -164,8 +191,8 @@ void main() {
       ),
     ]);
     await _withHttp(() => _pump(tester));
-    expect(find.byKey(const Key('zone_yield_card')), findsNothing);
-    expect(find.text('Sản lượng canh tác & thu hoạch'), findsNothing);
+    expect(find.byKey(const Key('zone_yield_card')), findsOneWidget);
+    expect(find.byKey(const Key('yield_open')), findsOneWidget);
     await _dispose(tester);
   });
 
@@ -200,14 +227,17 @@ void main() {
   });
 
   testWidgets(
-    'nhập sản lượng: xem trước tấn + kg/m², gửi PUT /yield kèm phân loại, không đóng vụ',
+    'thêm đợt thu hoạch: gửi POST /harvests kèm ngày, kg, ghi chú; tổng cập nhật theo máy chủ',
     (tester) async {
       Map<String, dynamic>? body;
       handler = (r) async {
         calls.add(r);
-        if (r.method == 'PUT' && r.url.path.endsWith('/yield')) {
-          body = jsonDecode(r.body) as Map<String, dynamic>;
-          return _json(_season(yieldKg: 500));
+        if (r.url.path.endsWith('/harvests')) {
+          if (r.method == 'POST') {
+            body = jsonDecode(r.body) as Map<String, dynamic>;
+            return _json(_harvests(batches: [_batch(500, notes: 'Ngọt')]));
+          }
+          return _json(_harvests());
         }
         return _json([_season()]);
       };
@@ -215,28 +245,33 @@ void main() {
         await _pump(tester);
         await tester.tap(find.byKey(const Key('yield_open')));
         await tester.pumpAndSettle();
+        expect(find.text('Chưa có đợt thu hoạch'), findsOneWidget);
         await tester.enterText(find.byKey(const Key('yield_kg')), '500');
-        await tester.pump();
-        expect(find.text('≈ 0.50 tấn'), findsOneWidget);
-        expect(find.text('Năng suất: 0.50 kg/m²'), findsOneWidget);
         await tester.enterText(find.byKey(const Key('yield_notes')), 'Ngọt');
         await tester.tap(find.byKey(const Key('yield_save')));
         await tester.pumpAndSettle();
       });
       expect(body, isNotNull);
-      expect(body!['actualYieldKg'], 500);
-      expect(body!.containsKey('markCompleted'), isFalse);
+      expect(body!['quantityKg'], 500);
       expect(body!['notes'], 'Ngọt');
-      expect(body!.containsKey('actualEndDate'), isFalse);
-      expect(calls.where((c) => c.url.path.endsWith('/close')), isEmpty);
+      expect(body!['harvestDate'], isNotNull);
+      expect(find.text('Tổng: 500 kg (1 đợt)'), findsOneWidget);
+      expect(find.text('≈ 0.50 tấn · Năng suất: 0.50 kg/m²'), findsOneWidget);
+      expect(
+        calls.where(
+          (c) => c.url.path.endsWith('/yield') || c.url.path.endsWith('/close'),
+        ),
+        isEmpty,
+      );
       await _dispose(tester);
     },
   );
 
   testWidgets(
-    'Owner đóng vụ: phải xác nhận, gọi PUT /close, không gửi sản lượng trống',
+    'Owner kết thúc vụ: phải xác nhận, gọi PUT /close, không gửi sản lượng khi chưa có đợt',
     (tester) async {
       handler = (r) async {
+        if (r.url.path.endsWith('/harvests')) return _json(_harvests());
         return r.method == 'PUT'
             ? _json(_season(status: 'Completed'))
             : _json([_season()]);
@@ -260,15 +295,19 @@ void main() {
     },
   );
 
-  testWidgets('đóng vụ với ô trống giữ sản lượng đã ghi nhận', (tester) async {
-    handler = (r) async => r.method == 'PUT'
-        ? _json(_season(status: 'Completed', yieldKg: 125))
-        : _json([_season(yieldKg: 125)]);
+  testWidgets('kết thúc vụ chốt đúng tổng các đợt', (tester) async {
+    handler = (r) async {
+      if (r.url.path.endsWith('/harvests')) {
+        return _json(_harvests(batches: [_batch(100), _batch(25)]));
+      }
+      return r.method == 'PUT'
+          ? _json(_season(status: 'Completed', yieldKg: 125))
+          : _json([_season(yieldKg: 125)]);
+    };
     await _withHttp(() async {
       await _pump(tester);
       await tester.tap(find.byKey(const Key('yield_open')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('yield_kg')), '');
       await tester.tap(find.byKey(const Key('yield_close')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('yield_close_confirm')));
@@ -279,10 +318,12 @@ void main() {
     await _dispose(tester);
   });
 
-  testWidgets('Farmer nhập được sản lượng nhưng không có nút đóng vụ', (
+  testWidgets('Farmer thêm được đợt nhưng không có nút kết thúc vụ', (
     tester,
   ) async {
-    handler = (r) async => _json([_season()]);
+    handler = (r) async => r.url.path.endsWith('/harvests')
+        ? _json(_harvests())
+        : _json([_season()]);
     await _withHttp(() async {
       await _pump(tester, role: 'Farmer');
       await tester.tap(find.byKey(const Key('yield_open')));
@@ -301,10 +342,12 @@ void main() {
     await _dispose(tester);
   });
 
-  testWidgets('sản lượng trống bị chặn, không gọi API', (tester) async {
+  testWidgets('số kg trống bị chặn, không gọi API', (tester) async {
     handler = (r) async {
       calls.add(r);
-      return _json([_season()]);
+      return r.url.path.endsWith('/harvests')
+          ? _json(_harvests())
+          : _json([_season()]);
     };
     await _withHttp(() async {
       await _pump(tester);
@@ -313,8 +356,11 @@ void main() {
       await tester.tap(find.byKey(const Key('yield_save')));
       await tester.pumpAndSettle();
     });
-    expect(find.textContaining('lớn hơn hoặc bằng 0'), findsOneWidget);
-    expect(calls.where((c) => c.method == 'PUT'), isEmpty);
+    expect(find.textContaining('lớn hơn 0'), findsOneWidget);
+    expect(
+      calls.where((c) => c.method == 'POST' || c.method == 'PUT'),
+      isEmpty,
+    );
     await _dispose(tester);
   });
 }

@@ -17,10 +17,16 @@ abstract final class TaskApi {
   }
 
   // ─── 9. Tasks ────────────────────────────────────────────────────────
-  static Future<List<TaskModel>> getTasks(String farmId) async {
+  static Future<List<TaskModel>> getTasks(
+    String farmId, {
+    String? plantingSeasonId,
+  }) async {
+    final query = plantingSeasonId != null && plantingSeasonId.isNotEmpty
+        ? '?plantingSeasonId=${Uri.encodeQueryComponent(plantingSeasonId)}'
+        : '';
     final data = ApiService._decodeUtf8OrThrow(
       await ApiService._getWithAuth(
-        '${ApiService.baseUrl}/api/v1/farms/$farmId/tasks',
+        '${ApiService.baseUrl}/api/v1/farms/$farmId/tasks$query',
       ),
     );
     return [
@@ -101,12 +107,18 @@ abstract final class TaskApi {
     String farmId,
     String itemId,
     double quantity,
-    String zoneId,
-  ) async {
+    String zoneId, {
+    String? taskId,
+  }) async {
     ApiService._decodeOrThrow(
       await ApiService._postWithAuth(
         '${ApiService.baseUrl}/api/v1/farms/$farmId/inventory/issues',
-        {'inventoryItemId': itemId, 'quantity': quantity, 'zoneId': zoneId},
+        {
+          'inventoryItemId': itemId,
+          'quantity': quantity,
+          'zoneId': zoneId,
+          'taskId': ?taskId,
+        },
       ),
     );
   }

@@ -201,16 +201,31 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
         };
         _devices = [for (final d in rawDevices) IotDevice.fromJson(d)];
         _farmAddresses = farmAddresses;
-        // Gateway đặt ở trang trại phục vụ mọi Zone: dùng cả Gateway đã có của trang trại (đợt lắp đặt trước), Gateway của chính
-        // yêu cầu này đứng đầu. Chỉ khi trang trại chưa có Gateway nào mới phải kích hoạt/mô phỏng.
-        final farmGateways = [...(results[3] as List<Map<String, dynamic>>)];
-        farmGateways.sort((a, b) {
-          int mine(Map<String, dynamic> g) =>
-              '${g['deploymentRequestId']}' == widget.deploymentRequestId
-              ? 0
-              : 1;
-          return mine(a).compareTo(mine(b));
-        });
+        // Mỗi Gateway chỉ phục vụ một Zone: chỉ hiện Gateway chưa gắn yêu cầu nào, Gateway của chính yêu cầu này
+        // (đứng đầu) hoặc Gateway đang phục vụ chính Zone này từ đợt lắp đặt trước.
+        bool usable(Map<String, dynamic> g) {
+          final requestId = g['deploymentRequestId'];
+          if (requestId == null || '$requestId'.isEmpty) return true;
+          if ('$requestId' == widget.deploymentRequestId) return true;
+          final zoneId = g['zoneId'];
+          return zoneId != null &&
+              '$zoneId'.toLowerCase() == widget.zoneId.toLowerCase();
+        }
+
+        final farmGateways = [
+          for (final g in results[3] as List<Map<String, dynamic>>)
+            if (usable(g)) g,
+        ];
+        // Gateway của chính yêu cầu đứng đầu, rồi Gateway đang phục vụ Zone này, cuối cùng Gateway chưa gắn.
+        int rank(Map<String, dynamic> g) {
+          if ('${g['deploymentRequestId']}' == widget.deploymentRequestId) {
+            return 0;
+          }
+          final requestId = g['deploymentRequestId'];
+          return requestId == null || '$requestId'.isEmpty ? 2 : 1;
+        }
+
+        farmGateways.sort((a, b) => rank(a).compareTo(rank(b)));
         _gateways = farmGateways;
         _saved = saved;
         _loading = false;
@@ -567,7 +582,7 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
           'Cần Tiếp nhận → Khảo sát → Xác nhận kế hoạch → Bắt đầu lắp đặt (ở thẻ "Tiến độ lắp đặt" của yêu cầu) rồi mới cấp phát được thiết bị.';
     }
     if (_gateways.isEmpty) {
-      return 'Trang trại chưa có Gateway nào nên chưa cấp phát được Node. Cần kích hoạt Gateway trước (bấm "Cấp phát Gateway kết nối" ở trên).';
+      return 'Zone này chưa có Gateway nào nên chưa cấp phát được Node. Cần kích hoạt Gateway trước (bấm "Cấp phát Gateway kết nối" ở trên).';
     }
     return null;
   }
@@ -589,6 +604,22 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
     }
     // Không có mẫu cùng loại trong kế hoạch: KHÔNG lấy mẫu khác loại (cảm biến gán cho Node điều khiển); backend tự chọn mẫu đúng loại.
     return null;
+  }
+
+  /// Gateway dùng cho yêu cầu phải được gán cho chính yêu cầu này (Gateway chưa gắn, hoặc Gateway cũ của
+  /// cùng Zone được chuyển sang), để chi tiết triển khai và công cụ Gateway thấy nó theo yêu cầu.
+  Future<void> _ensureGatewayAssigned() async {
+    final gateway = _gateways.first;
+    if ('${gateway['deploymentRequestId']}' == widget.deploymentRequestId) {
+      return;
+    }
+    await DeploymentApi.assignGatewayToDeploymentRequest(
+      widget.deploymentRequestId,
+      '${gateway['gatewayId']}',
+    );
+    gateway['deploymentRequestId'] = widget.deploymentRequestId;
+    gateway['zoneId'] = widget.zoneId;
+    gateway['farmId'] = widget.farmId;
   }
 
   Future<void> _provisionSlot(ContractSlot slot) async {
@@ -625,6 +656,7 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
       gps: widget.gps,
       addressLookup: widget.addressLookup,
       provision: (node, nodeId, installAddress) async {
+        await _ensureGatewayAssigned();
         final devices = await DeploymentApi.provisionDevices(
           deploymentRequestId: widget.deploymentRequestId,
           gatewayId: '${_gateways.first['gatewayId']}',

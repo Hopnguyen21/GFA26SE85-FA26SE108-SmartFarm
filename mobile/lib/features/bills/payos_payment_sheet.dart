@@ -31,7 +31,6 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
   late final TextEditingController _amountController;
   bool _loading = false;
   bool _checking = false;
-  bool _manualConfirming = false;
   String? _error;
   PayOSPaymentLinkModel? _paymentData;
   bool _isSuccess = false;
@@ -273,7 +272,7 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
   }
 
   Future<void> _manualCheck() async {
-    if (_paymentData == null) return;
+    if (_paymentData == null || _checking) return;
     setState(() {
       _checking = true;
       _error = null;
@@ -293,32 +292,6 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
       if (!mounted) return;
       setState(() {
         _checking = false;
-        _error = userFacingError(e);
-      });
-    }
-  }
-
-  Future<void> _confirmManualPayment() async {
-    if (_paymentData == null) return;
-    setState(() {
-      _manualConfirming = true;
-      _error = null;
-    });
-    try {
-      final res = await PaymentApi.confirmManualPayOS(_paymentData!.orderCode);
-      if (!mounted) return;
-      final ended = _applyStatus(res);
-      setState(() {
-        _manualConfirming = false;
-        if (!ended) {
-          _error =
-              'Hệ thống chưa thể xác nhận thanh toán tự động. Vui lòng thử lại.';
-        }
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _manualConfirming = false;
         _error = userFacingError(e);
       });
     }
@@ -888,10 +861,8 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
                           borderRadius: BorderRadius.circular(8),
                         ),
                       ),
-                      onPressed: _manualConfirming
-                          ? null
-                          : _confirmManualPayment,
-                      icon: _manualConfirming
+                      onPressed: _checking ? null : _manualCheck,
+                      icon: _checking
                           ? const SizedBox(
                               width: 12,
                               height: 12,
@@ -905,7 +876,7 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
                               size: 14,
                             ),
                       label: Text(
-                        _manualConfirming ? 'Đang xác nhận...' : 'Kiểm tra lại',
+                        _checking ? 'Đang kiểm tra...' : 'Kiểm tra lại',
                         style: const TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.bold,

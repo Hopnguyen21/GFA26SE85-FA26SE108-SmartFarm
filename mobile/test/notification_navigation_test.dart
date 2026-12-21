@@ -283,13 +283,14 @@ void main() {
       ),
       NotificationDestination.none,
     );
+    // Kho vật tư nông nghiệp của Owner/Farmer đã được tắt; chỉ KTV mở Xuất kho thiết bị.
     expect(
       notificationDestination(
         type: 'Inventory',
         referenceId: null,
         role: 'OWNER',
       ),
-      NotificationDestination.inventory,
+      NotificationDestination.none,
     );
     expect(
       notificationDestination(

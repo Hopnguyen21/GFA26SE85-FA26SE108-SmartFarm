@@ -31,11 +31,33 @@ Future<void> activateGatewayChoice(
   required String farmId,
   required String deploymentRequestId,
 }) async {
-  await DeploymentApi.activateGatewayEnrollment(
+  await _activateForRequest(
     g.enrollmentId!,
     farmId: farmId,
     deploymentRequestId: deploymentRequestId,
   );
+}
+
+/// Kích hoạt chỉ tạo Gateway chưa gán (backend bỏ qua yêu cầu khi kích hoạt); gán ngay cho yêu cầu này như web.
+/// Gán lỗi (ví dụ yêu cầu chưa sẵn sàng) không làm hỏng việc kích hoạt: màn đặt Node gán lại trước khi cấp phát Node.
+Future<void> _activateForRequest(
+  String enrollmentId, {
+  required String farmId,
+  required String deploymentRequestId,
+}) async {
+  final activated = await DeploymentApi.activateGatewayEnrollment(
+    enrollmentId,
+    farmId: farmId,
+    deploymentRequestId: deploymentRequestId,
+  );
+  final gatewayId = activated['gatewayId'];
+  if (gatewayId == null || '$gatewayId'.isEmpty) return;
+  try {
+    await DeploymentApi.assignGatewayToDeploymentRequest(
+      deploymentRequestId,
+      '$gatewayId',
+    );
+  } catch (_) {}
 }
 
 /// MÔ PHỎNG khi chưa có phần cứng: app đóng vai Gateway gọi API tự đăng ký (đúng API công khai mà firmware gọi) bằng MAC của
@@ -73,7 +95,7 @@ Future<String> simulateGatewayForDeployment({
     );
     enrollmentId = '${e['id']}';
   }
-  await DeploymentApi.activateGatewayEnrollment(
+  await _activateForRequest(
     enrollmentId,
     farmId: farmId,
     deploymentRequestId: deploymentRequestId,

@@ -317,7 +317,7 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        isRainDelay ? 'Hoãn tưới BR-01' : 'Mưa $rainProb%',
+                        isRainDelay ? 'Cảnh báo mưa $rainProb%' : 'Mưa $rainProb%',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
@@ -535,7 +535,7 @@ extension _ZoneDetailScreenStateClimate on _ZoneDetailScreenState {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'BR-AUTOMATION-01: Xác suất mưa ngoài trời ($rainProb% ≥ 70%) sẽ kích hoạt hoãn các chu kỳ tưới tự động của Zone để tránh ngập úng.',
+                      'Cảnh báo mưa ngoài trời ($rainProb% ≥ 70%): hệ thống vẫn cho phép tưới và gửi thông báo để bạn chủ động kiểm tra.',
                       style: const TextStyle(
                         fontSize: 11,
                         color: Color(0xFF991B1B),

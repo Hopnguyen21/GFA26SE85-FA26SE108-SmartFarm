@@ -263,6 +263,9 @@ extension FarmProviderAlertsTasks on FarmProvider {
             isCompleted: t.isCompleted,
             status: t.status,
             zoneId: t.zoneId,
+            plantingSeasonId: t.plantingSeasonId,
+            plantingSeasonName: t.plantingSeasonName,
+            taskType: t.taskType,
             assignments: t.assignments,
             dueAtUtc: t.dueAtUtc,
             createdAtUtc: t.createdAtUtc,
@@ -310,6 +313,8 @@ extension FarmProviderAlertsTasks on FarmProvider {
         t.title,
         t.zoneId,
         t.zoneName,
+        t.plantingSeasonId,
+        t.plantingSeasonName,
         t.priority,
         t.status,
         t.assignedFarmerId,
@@ -375,9 +380,13 @@ extension FarmProviderAlertsTasks on FarmProvider {
     String? farmerId,
     String? notes,
     List<String>? imageUrls,
+    double? harvestedKg,
+    String? harvestQualityGrade,
   }) async {
     try {
       final updated = await TaskApi.updateTaskAction(_selectedFarmId, taskId, {
+        'harvestedKg': ?harvestedKg,
+        'harvestQualityGrade': ?harvestQualityGrade,
         'action': action,
         'result': ?result,
         'failureReason': ?failureReason,
@@ -422,6 +431,8 @@ extension FarmProviderAlertsTasks on FarmProvider {
     String? assignedFarmerName,
     String? description,
     String? zoneId,
+    String? plantingSeasonId,
+    String? taskType,
     DateTime? dueAt,
   }) async {
     if (assignedFarmerId == null || zoneId == null)
@@ -429,7 +440,10 @@ extension FarmProviderAlertsTasks on FarmProvider {
     try {
       final created = await TaskApi.createTask(_selectedFarmId, {
         'zoneId': zoneId,
+        if (plantingSeasonId != null && plantingSeasonId.isNotEmpty)
+          'plantingSeasonId': plantingSeasonId,
         'title': title,
+        'taskType': ?taskType,
         'description': description ?? '',
         'dueAtUtc': (dueAt ?? DateTime.now().add(const Duration(days: 1)))
             .toUtc()

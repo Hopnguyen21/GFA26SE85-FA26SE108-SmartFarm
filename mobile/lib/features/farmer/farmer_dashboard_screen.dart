@@ -11,6 +11,7 @@ import '../../core/utils/haptics.dart';
 import '../../core/utils/user_error.dart';
 import '../../core/widgets/shimmer_loading.dart';
 import '../../core/widgets/photo_strip.dart';
+import '../../core/widgets/list_pagination_bar.dart';
 import '../monitoring/monitoring_history_screen.dart';
 import '../tasks/alerts_tasks_screen.dart';
 import '../tasks/task_detail_screen.dart';
@@ -19,6 +20,7 @@ import '../tasks/widgets/task_progress_dialog.dart';
 import '../workforce/farm_invitations_screen.dart';
 import '../zones/actuator_interlock.dart';
 import '../zones/zone_detail_screen.dart';
+import '../zones/zone_operations_screens.dart';
 
 part 'parts/farmer_dashboard_widgets.dart';
 part 'parts/farmer_dashboard_tasks.dart';
@@ -44,12 +46,15 @@ class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
   void _rebuild(VoidCallback fn) => setState(fn);
 
   _TaskFilter _filter = _TaskFilter.todo;
+  int _taskPage = 1;
+  static const int _taskPageSize = 8;
   final _zonesKey = GlobalKey();
   final _zoneSearch = TextEditingController();
   final _searchDebouncer = Debouncer(milliseconds: 300);
   String _zoneQuery = '';
   bool _heroZonesOpen = false;
   ({bool ok, String message})? _feedback;
+  String? _actingTaskId;
   List<Map<String, dynamic>> _pendingInvitations = [];
   bool _loadingInvitations = false;
 

@@ -38,7 +38,7 @@ class _TaskActionsState extends State<TaskActions> {
     String? farmerId,
     String? notes,
   }) async {
-    if (!mounted) return;
+    if (_busy || !mounted) return;
     setState(() => _busy = true);
     final error = await context.read<FarmProvider>().performTaskAction(
       widget.task.taskId,
@@ -119,13 +119,16 @@ class _TaskActionsState extends State<TaskActions> {
             separatorBuilder: (_, _) => const SizedBox(width: 8),
             itemBuilder: (ctx, idx) {
               final url = urls[idx];
-              return GestureDetector(
-                onTap: () => showPhotoGallery(
-                  context,
-                  urls,
-                  initialIndex: idx,
-                  title: 'Ảnh minh chứng thực địa',
-                ),
+              return Semantics(
+                button: true,
+                label: 'Xem ảnh báo cáo ${idx + 1}',
+                child: GestureDetector(
+                  onTap: () => showPhotoGallery(
+                    context,
+                    urls,
+                    initialIndex: idx,
+                    title: 'Ảnh minh chứng thực địa',
+                  ),
                 child: Stack(
                   children: [
                     Container(
@@ -191,7 +194,8 @@ class _TaskActionsState extends State<TaskActions> {
                         ),
                       ),
                     ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },
@@ -208,14 +212,19 @@ class _TaskActionsState extends State<TaskActions> {
     bool danger = false,
   }) {
     final color = danger ? const Color(0xFFDC2626) : const Color(0xFF047857);
-    final style = const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold);
+    const style = TextStyle(fontSize: 12, fontWeight: FontWeight.bold);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+    );
     return primary
         ? ElevatedButton(
             onPressed: _busy ? null : onPressed,
             style: ElevatedButton.styleFrom(
               backgroundColor: color,
               foregroundColor: Colors.white,
-              visualDensity: VisualDensity.compact,
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: shape,
             ),
             child: Text(label, style: style),
           )
@@ -223,7 +232,9 @@ class _TaskActionsState extends State<TaskActions> {
             onPressed: _busy ? null : onPressed,
             style: OutlinedButton.styleFrom(
               foregroundColor: color,
-              visualDensity: VisualDensity.compact,
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              shape: shape,
             ),
             child: Text(label, style: style),
           );
@@ -309,7 +320,7 @@ class _TaskActionsState extends State<TaskActions> {
                 SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    'Công việc đã quá hạn. Bạn vẫn có thể nộp kết quả hoặc báo không hoàn thành.',
+                    'Công việc đã quá hạn. Chờ chủ trang trại gia hạn hạn hoàn thành để tiếp tục.',
                     style: TextStyle(
                       fontSize: 11,
                       color: Color(0xFFB91C1C),
@@ -320,7 +331,6 @@ class _TaskActionsState extends State<TaskActions> {
               ],
             ),
           ),
-          ...working(),
         ];
       default:
         return const [];
@@ -463,17 +473,20 @@ class _TaskActionsState extends State<TaskActions> {
                         Expanded(
                           child: Text(
                             a.farmerName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 11.5,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.bold,
                               color: Color(0xFF0F172A),
                             ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1.5,
+                            horizontal: 7,
+                            vertical: 2,
                           ),
                           decoration: BoxDecoration(
                             color: a.status == 'Approved'
@@ -486,7 +499,7 @@ class _TaskActionsState extends State<TaskActions> {
                           child: Text(
                             _statusLabels[a.status] ?? a.status,
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: 11,
                               fontWeight: FontWeight.bold,
                               color: a.status == 'Approved'
                                   ? const Color(0xFF0B5E56)
@@ -496,16 +509,19 @@ class _TaskActionsState extends State<TaskActions> {
                             ),
                           ),
                         ),
-                        if (a.status == 'CompletedPendingReview') ...[
-                          const SizedBox(width: 6),
-                          _button(
-                            'Duyệt kết quả',
-                            () => _run('Approve', farmerId: a.farmerId),
-                            primary: true,
-                          ),
-                        ],
                       ],
                     ),
+                    if (a.status == 'CompletedPendingReview') ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: _button(
+                          'Duyệt kết quả',
+                          () => _run('Approve', farmerId: a.farmerId),
+                          primary: true,
+                        ),
+                      ),
+                    ],
                     if (a.status != 'Cancelled' && a.status != 'Declined') ...[
                       const SizedBox(height: 4),
                       Row(
@@ -695,93 +711,154 @@ class _AssigneesSheetState extends State<_AssigneesSheet> {
             .where((f) => !activeIds.contains(f.farmerId.toLowerCase()))
             .toList();
         return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Người thực hiện · ${task.title}',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (active.isEmpty)
-                  const Text(
-                    'Chưa có ai đang giữ việc.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                  ),
-                for (final a in active)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.person_outline),
-                    title: Text(a.farmerName),
-                    subtitle: Text(_statusLabels[a.status] ?? a.status),
-                    trailing: a.status == 'Approved'
-                        ? null
-                        : IconButton(
-                            tooltip: 'Gỡ',
-                            icon: const Icon(
-                              Icons.person_remove_outlined,
-                              color: Color(0xFFDC2626),
-                            ),
-                            onPressed: _busy ? null : () => _remove(a),
-                          ),
-                  ),
-                const Divider(),
-                const Text(
-                  'Giao thêm',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-                if (candidates.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      'Không còn Nông dân nào để giao.',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFCBD5E1),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                     ),
                   ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(context).size.height * 0.35,
-                  ),
-                  child: ListView(
-                    shrinkWrap: true,
+                  Row(
                     children: [
-                      for (final f in candidates)
-                        CheckboxListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          value: _toAdd.contains(f.farmerId),
-                          onChanged: _busy
-                              ? null
-                              : (v) => setState(
-                                  () => v == true
-                                      ? _toAdd.add(f.farmerId)
-                                      : _toAdd.remove(f.farmerId),
-                                ),
-                          title: Text(f.name),
+                      Expanded(
+                        child: Text(
+                          'Người thực hiện · ${task.title}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
+                      ),
+                      IconButton(
+                        tooltip: 'Đóng',
+                        onPressed: _busy ? null : () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: _busy || _toAdd.isEmpty ? null : _add,
-                    child: Text(
-                      _toAdd.isEmpty
-                          ? 'Chọn Nông dân để giao'
-                          : 'Giao cho ${_toAdd.length} người',
+                  const SizedBox(height: 6),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (active.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 4),
+                              child: Text(
+                                'Chưa có ai đang giữ việc.',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          for (final a in active)
+                            ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.person_outline),
+                              title: Text(
+                                a.farmerName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                _statusLabels[a.status] ?? a.status,
+                              ),
+                              trailing: a.status == 'Approved'
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Gỡ phân công',
+                                      icon: const Icon(
+                                        Icons.person_remove_outlined,
+                                        color: Color(0xFFDC2626),
+                                      ),
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _remove(a),
+                                    ),
+                            ),
+                          const Divider(),
+                          const Text(
+                            'Giao thêm',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                          if (candidates.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: Text(
+                                'Không còn Nông dân nào để giao.',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          for (final f in candidates)
+                            CheckboxListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              value: _toAdd.contains(f.farmerId),
+                              onChanged: _busy
+                                  ? null
+                                  : (v) => setState(
+                                      () => v == true
+                                          ? _toAdd.add(f.farmerId)
+                                          : _toAdd.remove(f.farmerId),
+                                    ),
+                              title: Text(
+                                f.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(44),
+                    ),
+                    onPressed: _busy || _toAdd.isEmpty ? null : _add,
+                    child: _busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            _toAdd.isEmpty
+                                ? 'Chọn Nông dân để giao'
+                                : 'Giao cho ${_toAdd.length} người',
+                          ),
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -824,25 +901,29 @@ class _TextInputDialogState extends State<_TextInputDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(widget.title, style: const TextStyle(fontSize: 15)),
-      content: TextField(
-        controller: _ctrl,
-        maxLines: 3,
-        autofocus: true,
-        onChanged: (_) {
-          if (_error != null) setState(() => _error = null);
-        },
-        decoration: InputDecoration(
-          hintText: widget.hint,
-          errorText: _error,
-          border: const OutlineInputBorder(),
+      content: SingleChildScrollView(
+        child: TextField(
+          controller: _ctrl,
+          maxLines: 3,
+          autofocus: true,
+          onChanged: (_) {
+            if (_error != null) setState(() => _error = null);
+          },
+          decoration: InputDecoration(
+            hintText: widget.hint,
+            errorText: _error,
+            border: const OutlineInputBorder(),
+          ),
         ),
       ),
       actions: [
         TextButton(
+          style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
           onPressed: () => Navigator.pop(context),
           child: const Text('Hủy'),
         ),
         ElevatedButton(
+          style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44)),
           onPressed: () {
             final text = _ctrl.text.trim();
             if (widget.required && text.isEmpty) {

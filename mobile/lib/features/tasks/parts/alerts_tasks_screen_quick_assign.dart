@@ -29,6 +29,7 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
       text: 'Tưới nhỏ giọt & kiểm tra độ ẩm đất',
     );
     final descCtrl = TextEditingController();
+    var taskType = guessFarmTaskType(titleCtrl.text);
     var submitting =
         false; // chặn bấm đúp "Xác nhận" khi đang gửi (trước đây tạo trùng công việc)
     DateTime dueDate = DateTime.now().add(const Duration(days: 1));
@@ -214,7 +215,10 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                           child: InkWell(
                             onTap: () {
                               AppHaptics.selection();
-                              setModalState(() => titleCtrl.text = preset);
+                              setModalState(() {
+                                titleCtrl.text = preset;
+                                taskType = guessFarmTaskType(preset);
+                              });
                             },
                             child: Container(
                               padding: const EdgeInsets.symmetric(
@@ -240,6 +244,23 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                         );
                       }).toList(),
                     ),
+                  ),
+                  const SizedBox(height: 10),
+
+                  // Loại công việc: dùng để lọc lịch sử mùa vụ và cộng tổng vật tư (vd lượng phân bón).
+                  DropdownButtonFormField<String>(
+                    initialValue: taskType,
+                    key: ValueKey(taskType),
+                    decoration: const InputDecoration(
+                      labelText: 'Loại công việc',
+                      isDense: true,
+                    ),
+                    items: [
+                      for (final e in farmTaskTypeLabels.entries)
+                        DropdownMenuItem(value: e.key, child: Text(e.value)),
+                    ],
+                    onChanged: (v) =>
+                        setModalState(() => taskType = v ?? 'Other'),
                   ),
                   const SizedBox(height: 10),
 
@@ -282,8 +303,11 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                             InkWell(
                               onTap: () async {
                                 final now = DateTime.now();
-                                final firstDate =
-                                    DateTime(now.year, now.month, now.day);
+                                final firstDate = DateTime(
+                                  now.year,
+                                  now.month,
+                                  now.day,
+                                );
                                 final initial = dueDate.isBefore(firstDate)
                                     ? firstDate
                                     : dueDate;
@@ -408,6 +432,32 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                                     context,
                                   );
                                   setModalState(() => submitting = true);
+                                  String? activeSeasonId;
+                                  try {
+                                    final seasons =
+                                        await CropApi.getPlantingSeasons(
+                                          zoneId: selectedZoneId,
+                                        );
+                                    for (final s in seasons) {
+                                      final st = s['status']
+                                          ?.toString()
+                                          .toLowerCase();
+                                      if (st == 'inprogress' ||
+                                          st == 'active') {
+                                        activeSeasonId =
+                                            (s['plantingSeasonId'] ??
+                                                    s['seasonId'] ??
+                                                    s['id'])
+                                                ?.toString();
+                                        if (activeSeasonId != null &&
+                                            activeSeasonId.isNotEmpty) {
+                                          break;
+                                        }
+                                      }
+                                    }
+                                  } catch (_) {
+                                    // Không chặn giao việc nếu tải mùa vụ thất bại.
+                                  }
                                   final error = await farmProvider.addTask(
                                     title: titleCtrl.text.trim(),
                                     zoneName: targetZone.name
@@ -420,6 +470,8 @@ extension _AlertsTasksScreenQuickAssign on AlertsTasksScreen {
                                     assignedFarmerName: targetFarmer.name,
                                     description: descCtrl.text.trim(),
                                     zoneId: selectedZoneId,
+                                    plantingSeasonId: activeSeasonId,
+                                    taskType: taskType,
                                     dueAt: DateTime(
                                       dueDate.year,
                                       dueDate.month,
