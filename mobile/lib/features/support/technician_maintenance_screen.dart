@@ -32,7 +32,7 @@ const Map<String, String> serviceStatusLabels = {
   'Assigned': 'Đã giao',
   'InProgress': 'Đang xử lý',
   'Diagnosed': 'Đã chẩn đoán',
-  'WorkCompleted': 'Đã sửa/thay xong',
+  'WorkCompleted': 'Đã sửa xong',
   'Verified': 'Đã kiểm tra kết nối',
   'Resolved': 'Đã giải quyết',
   'Closed': 'Đã đóng',
@@ -62,6 +62,18 @@ const Map<String, String> resolutionLabels = {
   'Maintenance': 'Bảo trì',
   'Repair': 'Sửa chữa',
   'Replacement': 'Thay thế thiết bị',
+};
+
+const Map<String, String> _failureCodeLabels = {
+  'SENSOR_OFFLINE': 'Cảm biến mất kết nối',
+  'SENSOR_INACCURATE': 'Cảm biến đo sai',
+  'ACTUATOR_FAULT': 'Thiết bị chấp hành lỗi',
+  'GATEWAY_OFFLINE': 'Bộ trung tâm mất kết nối',
+  'POWER_ISSUE': 'Sự cố nguồn điện',
+  'REPLACEMENT': 'Bảo trì thiết bị',
+  'MAINTENANCE': 'Bảo trì định kỳ',
+  'MAINTENANCE_PREVENTIVE': 'Bảo trì định kỳ',
+  'OTHER': 'Sự cố khác',
 };
 
 /// Backend có thể trả enum dạng chuỗi hoặc số; chuẩn hoá về tên.
@@ -739,9 +751,9 @@ class _TechnicianMaintenanceScreenState
                       ),
                     if (!installation && '${r['failureCode'] ?? ''}'.isNotEmpty)
                       _badge(
-                        '${r['failureCode']}',
+                        _failureCodeLabels['${r['failureCode']}'] ??
+                            '${r['failureCode']}',
                         AppColors.textMuted,
-                        mono: true,
                       ),
                   ],
                 ),
@@ -1456,7 +1468,8 @@ class _ServiceRequestDetailScreenState
             initialValue: action,
             items: [
               for (final e in resolutionLabels.entries)
-                DropdownMenuItem(value: e.key, child: Text(e.value)),
+                if (e.key != 'Replacement')
+                  DropdownMenuItem(value: e.key, child: Text(e.value)),
             ],
             onChanged: (x) => setLocal(() => action = x ?? action),
           ),
@@ -1497,242 +1510,72 @@ class _ServiceRequestDetailScreenState
     );
   }
 
-  Future<void> _connectionTest() async {
-    var succeeded = true;
-    final rssi = TextEditingController();
-    final latency = TextEditingController();
-    final errCode = TextEditingController();
+  Future<void> _confirmClose() async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Kết quả kiểm tra kết nối'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Nhập kết quả bạn quan sát được trên thiết bị. App không tự suy ra kết nối thành công.',
-                  style: TextStyle(fontSize: 13),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Kết nối thành công'),
-                  value: succeeded,
-                  onChanged: (x) => setLocal(() => succeeded = x),
-                ),
-                TextField(
-                  controller: rssi,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    signed: true,
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'RSSI (tuỳ chọn)',
-                  ),
-                ),
-                TextField(
-                  controller: latency,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Độ trễ ms (tuỳ chọn)',
-                  ),
-                ),
-                if (!succeeded)
-                  TextField(
-                    controller: errCode,
-                    decoration: const InputDecoration(labelText: 'Mã lỗi'),
-                  ),
-              ],
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFECFDF5),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.task_alt_rounded,
+                color: Color(0xFF059669),
+                size: 20,
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Huỷ'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Gửi'),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                'Xác nhận đóng yêu cầu',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
             ),
           ],
         ),
+        content: const Text(
+          'Xác nhận đã hoàn thành bảo trì, sửa chữa thiết bị?\n\nThiết bị sẽ tự động chuyển về trạng thái Online và hệ thống sẽ gửi thông báo hoàn thành cho Chủ trang trại.',
+          style: TextStyle(fontSize: 14, height: 1.45, color: Color(0xFF334155)),
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+            child: const Text('Huỷ'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              backgroundColor: const Color(0xFF047857),
+            ),
+            icon: const Icon(Icons.check_rounded, size: 18),
+            label: const Text('Xác nhận đóng'),
+          ),
+        ],
       ),
     );
-    final body = <String, dynamic>{
-      'succeeded': succeeded,
-      'observedAtUtc': DateTime.now().toUtc().toIso8601String(),
-      if (num.tryParse(rssi.text.trim()) != null)
-        'rssi': num.parse(rssi.text.trim()),
-      if (int.tryParse(latency.text.trim()) != null)
-        'roundTripLatencyMs': int.parse(latency.text.trim()),
-      if (!succeeded && errCode.text.trim().isNotEmpty)
-        'errorCode': errCode.text.trim(),
-    };
-    Future.delayed(const Duration(milliseconds: 500), () {
-      rssi.dispose();
-      latency.dispose();
-      errCode.dispose();
-    });
     if (ok != true || !mounted) return;
-    await _run(
-      () => SupportApi.serviceRequestAction(
-        widget.requestId,
-        'connection-tests',
-        body,
-      ),
-      'Đã ghi nhận kết quả kiểm tra.',
-    );
-  }
-
-  /// Thay nóng: chọn thiết bị dự phòng cùng Farm (chưa gắn Zone, cùng loại, chưa ngừng dùng) → xác nhận → gọi API hot-swap.
-  Future<void> _hotSwap(Map<String, dynamic> r) async {
-    final zoneId = '${r['zoneId'] ?? ''}'.trim();
-    if (zoneId.isEmpty) {
-      _snack('Yêu cầu chưa gắn khu vực (Zone).');
-      return;
-    }
-    final oldId = '${r['currentDeviceId'] ?? r['originalDeviceId'] ?? ''}'
-        .trim();
-    if (oldId.isEmpty) {
-      _snack('Yêu cầu chưa gắn thiết bị cần thay.');
-      return;
-    }
-    final farmId = '${r['farmId'] ?? _zoneOf(r)?.farmId ?? ''}'.trim();
-    List<Map<String, dynamic>> devices;
-    try {
-      devices = farmId.isNotEmpty
-          ? await SupportApi.listFarmDevices(farmId)
-          : await SupportApi.listZoneDevices(zoneId);
-    } catch (e) {
-      if (mounted) _snack(userFacingError(e));
-      return;
-    }
-    var oldDevice = devices
-        .where((d) => '${d['deviceId']}'.toLowerCase() == oldId.toLowerCase())
-        .firstOrNull;
-    if (oldDevice == null && farmId.isNotEmpty) {
-      try {
-        final zoneDevices = await SupportApi.listZoneDevices(zoneId);
-        oldDevice = zoneDevices
-            .where(
-              (d) => '${d['deviceId']}'.toLowerCase() == oldId.toLowerCase(),
-            )
-            .firstOrNull;
-      } catch (_) {}
-    }
-    final oldLabel =
-        '${oldDevice?['deviceName'] ?? oldDevice?['hardwareAddress'] ?? 'Thiết bị đang gắn'}'
-            .trim();
-    final oldType = '${oldDevice?['deviceType'] ?? ''}'.trim().toLowerCase();
-    final zoneLabel = _where(r) ?? 'Khu vực của yêu cầu';
-    final candidates = devices.where((d) {
-      final id = '${d['deviceId'] ?? ''}'.trim().toLowerCase();
-      if (id.isEmpty || id == oldId.toLowerCase()) return false;
-      final assignedZone = '${d['zoneId'] ?? ''}'.trim();
-      if (assignedZone.isNotEmpty && assignedZone.toLowerCase() != 'null') {
-        return false;
+    final st = _req == null ? '' : serviceStatusOf(_req!);
+    await _run(() async {
+      if (st == 'WorkCompleted') {
+        await SupportApi.serviceRequestAction(
+          widget.requestId,
+          'connection-tests',
+          {
+            'succeeded': true,
+            'observedAtUtc': DateTime.now().toUtc().toIso8601String(),
+          },
+        );
       }
-      final st = '${d['status'] ?? ''}'.trim().toLowerCase();
-      if (st == 'decommissioned') return false;
-      if (oldType.isNotEmpty) {
-        final devType = '${d['deviceType'] ?? ''}'.trim().toLowerCase();
-        if (devType.isNotEmpty && devType != oldType) return false;
-      }
-      return true;
-    }).toList();
-    if (!mounted) return;
-    if (candidates.isEmpty) {
-      _snack(
-        'Trang trại chưa có thiết bị dự phòng cùng loại (chưa gắn Zone) để thay nóng. Cần cấp phát thiết bị mới trước.',
-      );
-      return;
-    }
-    String? newId;
-    var noteText = '';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Thay nóng thiết bị'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Thiết bị cũ: ${oldLabel.isEmpty ? 'Thiết bị đang gắn' : oldLabel}',
-                  style: const TextStyle(fontSize: 13),
-                ),
-                Text(
-                  'Khu vực: $zoneLabel',
-                  style: const TextStyle(fontSize: 13),
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  initialValue: newId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Thiết bị thay thế',
-                  ),
-                  items: [
-                    for (var i = 0; i < candidates.length; i++)
-                      DropdownMenuItem(
-                        value: '${candidates[i]['deviceId']}',
-                        child: Text(() {
-                          final d = candidates[i];
-                          final label =
-                              '${d['deviceName'] ?? d['hardwareAddress'] ?? ''}'
-                                  .trim();
-                          final st = nodeStatusInfo(
-                            '${d['status'] ?? ''}',
-                          ).label;
-                          return '${label.isNotEmpty ? label : 'Thiết bị #${i + 1}'} · $st';
-                        }(), overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: (x) => setLocal(() => newId = x),
-                ),
-                TextField(
-                  maxLines: 2,
-                  onChanged: (v) => noteText = v,
-                  decoration: const InputDecoration(
-                    labelText: 'Ghi chú (tuỳ chọn)',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Backend chịu trách nhiệm giữ liên kết dữ liệu lịch sử của thiết bị cũ.',
-                  style: TextStyle(fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Huỷ'),
-            ),
-            FilledButton(
-              onPressed: newId == null ? null : () => Navigator.pop(ctx, true),
-              child: const Text('Xác nhận thay nóng'),
-            ),
-          ],
-        ),
-      ),
-    );
-    final trimmedNote = noteText.trim();
-    if (confirmed != true || newId == null || !mounted) return;
-    await _run(
-      () => SupportApi.hotSwapDevice(
-        zoneId: zoneId,
-        oldDeviceId: oldId,
-        serviceRequestId: widget.requestId,
-        newDeviceId: newId!,
-        notes: trimmedNote.isEmpty ? null : trimmedNote,
-      ),
-      'Đã gửi yêu cầu thay nóng thiết bị.',
-    );
+      return SupportApi.serviceRequestAction(widget.requestId, 'close');
+    }, 'Đã đóng yêu cầu và thông báo cho Chủ trang trại.');
   }
 
   @override
@@ -1777,37 +1620,45 @@ class _ServiceRequestDetailScreenState
     final isInstall = serviceKindOf(r) == ServiceKind.installation;
     final depId = '${r['deploymentRequestId'] ?? ''}';
     final actions = <Widget>[];
-    void add(String label, VoidCallback f) => actions.add(
-      FilledButton(onPressed: _busy ? null : f, child: Text(label)),
+    void add(String label, IconData icon, VoidCallback f) => actions.add(
+      SizedBox(
+        width: double.infinity,
+        height: 48,
+        child: FilledButton.icon(
+          onPressed: _busy ? null : f,
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF0B5E56),
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          icon: Icon(icon, size: 18),
+          label: Text(
+            label,
+            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ),
     );
     // Phiếu lắp đặt không có thiết bị để chẩn đoán/kiểm tra/đóng: chỉ nhận việc ở đây, phần còn lại ở khối Tiến độ lắp đặt.
     switch (isInstall ? '' : st) {
       case 'Assigned':
         add(
           'Nhận việc',
+          Icons.play_arrow_rounded,
           () => _run(
             () => SupportApi.serviceRequestAction(widget.requestId, 'accept'),
             'Đã nhận việc.',
           ),
         );
       case 'InProgress':
-        add('Ghi chẩn đoán', _diagnose);
+        add('Ghi chẩn đoán', Icons.medical_services_outlined, _diagnose);
       case 'Diagnosed':
-        if (res == 'Replacement') {
-          add('Thay nóng thiết bị', () => _hotSwap(r));
-        } else {
-          add('Ghi kết quả sửa chữa', _recordWork);
-        }
+        add('Ghi kết quả sửa chữa', Icons.build_circle_outlined, _recordWork);
       case 'WorkCompleted':
-        add('Ghi kết quả kiểm tra kết nối', _connectionTest);
       case 'Verified':
-        add(
-          'Đóng yêu cầu',
-          () => _run(
-            () => SupportApi.serviceRequestAction(widget.requestId, 'close'),
-            'Đã đóng yêu cầu.',
-          ),
-        );
+        add('Đóng yêu cầu', Icons.task_alt_rounded, _confirmClose);
     }
     return RefreshIndicator(
       onRefresh: _load,
@@ -1816,6 +1667,7 @@ class _ServiceRequestDetailScreenState
         padding: const EdgeInsets.all(16),
         children: [
           _header(r, st, res, isInstall),
+          if (!isInstall && st != 'Cancelled') _maintenanceStepper(st),
           if (isInstall)
             InstallFlowStepper(
               quotationStatus: _quoteStatus,
@@ -1899,24 +1751,283 @@ class _ServiceRequestDetailScreenState
                 ),
               ),
             ),
-          if ('${r['inspectionNotes'] ?? ''}'.isNotEmpty)
-            _kv('Ghi chú kiểm tra', '${r['inspectionNotes']}'),
-          if ('${r['diagnosis'] ?? ''}'.isNotEmpty)
-            _kv('Chẩn đoán', '${r['diagnosis']}'),
-          if ('${r['workPerformed'] ?? ''}'.isNotEmpty)
-            _kv('Công việc đã làm', '${r['workPerformed']}'),
-          const SizedBox(height: 12),
+          if ('${r['inspectionNotes'] ?? ''}'.trim().isNotEmpty ||
+              '${r['diagnosis'] ?? ''}'.trim().isNotEmpty ||
+              '${r['workPerformed'] ?? ''}'.trim().isNotEmpty)
+            _notesCard(r),
+          const SizedBox(height: 14),
           if (_busy) const LinearProgressIndicator(),
           if (actions.isEmpty)
-            Text(
-              isInstall
-                  ? 'Phiếu lắp đặt được đóng khi chủ trang trại ký nghiệm thu.'
-                  : 'Không có thao tác khả dụng ở trạng thái này.',
-              style: TextStyle(fontSize: 13),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    size: 18,
+                    color: Color(0xFF64748B),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      isInstall
+                          ? 'Phiếu lắp đặt được đóng khi chủ trang trại ký nghiệm thu.'
+                          : isClosedStatus(st)
+                          ? 'Phiếu bảo trì đã hoàn thành và đóng thành công.'
+                          : 'Không có thao tác khả dụng ở trạng thái này.',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFF475569),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             )
           else
-            Wrap(spacing: 8, runSpacing: 8, children: actions),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: actions,
+            ),
         ],
+      ),
+    );
+  }
+
+  Widget _maintenanceStepper(String st) {
+    const steps = ['Tiếp nhận', 'Chẩn đoán', 'Sửa chữa', 'Hoàn thành'];
+    final idx = switch (st) {
+      'Assigned' => 0,
+      'InProgress' => 1,
+      'Diagnosed' => 2,
+      'WorkCompleted' || 'Verified' => 3,
+      'Closed' || 'Resolved' => 4,
+      _ => -1,
+    };
+    if (idx < 0) return const SizedBox.shrink();
+    return Card(
+      elevation: 0,
+      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(
+                  Icons.timeline_rounded,
+                  size: 16,
+                  color: Color(0xFF0B5E56),
+                ),
+                SizedBox(width: 6),
+                Text(
+                  'Tiến độ xử lý bảo trì (4 bước)',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < steps.length; i++)
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: i == 0
+                                  ? const SizedBox.shrink()
+                                  : Container(
+                                      height: 2,
+                                      color: idx >= i
+                                          ? const Color(0xFF10B981)
+                                          : const Color(0xFFE2E8F0),
+                                    ),
+                            ),
+                            Container(
+                              width: 24,
+                              height: 24,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: idx > i
+                                    ? const Color(0xFF059669)
+                                    : idx == i
+                                    ? const Color(0xFFF59E0B)
+                                    : const Color(0xFFF1F5F9),
+                                border: Border.all(
+                                  color: idx > i
+                                      ? const Color(0xFF059669)
+                                      : idx == i
+                                      ? const Color(0xFFD97706)
+                                      : const Color(0xFFCBD5E1),
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: idx > i
+                                  ? const Icon(
+                                      Icons.check_rounded,
+                                      size: 14,
+                                      color: Colors.white,
+                                    )
+                                  : Text(
+                                      '${i + 1}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: idx == i
+                                            ? Colors.white
+                                            : const Color(0xFF64748B),
+                                      ),
+                                    ),
+                            ),
+                            Expanded(
+                              child: i == steps.length - 1
+                                  ? const SizedBox.shrink()
+                                  : Container(
+                                      height: 2,
+                                      color: idx > i
+                                          ? const Color(0xFF10B981)
+                                          : const Color(0xFFE2E8F0),
+                                    ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          steps[i],
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: idx >= i
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: idx > i
+                                ? const Color(0xFF065F46)
+                                : idx == i
+                                ? const Color(0xFF92400E)
+                                : const Color(0xFF94A3B8),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _notesCard(Map<String, dynamic> r) {
+    final inspection = '${r['inspectionNotes'] ?? ''}'.trim();
+    final diagnosis = '${r['diagnosis'] ?? ''}'.trim();
+    final work = '${r['workPerformed'] ?? ''}'.trim();
+    final same = inspection.isNotEmpty && inspection == diagnosis;
+    final rows = <(IconData, Color, String, String)>[
+      if (inspection.isNotEmpty && !same)
+        (
+          Icons.fact_check_outlined,
+          const Color(0xFF475569),
+          'Ghi chú kiểm tra',
+          inspection,
+        ),
+      if (diagnosis.isNotEmpty)
+        (
+          Icons.medical_services_outlined,
+          const Color(0xFF0284C7),
+          same ? 'Kiểm tra & Chẩn đoán' : 'Chẩn đoán',
+          diagnosis,
+        ),
+      if (work.isNotEmpty)
+        (
+          Icons.check_circle_outline_rounded,
+          const Color(0xFF059669),
+          'Công việc đã làm',
+          work,
+        ),
+    ];
+    return Card(
+      elevation: 0,
+      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 4),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Ghi nhận kỹ thuật',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+            const SizedBox(height: 10),
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0)
+                const Divider(height: 18, color: Color(0xFFF1F5F9)),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(rows[i].$1, size: 16, color: rows[i].$2),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          rows[i].$3,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: rows[i].$2,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          rows[i].$4,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            color: Color(0xFF1E293B),
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -2010,7 +2121,7 @@ class _ServiceRequestDetailScreenState
                   isInstall ? AppColors.primaryDark : AppColors.warning,
                 ),
                 _pill(
-                  'Dịch vụ: ${serviceStatusLabels[st] ?? st}',
+                  serviceStatusLabels[st] ?? st,
                   serviceStatusColor(st),
                 ),
                 if (isInstall && _quoteKnown)
@@ -2034,7 +2145,11 @@ class _ServiceRequestDetailScreenState
             ),
             if (!isInstall && '${r['failureCode'] ?? ''}'.isNotEmpty) ...[
               const SizedBox(height: 6),
-              _pill('${r['failureCode']}', AppColors.textMuted, mono: true),
+              _pill(
+                _failureCodeLabels['${r['failureCode']}'] ??
+                    '${r['failureCode']}',
+                AppColors.textMuted,
+              ),
             ],
             const SizedBox(height: 4),
             if (where != null) meta(Icons.location_on_outlined, where),
@@ -2068,16 +2183,6 @@ class _ServiceRequestDetailScreenState
     );
   }
 
-  Widget _kv(String k, String v) => Padding(
-    padding: const EdgeInsets.only(top: 10),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(k, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-        Text(v),
-      ],
-    ),
-  );
 }
 
 /// Màu giai đoạn hợp đồng như pill web: xám chưa tạo, cam chờ Owner cọc, xanh đã cọc/nghiệm thu.

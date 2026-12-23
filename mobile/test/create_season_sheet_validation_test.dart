@@ -179,19 +179,12 @@ void main() {
   });
 
   testWidgets(
-    'lọc bỏ Mùa vụ chung đã dùng cho Zone và Mùa vụ chung đã Completed',
+    'không hiển thị mục gắn Mùa vụ chung khi tạo vụ trồng cho Zone',
     (tester) async {
       await _openCreateSheet(tester);
 
-      // Mở dropdown Mùa vụ chung
-      final dropdown = find.text('Không gắn mùa vụ chung (vụ độc lập)');
-      await tester.ensureVisible(dropdown);
-      await tester.tap(dropdown);
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('Vụ mùa hợp lệ'), findsWidgets);
-      expect(find.textContaining('Vụ mùa đã dùng cho Zone'), findsNothing);
-      expect(find.textContaining('Vụ mùa đã hoàn thành'), findsNothing);
+      expect(find.textContaining('Mùa vụ chung'), findsNothing);
+      expect(find.text('Không gắn mùa vụ chung (vụ độc lập)'), findsNothing);
     },
   );
 

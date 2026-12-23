@@ -475,7 +475,7 @@ void main() {
         ),
       );
       expect(
-        find.textContaining('Kiểm tra hoặc thay thiết bị Bơm số 1'),
+        find.textContaining('Kiểm tra và bảo trì thiết bị Bơm số 1'),
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('type-z1')), findsOneWidget);

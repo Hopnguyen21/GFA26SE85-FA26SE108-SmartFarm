@@ -717,7 +717,7 @@ void main() {
     },
   );
 
-  testWidgets('OWNER: ZoneDetailScreen có đủ 5 tab và các chức năng quản trị', (
+  testWidgets('OWNER: ZoneDetailScreen gọn 3 tab vận hành và mở mục quản trị qua menu AppBar', (
     tester,
   ) async {
     _route();
@@ -742,12 +742,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    // 5 tabs có mặt
+    // 3 tab vận hành hằng ngày có mặt
     expect(find.text('Vi khí hậu'), findsOneWidget);
     expect(find.text('Thiết bị'), findsOneWidget);
     expect(find.text('Canh tác'), findsOneWidget);
-    expect(find.text('Triển khai IoT'), findsOneWidget);
-    expect(find.text('Hợp đồng & Hỗ trợ'), findsOneWidget);
 
     // Nút sửa của Owner hiển thị
     expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
@@ -755,9 +753,13 @@ void main() {
     // Nút Cảnh báo & quy tắc của Zone hiển thị với Owner
     expect(find.byKey(const Key('open_alert_center')), findsOneWidget);
 
-    final contractsTab = find.text('Hợp đồng & Hỗ trợ');
-    await tester.ensureVisible(contractsTab);
-    await tester.tap(contractsTab);
+    // Mở menu Quản trị trên AppBar để truy cập Triển khai IoT & Hợp đồng/Hỗ trợ
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    expect(find.text('Triển khai & Lắp đặt IoT'), findsOneWidget);
+    final contractsMenuItem = find.text('Hợp đồng & Hỗ trợ Khu vực');
+    expect(contractsMenuItem, findsOneWidget);
+    await tester.tap(contractsMenuItem);
     await tester.pumpAndSettle();
 
     expect(find.text('Hợp đồng của Zone'), findsOneWidget);

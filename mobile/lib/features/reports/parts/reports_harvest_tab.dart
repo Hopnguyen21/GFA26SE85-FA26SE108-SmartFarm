@@ -185,19 +185,25 @@ class ReportsHarvestTab extends StatelessWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _headerSubStat(
-                        'Năng suất TB',
-                        '${avgYieldPerM2.toStringAsFixed(2)} kg/m²',
+                      Expanded(
+                        child: _headerSubStat(
+                          'Năng suất TB',
+                          '${avgYieldPerM2.toStringAsFixed(2)} kg/m²',
+                        ),
                       ),
                       Container(width: 1, height: 26, color: Colors.white24),
-                      _headerSubStat(
-                        'Vụ đã thu hoạch',
-                        '${completedSeasons.length} vụ',
+                      Expanded(
+                        child: _headerSubStat(
+                          'Vụ đã thu hoạch',
+                          '${completedSeasons.length} vụ',
+                        ),
                       ),
                       Container(width: 1, height: 26, color: Colors.white24),
-                      _headerSubStat(
-                        'Vụ đang canh tác',
-                        '${inProgressSeasons.length} vụ',
+                      Expanded(
+                        child: _headerSubStat(
+                          'Vụ đang canh tác',
+                          '${inProgressSeasons.length} vụ',
+                        ),
                       ),
                     ],
                   ),
@@ -237,15 +243,20 @@ class ReportsHarvestTab extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'LỊCH SỬ THU HOẠCH & NĂNG SUẤT',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF64748B),
-                  letterSpacing: 0.5,
+              const Expanded(
+                child: Text(
+                  'LỊCH SỬ THU HOẠCH & NĂNG SUẤT',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.5,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -403,6 +414,8 @@ class ReportsHarvestTab extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       '$cropName · $zoneName (${areaM2.toStringAsFixed(0)} m²)',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 12,
                         color: Color(0xFF64748B),
@@ -412,6 +425,7 @@ class ReportsHarvestTab extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(

@@ -704,9 +704,6 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
             'Cây / giống',
             '${seasonCropLabel(s, widget.zone.currentCrop)}${validId(s['varietyName']) != null ? ' · ${s['varietyName']}' : ''}',
           ),
-          // Mùa vụ chung chỉ có ở vụ tạo từ web; mobile hiển thị để đối chiếu, không tạo/sửa.
-          if (validId(s['farmingSeasonName']) != null)
-            _row('Mùa vụ chung', s['farmingSeasonName']),
           _row(
             'Hồ sơ của vụ',
             displayProfileNameOrNull(

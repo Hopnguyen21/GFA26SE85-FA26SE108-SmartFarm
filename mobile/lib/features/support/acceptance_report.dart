@@ -129,7 +129,7 @@ class AcceptanceReportView extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           row('Nông trại', report.farm),
-          row('Thửa đất (Field)', report.field),
+          row('Thửa đất', report.field),
           row('Zone', report.zone),
           row('Diện tích Zone', report.area),
           row(

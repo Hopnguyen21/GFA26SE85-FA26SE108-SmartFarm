@@ -297,6 +297,8 @@ class _ReportsSeasonsTabState extends State<ReportsSeasonsTab> {
                       const SizedBox(height: 3),
                       Text(
                         '$cropName · $zoneName',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 12,
                           color: Color(0xFF64748B),
@@ -306,6 +308,7 @@ class _ReportsSeasonsTabState extends State<ReportsSeasonsTab> {
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 9,

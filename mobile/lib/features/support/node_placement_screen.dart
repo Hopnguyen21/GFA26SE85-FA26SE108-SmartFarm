@@ -2709,9 +2709,47 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
     );
   }
 
+  Future<void> _confirmLeaveIfUnsaved() async {
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Có tọa độ chưa lưu',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          'Bạn đã chấm tọa độ hoặc nhập địa chỉ cho thiết bị nhưng chưa bấm Lưu. Nếu thoát ngay, các thay đổi này sẽ bị mất.',
+          style: TextStyle(fontSize: 13, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Ở lại'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Thoát không lưu'),
+          ),
+        ],
+      ),
+    );
+    if (leave == true && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      canPop: !_hasUnsaved || _saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        unawaited(_confirmLeaveIfUnsaved());
+      },
+      child: Scaffold(
       backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
         backgroundColor: AppColors.farmCanvas,
@@ -2750,6 +2788,7 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
         ],
       ),
       body: _body(),
+    ),
     );
   }
 

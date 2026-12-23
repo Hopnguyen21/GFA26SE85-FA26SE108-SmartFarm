@@ -41,8 +41,6 @@ class _ReportsScreenState extends State<ReportsScreen>
       0; // chỉ lượt tải mới nhất được ghi kết quả (đổi trang trại/khoảng ngày liên tiếp không bị dữ liệu cũ đè)
 
   Map<String, dynamic>? _overview;
-  Map<String, dynamic>? _water;
-  Map<String, dynamic>? _power;
   Map<String, dynamic>? _tasks;
   Map<String, dynamic>? _inventory;
   List<Map<String, dynamic>> _plantingSeasons = [];
@@ -99,8 +97,6 @@ class _ReportsScreenState extends State<ReportsScreen>
     try {
       final results = await Future.wait([
         ReportApi.getFarmReport(farmId, 'overview'),
-        ReportApi.getFarmReport(farmId, 'water-usage', from: from, to: to),
-        ReportApi.getFarmReport(farmId, 'electricity', from: from, to: to),
         ReportApi.getFarmReport(farmId, 'tasks', from: from, to: to),
         ReportApi.getFarmReport(farmId, 'inventory', from: from, to: to),
         CropApi.getPlantingSeasons(farmId: farmId),
@@ -109,11 +105,9 @@ class _ReportsScreenState extends State<ReportsScreen>
       if (!mounted || seq != _loadSeq) return;
       setState(() {
         _overview = results[0] as Map<String, dynamic>;
-        _water = results[1] as Map<String, dynamic>;
-        _power = results[2] as Map<String, dynamic>;
-        _tasks = results[3] as Map<String, dynamic>;
-        _inventory = results[4] as Map<String, dynamic>;
-        _plantingSeasons = results[5] as List<Map<String, dynamic>>;
+        _tasks = results[1] as Map<String, dynamic>;
+        _inventory = results[2] as Map<String, dynamic>;
+        _plantingSeasons = results[3] as List<Map<String, dynamic>>;
         _loadedRange = (farmId: farmId, from: from, to: to);
       });
     } catch (e) {
@@ -152,8 +146,6 @@ class _ReportsScreenState extends State<ReportsScreen>
         from: range.from,
         to: range.to,
         overview: _overview!,
-        water: _water!,
-        power: _power!,
         tasks: _tasks!,
       );
       if (!mounted ||
@@ -454,8 +446,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                 ReportsFarmOverviewTab(
                   farmProvider: farmProvider,
                   overview: _overview,
-                  water: _water,
-                  power: _power,
+                  water: null,
+                  power: null,
                   tasks: _tasks,
                   inventory: _inventory,
                   days: _days,
@@ -468,8 +460,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                 ),
                 ReportsZonesTab(
                   farmProvider: farmProvider,
-                  water: _water,
-                  power: _power,
+                  water: null,
+                  power: null,
                   onRefresh: _load,
                 ),
                 ReportsSeasonsTab(

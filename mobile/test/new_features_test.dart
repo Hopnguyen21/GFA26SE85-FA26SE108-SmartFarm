@@ -225,7 +225,7 @@ void main() {
         await t.tap(find.byType(FilledButton));
         await t.pumpAndSettle();
       }, () => MockClient((r) async => handler(r)));
-      expect(find.textContaining('chưa hỗ trợ'), findsOneWidget);
+      expect(find.textContaining('chưa được kích hoạt'), findsOneWidget);
     });
     testWidgets('forgot password rejects invalid email', (t) async {
       await t.pumpWidget(const MaterialApp(home: ForgotPasswordScreen()));
@@ -535,7 +535,7 @@ void main() {
         expect(find.text('Ghi chẩn đoán'), findsOneWidget);
       },
     );
-    testWidgets('hot-swap offered only when diagnosis is Replacement', (
+    testWidgets('hot-swap button is removed even when legacy diagnosis is Replacement', (
       t,
     ) async {
       final req = {
@@ -555,7 +555,7 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      expect(find.text('Thay nóng thiết bị'), findsOneWidget);
+      expect(find.text('Thay nóng thiết bị'), findsNothing);
     });
   });
 }

@@ -97,14 +97,14 @@ void main() {
   );
   testWidgets('đăng nhập: bố cục và chữ như web', (tester) async {
     await pumpLogin(tester);
-    expect(find.text('SmartFarm SaaS'), findsOneWidget);
+    expect(find.text('SmartFarm'), findsOneWidget);
     expect(
       find.text('Nền tảng Quản lý Nông nghiệp Thông minh Tích hợp AI'),
       findsOneWidget,
     );
     expect(find.text('Đăng nhập Hệ thống'), findsOneWidget);
     expect(
-      find.text('Nhập tài khoản của bạn để truy cập Workspace'),
+      find.text('Nhập tài khoản của bạn để truy cập không gian làm việc'),
       findsOneWidget,
     );
     expect(find.text('Email / Tên đăng nhập'), findsOneWidget);

@@ -289,7 +289,7 @@ class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
       SnackBar(
         content: Text(
           provider.isApiConnected
-              ? 'Đã đồng bộ dữ liệu mới nhất từ SmartFarm API'
+              ? 'Đã đồng bộ dữ liệu mới nhất từ SmartFarm'
               : 'Không kết nối được máy chủ, đang dùng dữ liệu lưu tạm',
         ),
         duration: const Duration(seconds: 2),

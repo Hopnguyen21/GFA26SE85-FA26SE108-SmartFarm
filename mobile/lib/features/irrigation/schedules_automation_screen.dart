@@ -81,7 +81,7 @@ class _SchedulesAutomationScreenState extends State<SchedulesAutomationScreen>
               backgroundColor: const Color(0xFFDC2626),
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('HỦY KHẨN NGAY'),
+            child: const Text('DỪNG KHẨN NGAY'),
           ),
         ],
       ),

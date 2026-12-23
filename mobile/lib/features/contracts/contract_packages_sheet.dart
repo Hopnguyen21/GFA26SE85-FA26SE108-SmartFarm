@@ -3,6 +3,7 @@ import '../../core/models/contract_package_model.dart';
 import '../../core/services/api_service.dart';
 import '../../core/utils/user_error.dart';
 import '../support/quotation_editor.dart' show formatMoney;
+import '../support/support_requests_screen.dart';
 
 /// Bảng xem danh sách Gói dịch vụ mẫu (`/api/v1/contract-packages`).
 class ContractPackagesSheet extends StatefulWidget {
@@ -275,6 +276,48 @@ class _ContractPackagesSheetState extends State<ContractPackagesSheet> {
                                               onPressed: () {
                                                 widget.onSelect!(p);
                                                 Navigator.pop(context);
+                                              },
+                                            )
+                                          else
+                                            OutlinedButton.icon(
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: const Color(
+                                                  0xFF047857,
+                                                ),
+                                                side: const BorderSide(
+                                                  color: Color(0xFF047857),
+                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 8,
+                                                    ),
+                                                minimumSize: const Size(0, 44),
+                                              ),
+                                              icon: const Icon(
+                                                Icons.support_agent_outlined,
+                                                size: 16,
+                                              ),
+                                              label: const Text(
+                                                'Yêu cầu tư vấn',
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                              onPressed: () {
+                                                final nav = Navigator.of(
+                                                  context,
+                                                );
+                                                nav.pop();
+                                                nav.push(
+                                                  MaterialPageRoute(
+                                                    builder: (_) =>
+                                                        const SupportRequestsScreen(
+                                                          openCreateForm: true,
+                                                        ),
+                                                  ),
+                                                );
                                               },
                                             ),
                                         ],

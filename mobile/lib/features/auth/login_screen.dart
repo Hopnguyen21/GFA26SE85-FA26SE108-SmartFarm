@@ -335,7 +335,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'SmartFarm SaaS',
+                      'SmartFarm',
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
@@ -364,8 +364,8 @@ class _LoginScreenState extends State<LoginScreen> {
             spacing: 6,
             runSpacing: 4,
             children: [
-              _chipBadge(Icons.shield_outlined, 'PostgreSQL RLS'),
-              _chipBadge(Icons.sensors, 'LoRa 433MHz'),
+              _chipBadge(Icons.shield_outlined, 'Bảo mật dữ liệu'),
+              _chipBadge(Icons.sensors, 'Cảm biến không dây'),
               _chipBadge(Icons.auto_awesome, 'AI Nông học Gemini'),
             ],
           ),
@@ -452,7 +452,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(width: 10),
                   const Flexible(
                     child: Text(
-                      'SmartFarm SaaS',
+                      'SmartFarm',
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
@@ -474,7 +474,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 10),
               const Text(
-                'Giải pháp SaaS đa người thuê (Multi-tenant) kết hợp viễn thám LoRa 433MHz, tự động hóa điều khiển vi khí hậu thích ứng theo thời kỳ sinh trưởng và Trợ lý AI Nông học Gemini.',
+                'Kết nối cảm biến ngoài vườn qua sóng LoRa tầm xa, tự động điều khiển tưới và vi khí hậu theo từng giai đoạn cây trồng cùng Trợ lý AI Nông học.',
                 style: TextStyle(
                   fontSize: 12.5,
                   color: Color(0xFFD1FAE5),
@@ -482,9 +482,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              bullet('Bảo mật Tenant Isolation chuẩn PostgreSQL RLS'),
-              bullet('Cơ chế Crop-aware điều khiển vi khí hậu thông minh'),
-              bullet('Tư vấn Nông học AI RAG chuẩn VietGAP/GlobalGAP'),
+              bullet('Dữ liệu từng trang trại tách biệt và bảo mật tuyệt đối'),
+              bullet('Điều khiển tưới và vi khí hậu tự động theo giai đoạn cây trồng'),
+              bullet('Tư vấn Nông học AI theo tiêu chuẩn VietGAP/GlobalGAP'),
             ],
           ),
           Container(
@@ -848,49 +848,51 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
           ),
         ),
-        const SizedBox(height: 16),
-        const Divider(height: 1, color: Color(0xFFE2E8F0)),
-        const SizedBox(height: 12),
-        const Text(
-          'Tài khoản mẫu (đăng nhập nhanh)',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF64748B),
+        if (!kReleaseMode) ...[
+          const SizedBox(height: 16),
+          const Divider(height: 1, color: Color(0xFFE2E8F0)),
+          const SizedBox(height: 12),
+          const Text(
+            'Tài khoản mẫu (đăng nhập nhanh)',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF64748B),
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final acc in _demoAccounts)
-              OutlinedButton.icon(
-                onPressed: _isLoading ? null : () => _quickLogin(acc.email),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF0F172A),
-                  backgroundColor: const Color(0xFFF8FAFC),
-                  side: const BorderSide(color: Color(0xFFCBD5E1)),
-                  minimumSize: const Size(0, 44),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final acc in _demoAccounts)
+                OutlinedButton.icon(
+                  onPressed: _isLoading ? null : () => _quickLogin(acc.email),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF0F172A),
+                    backgroundColor: const Color(0xFFF8FAFC),
+                    side: const BorderSide(color: Color(0xFFCBD5E1)),
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                  icon: Icon(acc.icon, size: 15, color: _green),
+                  label: Text(
+                    acc.label,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-                icon: Icon(acc.icon, size: 15, color: _green),
-                label: Text(
-                  acc.label,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ],
     );
   }

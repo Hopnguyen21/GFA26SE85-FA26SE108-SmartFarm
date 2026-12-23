@@ -83,7 +83,7 @@ class _MqttStatusScreenState extends State<MqttStatusScreen> {
             return GatewayMqttState(
               g,
               null,
-              is403 ? 'Không có quyền truy cập trạng thái MQTT (403)' : msg,
+              is403 ? 'Tài khoản không có quyền xem trạng thái kết nối này.' : msg,
               DateTime.now(),
             );
           }
@@ -97,7 +97,7 @@ class _MqttStatusScreenState extends State<MqttStatusScreen> {
             msg.contains('403') || msg.toLowerCase().contains('forbidden');
         setState(
           () => _error = is403
-              ? 'Bạn không có quyền xem trạng thái MQTT (403 Forbidden - Yêu cầu tài khoản Chủ trang trại hoặc Kỹ thuật viên).'
+              ? 'Bạn không có quyền xem trạng thái kết nối thiết bị (chỉ dành cho Chủ trang trại hoặc Kỹ thuật viên).'
               : msg,
         );
       }
@@ -118,7 +118,7 @@ class _MqttStatusScreenState extends State<MqttStatusScreen> {
         foregroundColor: AppColors.ink,
         elevation: 0,
         title: const Text(
-          'Trạng Thái MQTT',
+          'Trạng Thái Kết Nối Thiết Bị',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,

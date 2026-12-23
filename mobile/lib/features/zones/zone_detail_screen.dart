@@ -89,8 +89,9 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
     final role = context.read<FarmProvider>().currentRole;
     _isFarmer = role == 'FARMER';
     _showAdminTab = role == 'OWNER' || role == 'TECHNICIAN';
-    final tabCount = _isFarmer ? 3 : (_showAdminTab ? 5 : 4);
-    _tabController = TabController(length: tabCount, vsync: this);
+    // Màn hình chi tiết Khu vực luôn gọn với 3 tab vận hành hằng ngày: Vi khí hậu, Thiết bị, Canh tác.
+    // Các mục hành chính ít dùng (Triển khai IoT, Hợp đồng & Hỗ trợ) đặt gọn trong menu Quản trị (⋮) trên AppBar.
+    _tabController = TabController(length: 3, vsync: this);
     // Thiết bị của CHÍNH Zone đang mở (chỉ FarmOwner/Farmer có quyền đọc ControlController).
     if (role != 'TECHNICIAN') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -413,10 +414,10 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
               ),
             ),
             actions: [
-              if (isOwner) ...[
+              if (isOwner)
                 IconButton(
                   icon: const Icon(Icons.edit_outlined),
-                  tooltip: 'Sửa / lưu trữ Zone',
+                  tooltip: 'Sửa / lưu trữ Khu vực',
                   onPressed: () async {
                     final result = await showEditZoneSheet(context, zone);
                     if (result == null || !context.mounted) return;
@@ -426,8 +427,8 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                       SnackBar(
                         content: Text(
                           result == 'archived'
-                              ? 'Đã lưu trữ Zone.'
-                              : 'Đã cập nhật Zone.',
+                              ? 'Đã lưu trữ Khu vực.'
+                              : 'Đã cập nhật Khu vực.',
                         ),
                         backgroundColor: const Color(0xFF047857),
                       ),
@@ -435,12 +436,55 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                     if (result == 'archived') Navigator.of(context).pop();
                   },
                 ),
-                // Các thao tác phụ gom vào menu để thanh tiêu đề không chật trên màn hẹp.
+              // Mục quản trị ít dùng (Triển khai IoT, Hợp đồng & Hỗ trợ, AI) gom gọn vào menu phụ để 3 tab chính thật thoáng.
+              if (!_isFarmer)
                 PopupMenuButton<String>(
-                  tooltip: 'Thêm',
+                  tooltip: 'Quản trị & Tiện ích',
                   icon: const Icon(Icons.more_vert),
                   onSelected: (v) {
                     final Widget page = switch (v) {
+                      'iot_plan' => Scaffold(
+                        backgroundColor: AppColors.farmCanvas,
+                        appBar: AppBar(
+                          backgroundColor: AppColors.farmCanvas,
+                          foregroundColor: AppColors.ink,
+                          title: Text(
+                            'Triển khai IoT · ${zone.name.split(' - ')[0]}',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        body: ZoneIotPlanTab(
+                          zoneId: zone.zoneId,
+                          farmId: zone.farmId,
+                          zoneName: zone.name,
+                          areaM2: zone.areaM2,
+                          cropName: zone.currentCrop,
+                          perimeterM: zone.polygon == null
+                              ? null
+                              : convexHullPerimeterM([
+                                  for (final p in zone.polygon!)
+                                    (lat: p.latitude, lng: p.longitude),
+                                ]),
+                        ),
+                      ),
+                      'contracts_support' => Scaffold(
+                        backgroundColor: AppColors.farmCanvas,
+                        appBar: AppBar(
+                          backgroundColor: AppColors.farmCanvas,
+                          foregroundColor: AppColors.ink,
+                          title: Text(
+                            'Hợp đồng & Hỗ trợ · ${zone.name.split(' - ')[0]}',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        body: _buildContractsSupportTab(zone, provider),
+                      ),
                       'contracts' => ContractsDepreciationScreen(
                         lockedZone: zone,
                       ),
@@ -452,77 +496,131 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                       MaterialPageRoute(builder: (_) => page),
                     );
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: 'support',
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'iot_plan',
                       child: Row(
                         children: [
                           Icon(
-                            Icons.support_agent,
-                            size: 18,
-                            color: Color(0xFF0284C7),
-                          ),
-                          SizedBox(width: 10),
-                          Text(
-                            'Yêu cầu hỗ trợ kỹ thuật',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'contracts',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.assignment_outlined,
+                            Icons.router_outlined,
                             size: 18,
                             color: Color(0xFF047857),
                           ),
                           SizedBox(width: 10),
-                          Text(
-                            'Hợp đồng & Khấu hao Zone',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                          Flexible(
+                            child: Text(
+                              'Triển khai & Lắp đặt IoT',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    PopupMenuItem(
-                      value: 'ai',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.psychology_outlined,
-                            size: 18,
-                            color: Color(0xFF10B981),
-                          ),
-                          SizedBox(width: 10),
-                          Text(
-                            'Hỏi AI về Zone này',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                    if (_showAdminTab)
+                      const PopupMenuItem(
+                        value: 'contracts_support',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.description_outlined,
+                              size: 18,
+                              color: Color(0xFF0284C7),
                             ),
-                          ),
-                        ],
+                            SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                'Hợp đồng & Hỗ trợ Khu vực',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                    if (isOwner) ...const [
+                      PopupMenuDivider(),
+                      PopupMenuItem(
+                        value: 'support',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.support_agent,
+                              size: 18,
+                              color: Color(0xFF0284C7),
+                            ),
+                            SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                'Yêu cầu hỗ trợ kỹ thuật',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'contracts',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.assignment_outlined,
+                              size: 18,
+                              color: Color(0xFF047857),
+                            ),
+                            SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                'Hợp đồng & Khấu hao',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'ai',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.psychology_outlined,
+                              size: 18,
+                              color: Color(0xFF10B981),
+                            ),
+                            SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                'Hỏi AI về Khu vực này',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
-              ],
             ],
             bottom: TabBar(
               controller: _tabController,
-              isScrollable: !_isFarmer && _showAdminTab,
-              tabAlignment: (!_isFarmer && _showAdminTab)
-                  ? TabAlignment.start
-                  : null,
               indicatorColor: AppColors.primaryDark,
               indicatorWeight: 3,
               dividerColor: const Color(0xFFAFDBC9),
@@ -537,12 +635,10 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
-              tabs: [
-                const Tab(text: 'Vi khí hậu'),
-                const Tab(text: 'Thiết bị'),
-                const Tab(text: 'Canh tác'),
-                if (!_isFarmer) const Tab(text: 'Triển khai IoT'),
-                if (_showAdminTab) const Tab(text: 'Hợp đồng & Hỗ trợ'),
+              tabs: const [
+                Tab(text: 'Vi khí hậu'),
+                Tab(text: 'Thiết bị'),
+                Tab(text: 'Canh tác'),
               ],
             ),
           ),
@@ -559,22 +655,6 @@ class _ZoneDetailScreenState extends State<ZoneDetailScreen>
                       _buildClimateTab(zone, provider),
                       _buildDevicesTab(context, provider, zoneActuators),
                       _buildCultivationTab(context, provider, zone),
-                      if (!_isFarmer)
-                        ZoneIotPlanTab(
-                          zoneId: zone.zoneId,
-                          farmId: zone.farmId,
-                          zoneName: zone.name,
-                          areaM2: zone.areaM2,
-                          cropName: zone.currentCrop,
-                          perimeterM: zone.polygon == null
-                              ? null
-                              : convexHullPerimeterM([
-                                  for (final p in zone.polygon!)
-                                    (lat: p.latitude, lng: p.longitude),
-                                ]),
-                        ),
-                      if (_showAdminTab)
-                        _buildContractsSupportTab(zone, provider),
                     ],
                   ),
                 ),

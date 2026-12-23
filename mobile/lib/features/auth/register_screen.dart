@@ -230,7 +230,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         DropdownMenuItem(
                           value: 'Farmer',
                           child: Text(
-                            '👤 Nông dân thực địa (Worker)',
+                            '👤 Nông dân',
                             style: TextStyle(
                               color: Color(0xFF0F172A),
                               fontSize: 13.5,
@@ -241,7 +241,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         DropdownMenuItem(
                           value: 'FarmOwner',
                           child: Text(
-                            '👑 Chủ trang trại (Farm Owner)',
+                            '👑 Chủ trang trại',
                             style: TextStyle(
                               color: Color(0xFF0F172A),
                               fontSize: 13.5,
@@ -258,7 +258,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Lưu ý: Tài khoản Kỹ thuật viên (PlatformTechnician) do quản trị hệ thống cấp, không áp dụng đăng ký công khai.',
+                  'Lưu ý: Tài khoản Kỹ thuật viên do quản trị hệ thống cấp, không áp dụng đăng ký công khai.',
                   style: TextStyle(color: Color(0xFF64748B), fontSize: 11.5),
                 ),
 

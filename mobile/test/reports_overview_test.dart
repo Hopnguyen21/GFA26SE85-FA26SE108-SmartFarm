@@ -117,7 +117,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('có lệnh chưa đo: báo rõ tổng có thể thấp hơn thực tế', (
+    testWidgets('không hiển thị mục tiêu thụ Nước tưới & Điện năng', (
       tester,
     ) async {
       await pump(
@@ -135,15 +135,9 @@ void main() {
           'buckets': [],
         },
       );
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('unmeasured_notice')),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(
-        find.textContaining('3 lệnh chưa được tính vào tổng'),
-        findsOneWidget,
-      );
+      expect(find.text('Tổng nước tưới'), findsNothing);
+      expect(find.text('Tổng điện năng'), findsNothing);
+      expect(find.byKey(const ValueKey('unmeasured_notice')), findsNothing);
     });
 
     testWidgets('đo đủ: không hiện cảnh báo', (tester) async {

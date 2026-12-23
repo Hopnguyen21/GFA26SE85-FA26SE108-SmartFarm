@@ -198,7 +198,7 @@ abstract final class CropApi {
     );
   }
 
-  /// POST /api/v1/seasons (Owner): tạo mùa vụ chung mới (vd. Đông Xuân 2027) khi danh sách chưa có.
+  /// POST /api/v1/seasons (Owner): tạo mùa vụ chung mới (vd. Đông Xuân 2027) để ghi chép thời vụ.
   /// Mã mùa vụ nếu không truyền thì sinh mã hợp lệ `VU-<năm>-<mã>`.
   static Future<Map<String, dynamic>> createFarmingSeason({
     required String name,
@@ -207,6 +207,7 @@ abstract final class CropApi {
     required DateTime endDate,
     String? description,
     String? code,
+    String? status,
   }) async {
     final effectiveCode = (code != null && code.trim().isNotEmpty)
         ? code.trim().toUpperCase()
@@ -219,9 +220,46 @@ abstract final class CropApi {
         'startDate': ApiService._isoDate(startDate),
         'endDate': ApiService._isoDate(endDate),
         'description': ?description,
+        if (status != null && status.isNotEmpty) 'status': status,
       }),
     );
     return data is Map<String, dynamic> ? data : <String, dynamic>{};
+  }
+
+  /// PUT /api/v1/seasons/{id} (Owner): cập nhật thông tin và ghi chép mùa vụ chung.
+  static Future<Map<String, dynamic>> updateFarmingSeason(
+    String id, {
+    required String name,
+    required int year,
+    required DateTime startDate,
+    required DateTime endDate,
+    String? description,
+    String? code,
+    String? status,
+  }) async {
+    final data = ApiService._decodeOrThrow(
+      await ApiService._putWithAuth('${ApiService.baseUrl}/api/v1/seasons/$id', {
+        if (code != null && code.trim().isNotEmpty)
+          'code': code.trim().toUpperCase(),
+        'name': name,
+        'year': year,
+        'startDate': ApiService._isoDate(startDate),
+        'endDate': ApiService._isoDate(endDate),
+        'description': ?description,
+        if (status != null && status.isNotEmpty) 'status': status,
+      }),
+    );
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
+  }
+
+  /// DELETE /api/v1/seasons/{id} (Owner): lưu trữ mùa vụ chung.
+  static Future<void> deleteFarmingSeason(String id) async {
+    ApiService._decodeOrThrow(
+      await ApiService._deleteWithAuth(
+        '${ApiService.baseUrl}/api/v1/seasons/$id',
+      ),
+      ok: const {200, 204},
+    );
   }
 
   /// GET /varieties?cropId=: giống cây.

@@ -204,14 +204,14 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
           saved?.title ??
           (device == null
               ? defaultTitle(zoneNameOf(zoneId))
-              : 'Kiểm tra hoặc thay thiết bị $device'),
+              : 'Kiểm tra và bảo trì thiết bị $device'),
     );
     final description = TextEditingController(
       text:
           saved?.description ??
           (device == null
               ? defaultDescription(zoneNameOf(zoneId))
-              : 'Đề nghị kiểm tra tình trạng và tư vấn bảo trì hoặc thay thiết bị $device.'),
+              : 'Đề nghị kiểm tra tình trạng và tư vấn bảo trì, sửa chữa thiết bị $device.'),
     );
     // Dùng chung với bản nháp: ảnh tải xong sau khi hộp thoại đã đóng vẫn không mất.
     final photos = saved?.photos ?? <String>[];
@@ -392,7 +392,7 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
                         ),
                         const DropdownMenuItem(
                           value: 'MAINTENANCE',
-                          child: Text('Bảo trì & thay thế phần cứng'),
+                          child: Text('Bảo trì & sửa chữa thiết bị'),
                         ),
                       ],
                       onChanged: (v) => setLocal(() => type = v ?? type),
@@ -888,7 +888,7 @@ const Map<String, String> kServiceFailureCodes = {
   'OTHER': 'Sự cố khác',
   'INSTALLATION': 'Lắp đặt thiết bị mới',
   'NEW_INSTALL': 'Lắp đặt thiết bị mới',
-  'MAINTENANCE': 'Bảo trì & thay thế phần cứng',
+  'MAINTENANCE': 'Bảo trì & sửa chữa thiết bị',
 };
 
 /// Báo giá và trạng thái triển khai của một phiếu, đọc từ backend. [known] = false khi không phải phiếu lắp đặt đang mở
@@ -957,6 +957,8 @@ Future<void> showServiceRequestDetail(
   VoidCallback? onChanged,
   ZoneModel? zone,
 }) async {
+  final isInstall = serviceKindOf(r) == ServiceKind.installation;
+  final status = serviceStatusOf(r);
   await Navigator.push<void>(
     context,
     MaterialPageRoute(
@@ -965,37 +967,420 @@ Future<void> showServiceRequestDetail(
         appBar: AppBar(
           backgroundColor: AppColors.farmCanvas,
           foregroundColor: AppColors.ink,
-          title: const Text(
-            'Hợp đồng & thanh toán',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          title: Text(
+            isInstall ? 'Hợp đồng & thanh toán' : 'Chi tiết yêu cầu bảo trì',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
           ),
         ),
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text(
-              kServiceFailureCodes[r['failureCode']] ?? '${r['failureCode']}',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isInstall
+                              ? const Color(0xFFECFDF5)
+                              : const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: isInstall
+                                ? const Color(0xFFA7F3D0)
+                                : const Color(0xFFFDE68A),
+                          ),
+                        ),
+                        child: Text(
+                          isInstall
+                              ? 'Lắp đặt thiết bị mới'
+                              : 'Bảo trì & Sửa chữa',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: isInstall
+                                ? const Color(0xFF065F46)
+                                : const Color(0xFF92400E),
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: serviceStatusColor(status)
+                              .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: serviceStatusColor(status)
+                                .withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Text(
+                          serviceStatusLabels[status] ?? status,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: serviceStatusColor(status),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    kServiceFailureCodes[r['failureCode']] ??
+                        '${r['failureCode']}',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  if (zone != null ||
+                      '${r['zoneName'] ?? ''}'.trim().isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.location_on_outlined,
+                          size: 15,
+                          color: Color(0xFF64748B),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            zone?.name ?? '${r['zoneName'] ?? ''}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: Color(0xFF475569),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if ('${r['description'] ?? ''}'.trim().isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: DescriptionWithPhotos('${r['description'] ?? ''}'),
+                    ),
+                  ],
+                ],
+              ),
             ),
-            const SizedBox(height: 6),
-            DescriptionWithPhotos('${r['description'] ?? ''}'),
-            if (r['diagnosis'] != null) ...[
-              const SizedBox(height: 10),
-              Text('Chẩn đoán: ${r['diagnosis']}'),
+            if (!isInstall) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(
+                          Icons.timeline_rounded,
+                          size: 16,
+                          color: Color(0xFF0B5E56),
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Tiến độ xử lý bảo trì & sửa chữa',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Builder(
+                      builder: (_) {
+                        const steps = [
+                          'Tiếp nhận',
+                          'Chẩn đoán',
+                          'Sửa chữa',
+                          'Hoàn thành',
+                        ];
+                        final idx = switch (status) {
+                          'Assigned' => 0,
+                          'InProgress' => 1,
+                          'Diagnosed' => 2,
+                          'WorkCompleted' || 'Verified' => 3,
+                          'Closed' || 'Resolved' => 4,
+                          _ => -1,
+                        };
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (var i = 0; i < steps.length; i++)
+                              Expanded(
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: i == 0
+                                              ? const SizedBox.shrink()
+                                              : Container(
+                                                  height: 2,
+                                                  color: idx >= i
+                                                      ? const Color(0xFF10B981)
+                                                      : const Color(0xFFE2E8F0),
+                                                ),
+                                        ),
+                                        Container(
+                                          width: 26,
+                                          height: 26,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: idx > i
+                                                ? const Color(0xFF059669)
+                                                : idx == i
+                                                ? const Color(0xFFF59E0B)
+                                                : const Color(0xFFF1F5F9),
+                                            border: Border.all(
+                                              color: idx > i
+                                                  ? const Color(0xFF059669)
+                                                  : idx == i
+                                                  ? const Color(0xFFD97706)
+                                                  : const Color(0xFFCBD5E1),
+                                            ),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: idx > i
+                                              ? const Icon(
+                                                  Icons.check_rounded,
+                                                  size: 15,
+                                                  color: Colors.white,
+                                                )
+                                              : Text(
+                                                  '${i + 1}',
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: idx == i
+                                                        ? Colors.white
+                                                        : const Color(
+                                                            0xFF64748B,
+                                                          ),
+                                                  ),
+                                                ),
+                                        ),
+                                        Expanded(
+                                          child: i == steps.length - 1
+                                              ? const SizedBox.shrink()
+                                              : Container(
+                                                  height: 2,
+                                                  color: idx > i
+                                                      ? const Color(0xFF10B981)
+                                                      : const Color(0xFFE2E8F0),
+                                                ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      steps[i],
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: idx >= i
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: idx > i
+                                            ? const Color(0xFF065F46)
+                                            : idx == i
+                                            ? const Color(0xFF92400E)
+                                            : const Color(0xFF94A3B8),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFA7F3D0)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.verified_user_outlined,
+                            size: 16,
+                            color: Color(0xFF059669),
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Bảo trì trong phạm vi hợp đồng IoT · Không phát sinh thanh toán',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF065F46),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
-            if (r['workPerformed'] != null) ...[
-              const SizedBox(height: 6),
-              Text('Đã xử lý: ${r['workPerformed']}'),
+            if ('${r['inspectionNotes'] ?? ''}'.trim().isNotEmpty ||
+                '${r['diagnosis'] ?? ''}'.trim().isNotEmpty ||
+                '${r['workPerformed'] ?? ''}'.trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Builder(
+                builder: (_) {
+                  final inspection = '${r['inspectionNotes'] ?? ''}'.trim();
+                  final diagnosis = '${r['diagnosis'] ?? ''}'.trim();
+                  final work = '${r['workPerformed'] ?? ''}'.trim();
+                  final same = inspection.isNotEmpty && inspection == diagnosis;
+                  final rows = <(IconData, Color, String, String)>[
+                    if (inspection.isNotEmpty && !same)
+                      (
+                        Icons.fact_check_outlined,
+                        const Color(0xFF475569),
+                        'Ghi chú kiểm tra',
+                        inspection,
+                      ),
+                    if (diagnosis.isNotEmpty)
+                      (
+                        Icons.medical_services_outlined,
+                        const Color(0xFF0284C7),
+                        same ? 'Kiểm tra & Chẩn đoán' : 'Chẩn đoán',
+                        diagnosis,
+                      ),
+                    if (work.isNotEmpty)
+                      (
+                        Icons.check_circle_outline_rounded,
+                        const Color(0xFF059669),
+                        'Đã xử lý',
+                        work,
+                      ),
+                  ];
+                  return Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Kết quả xử lý từ Kỹ thuật viên',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        for (var i = 0; i < rows.length; i++) ...[
+                          if (i > 0)
+                            const Divider(height: 18, color: Color(0xFFF1F5F9)),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Icon(
+                                  rows[i].$1,
+                                  size: 16,
+                                  color: rows[i].$2,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      rows[i].$3,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: rows[i].$2,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      rows[i].$4,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        color: Color(0xFF1E293B),
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
+              ),
             ],
-            const Divider(height: 24),
-            QuotationPanel(
-              serviceRequestId: '${r['id']}',
-              deploymentRequestId: r['deploymentRequestId']?.toString(),
-              zone: zone,
-              farmName: zone?.farmName,
-              zoneName: zone?.name,
-              onChanged: onChanged,
-            ),
+            if (isInstall) ...[
+              const Divider(height: 24),
+              QuotationPanel(
+                serviceRequestId: '${r['id']}',
+                deploymentRequestId: r['deploymentRequestId']?.toString(),
+                zone: zone,
+                farmName: zone?.farmName,
+                zoneName: zone?.name,
+                onChanged: onChanged,
+              ),
+            ],
           ],
         ),
       ),
