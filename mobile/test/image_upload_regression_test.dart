@@ -356,7 +356,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final submit = _calls.singleWhere(
-        (r) => r.url.path.endsWith('/deployment-requests/submit'),
+        (r) => r.method == 'POST' && r.url.path.endsWith('/service-requests'),
       );
       expect(submit.body, contains(_photoUrl));
       await finish(tester);
@@ -613,11 +613,11 @@ void main() {
 
     testWidgets('quá giới hạn ký tự thì chặn gửi và nói rõ', (tester) async {
       await openScreen(tester);
-      await tester.enterText(descriptionField(), 'a' * 1000);
+      await tester.enterText(descriptionField(), 'a' * 2000);
       await tester.pump();
 
       expect(sendButton(tester).onPressed, isNull);
-      expect(find.textContaining('/1000 ký tự'), findsOneWidget);
+      expect(find.textContaining('/2000 ký tự'), findsOneWidget);
       await finish(tester);
     });
 

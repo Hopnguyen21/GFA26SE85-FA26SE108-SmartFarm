@@ -245,11 +245,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     unawaited(p.fetchNotifications());
     if (_notificationInboxOpen) return;
     _notificationInboxOpen = true;
+    final Widget destination = p.currentRole == 'TECHNICIAN'
+        ? const TechnicianNotificationsScreen()
+        : const AlertsTasksScreen();
     unawaited(
       Navigator.of(context)
-          .push<void>(
-            MaterialPageRoute(builder: (_) => const AlertsTasksScreen()),
-          )
+          .push<void>(MaterialPageRoute(builder: (_) => destination))
           .whenComplete(() => _notificationInboxOpen = false),
     );
   }

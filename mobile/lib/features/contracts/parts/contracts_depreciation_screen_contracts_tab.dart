@@ -272,11 +272,15 @@ extension _ContractsDepreciationScreenStateContractsTab
 
   Widget _buildContractCard(ZoneContractModel contract, bool isOwner) {
     final isExpired =
-        contract.status == 'Expired' ||
-        (contract.isActive && contract.daysRemaining < 0);
+        !contract.isPendingAcceptance &&
+        (contract.status == 'Expired' ||
+            (contract.isActive && contract.daysRemaining < 0));
     Color statusBg = const Color(0xFFECFDF5);
     Color statusColor = const Color(0xFF047857);
-    if (isExpired) {
+    if (contract.isPendingAcceptance) {
+      statusBg = const Color(0xFFE0F2FE);
+      statusColor = const Color(0xFF0284C7);
+    } else if (isExpired) {
       statusBg = const Color(0xFFFEF2F2);
       statusColor = const Color(0xFFDC2626);
     } else if (!contract.isActive) {
@@ -485,7 +489,9 @@ extension _ContractsDepreciationScreenStateContractsTab
                           ),
                         ),
                         Text(
-                          '${_formatDateVN(contract.startDate)} ➔ ${_formatDateVN(contract.endDate)}',
+                          contract.isPendingAcceptance
+                              ? 'Tính từ ngày nghiệm thu (${contract.warrantyMonths} tháng)'
+                              : '${_formatDateVN(contract.startDate)} ➔ ${_formatDateVN(contract.endDate)}',
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w500,
@@ -518,20 +524,24 @@ extension _ContractsDepreciationScreenStateContractsTab
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            contract.daysRemaining > 0
+                            contract.isPendingAcceptance
+                                ? 'Chờ nghiệm thu'
+                                : contract.daysRemaining > 0
                                 ? 'Còn ${contract.daysRemaining} ngày'
                                 : 'Đã đến hạn hợp đồng',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
-                              color: contract.isExpiringSoon
+                              color: contract.isPendingAcceptance
+                                  ? const Color(0xFF0284C7)
+                                  : contract.isExpiringSoon
                                   ? const Color(0xFFD97706)
                                   : const Color(0xFF64748B),
                             ),
                           ),
                         ],
                       ),
-                      if (isOwner)
+                      if (isOwner && !contract.isPendingAcceptance)
                         Wrap(
                           spacing: 8,
                           runSpacing: 4,
@@ -542,7 +552,7 @@ extension _ContractsDepreciationScreenStateContractsTab
                               icon: Icon(
                                 contract.canRenewPackage
                                     ? Icons.autorenew
-                                    : Icons.add_circle_outline,
+                                    : Icons.sensors,
                                 size: 14,
                                 color: const Color(0xFF047857),
                               ),
@@ -550,7 +560,7 @@ extension _ContractsDepreciationScreenStateContractsTab
                                 contract.canRenewPackage
                                     ? 'Gia hạn gói'
                                     : 'Tạo yêu cầu mới',
-                                style: TextStyle(
+                                style: const TextStyle(
                                   fontSize: 11,
                                   color: Color(0xFF047857),
                                   fontWeight: FontWeight.bold,
@@ -568,8 +578,11 @@ extension _ContractsDepreciationScreenStateContractsTab
                             ),
                             if (contract.isInEffect())
                               OutlinedButton.icon(
-                                onPressed: () =>
-                                    _openSupportForm(contract.zoneId),
+                                onPressed: () => _openSupportForm(
+                                  contract.zoneId,
+                                  expansionContractNumber:
+                                      contract.contractNumber,
+                                ),
                                 icon: const Icon(
                                   Icons.add_circle_outline,
                                   size: 16,

@@ -223,7 +223,7 @@ class _ZoneStageProgressState extends State<ZoneStageProgress> {
                     : Text(
                         '${i + 1}',
                         style: const TextStyle(
-                          fontSize: 10,
+                          fontSize: 11,
                           color: Color(0xFF94A3B8),
                           fontWeight: FontWeight.bold,
                         ),
@@ -237,7 +237,7 @@ class _ZoneStageProgressState extends State<ZoneStageProgress> {
                 s.name,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 11,
                   fontWeight: s.current ? FontWeight.bold : FontWeight.w500,
                   color: s.current
                       ? const Color(0xFF047857)

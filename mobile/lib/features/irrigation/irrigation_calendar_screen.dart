@@ -197,7 +197,7 @@ class _IrrigationCalendarScreenState extends State<IrrigationCalendarScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 9,
+                fontSize: 10.5,
                 fontWeight: FontWeight.w600,
                 color: color,
               ),

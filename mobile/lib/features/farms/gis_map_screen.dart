@@ -1052,7 +1052,7 @@ class _GISMapScreenState extends State<GISMapScreen>
                                             f.name,
                                             style: const TextStyle(
                                               color: Colors.white,
-                                              fontSize: 9.0,
+                                              fontSize: 10.5,
                                               fontWeight: FontWeight.bold,
                                             ),
                                             maxLines: 1,
@@ -1063,7 +1063,7 @@ class _GISMapScreenState extends State<GISMapScreen>
                                           _areaText(f.areaM2),
                                           style: const TextStyle(
                                             color: Color(0xFFA7F3D0),
-                                            fontSize: 9.0,
+                                            fontSize: 10.5,
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),

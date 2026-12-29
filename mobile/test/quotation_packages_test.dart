@@ -19,7 +19,8 @@ http.Response _json(Object body) => http.Response(
 );
 
 List<Map<String, dynamic>> _packages = [];
-Map<String, dynamic> _zonePackage = {'hasPackage': false};
+List<Map<String, dynamic>> _contracts = [];
+bool _contractError = false;
 
 QuotationItem _hw(String code, int qty, double price) => QuotationItem(
   code: code,
@@ -92,8 +93,12 @@ void main() {
       ),
       () => MockClient((r) async {
         if (r.url.path.endsWith('/contract-packages')) return _json(_packages);
-        if (r.url.path.endsWith('/zone-package')) {
-          return _json(_zonePackage);
+        if (r.url.path == '/api/v1/service-requests/sr1') {
+          return _json({'zoneId': 'zone1'});
+        }
+        if (r.url.path == '/api/v1/zones/zone1/contracts') {
+          if (_contractError) return http.Response('{}', 403);
+          return _json(_contracts);
         }
         return http.Response('{}', 404);
       }),
@@ -101,6 +106,8 @@ void main() {
   });
 
   setUp(() {
+    _contractError = false;
+    _contracts = [];
     _packages = [
       {
         'id': _pkgA,
@@ -222,6 +229,8 @@ void main() {
   testWidgets(
     'các gói có mã chung tiền tố (như dữ liệu thật a0000001-...): tích một gói không tích các gói khác',
     (t) async {
+      _contractError = false;
+      _contracts = [];
       _packages = [
         for (var i = 1; i <= 3; i++)
           {
@@ -250,17 +259,49 @@ void main() {
     },
   );
 
+  testWidgets('Không xác minh được hợp đồng thì khóa chọn gói và cho thử lại', (
+    t,
+  ) async {
+    _contractError = true;
+    await _open(t, serviceRequestId: 'sr1');
+    await t.tap(find.text('Gói dịch vụ đi kèm'));
+    await t.pumpAndSettle();
+    final tile = find.byKey(const ValueKey('pkg-$_pkgA'));
+    expect(t.widget<CheckboxListTile>(tile).onChanged, isNull);
+    expect(find.textContaining('Không kiểm tra được gói'), findsOneWidget);
+    _contractError = false;
+    _contracts = [
+      {
+        'zoneId': 'zone1',
+        'status': 'Active',
+        'contractPackageId': _pkgA,
+        'endDate': '2020-01-01',
+      },
+      {
+        'zoneId': 'zone2',
+        'status': 'Active',
+        'contractPackageId': _pkgA,
+        'endDate': '2099-01-01',
+      },
+    ];
+    await t.tap(find.text('Thử lại').first);
+    await t.pumpAndSettle();
+    expect(t.widget<CheckboxListTile>(tile).onChanged, isNotNull);
+  });
+
   testWidgets('Zone đang có gói: khóa mua gói khác', (t) async {
-    _zonePackage = {
-      'hasPackage': true,
-      'packageName': 'Gói bảo trì 12 tháng',
-      'endDate': '2027-06-01',
-    };
-    addTearDown(() => _zonePackage = {'hasPackage': false});
+    _contracts = [
+      {
+        'zoneId': 'zone1',
+        'status': 'Active',
+        'contractPackageName': 'Gói bảo trì 12 tháng',
+        'endDate': '2099-06-01',
+      },
+    ];
     final out = await _open(t, serviceRequestId: 'sr1');
     await t.tap(find.text('Gói dịch vụ đi kèm'));
     await t.pumpAndSettle();
-    expect(find.textContaining('đến 01/06/2027'), findsOneWidget);
+    expect(find.textContaining('đến 01/06/2099'), findsOneWidget);
     expect(
       t
           .widget<CheckboxListTile>(find.byKey(const ValueKey('pkg-$_pkgA')))

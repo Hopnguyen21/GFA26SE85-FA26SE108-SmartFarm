@@ -1,5 +1,6 @@
 import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import '../devices/deployment_request_send_screen.dart';
 import '../support/support_requests_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -302,12 +303,17 @@ class _ContractsDepreciationScreenState
     );
   }
 
-  /// Ô chọn Zone: hợp đồng, khấu hao và cảnh báo hết hạn chỉ của Zone đang chọn.
+  static const _allZonesValue = '__ALL__';
+
+  /// Ô chọn Zone: cho phép xem từng Zone hoặc toàn bộ trang trại (Tất cả Zone).
   Widget _zonePicker(FarmProvider provider) {
     final zones = provider.allZones;
-    final value = zones.any((z) => z.zoneId == _selectedZoneId)
-        ? _selectedZoneId
-        : null;
+    final hasAllOption = zones.length > 1;
+    final value = _selectedZoneId == null && hasAllOption
+        ? _allZonesValue
+        : (zones.any((z) => z.zoneId == _selectedZoneId)
+              ? _selectedZoneId
+              : null);
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -322,6 +328,14 @@ class _ContractsDepreciationScreenState
         ),
         hint: const Text('Chưa có Zone nào'),
         items: [
+          if (hasAllOption)
+            DropdownMenuItem(
+              value: _allZonesValue,
+              child: Text(
+                'Tất cả Zone (${zones.length})',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
           for (final z in zones)
             DropdownMenuItem(
               value: z.zoneId,
@@ -332,7 +346,19 @@ class _ContractsDepreciationScreenState
             ),
         ],
         onChanged: (id) {
-          if (id == null || id == _selectedZoneId) return;
+          if (id == null) return;
+          if (id == _allZonesValue) {
+            if (_selectedZoneId == null) return;
+            setState(() {
+              _selectedZoneId = null;
+              _selectedFarmId = provider.selectedFarmId.isNotEmpty
+                  ? provider.selectedFarmId
+                  : null;
+            });
+            _loadData();
+            return;
+          }
+          if (id == _selectedZoneId) return;
           final z = zones.where((z) => z.zoneId == id).firstOrNull;
           if (z == null) return;
           setState(() {
@@ -352,9 +378,9 @@ class _ContractsDepreciationScreenState
       return FloatingActionButton.extended(
         backgroundColor: const Color(0xFF0B5E56),
         foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_circle_outline, color: Color(0xFF10B981)),
+        icon: const Icon(Icons.sensors, color: Color(0xFF10B981)),
         label: const Text(
-          'Gửi yêu cầu hỗ trợ kỹ thuật',
+          'Triển khai thiết bị IoT',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         onPressed: () => _showCreateContractDialog(provider),

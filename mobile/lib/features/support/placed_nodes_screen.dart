@@ -228,7 +228,7 @@ class _PlacedNodesScreenState extends State<PlacedNodesScreen> {
               children: [
                 TileLayer(
                   urlTemplate:
-                      'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
+                      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
                   userAgentPackageName: 'com.smartfarm.mobile',
                   maxZoom: 22,
                   maxNativeZoom: 19,

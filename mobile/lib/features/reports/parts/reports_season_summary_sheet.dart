@@ -205,7 +205,8 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
     if (d == null) return '—';
     final parsed = DateTime.tryParse('$d');
     if (parsed == null) return '$d';
-    return '${parsed.day.toString().padLeft(2, '0')}/${parsed.month.toString().padLeft(2, '0')}/${parsed.year}';
+    final local = parsed.isUtc ? parsed.toLocal() : parsed;
+    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
   }
 
   @override
@@ -302,6 +303,18 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
                             seasonId: sid,
                             seasonName:
                                 '${_data?['seasonName'] ?? widget.zoneName}',
+                            startDate:
+                                (_data?['startDate'] ??
+                                        _seasonMeta?['startDate'])
+                                    ?.toString(),
+                            endDate:
+                                (_data?['endDate'] ??
+                                        _seasonMeta?['actualEndDate'] ??
+                                        ('${_data?['status'] ?? ''}' ==
+                                                'InProgress'
+                                            ? null
+                                            : _seasonMeta?['expectedEndDate']))
+                                    ?.toString(),
                           );
                         },
                       ),
@@ -445,8 +458,7 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
     var pendingTasks = 0;
     for (final t in _tasks) {
       final st = t.status.toLowerCase();
-      final isDoneTask =
-          t.isCompleted || st == 'completed' || st == 'approved';
+      final isDoneTask = t.isCompleted || st == 'completed' || st == 'approved';
       if (isDoneTask) {
         doneTasks++;
       } else if (st == 'overdue' ||
@@ -595,7 +607,8 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          if (profileName != null && profileName.isNotEmpty) ...[
+                          if (profileName != null &&
+                              profileName.isNotEmpty) ...[
                             const SizedBox(height: 2),
                             Text(
                               'Hồ sơ: $profileName',
@@ -1043,6 +1056,15 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
                 zoneName: widget.zoneName,
                 seasonId: seasonId,
                 seasonName: seasonName,
+                startDate: (_data?['startDate'] ?? _seasonMeta?['startDate'])
+                    ?.toString(),
+                endDate:
+                    (_data?['endDate'] ??
+                            _seasonMeta?['actualEndDate'] ??
+                            (status == 'InProgress'
+                                ? null
+                                : _seasonMeta?['expectedEndDate']))
+                        ?.toString(),
               ),
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFF047857),
@@ -1108,11 +1130,7 @@ class _ZoneSeasonSummarySheetState extends State<_ZoneSeasonSummarySheet> {
     ),
     child: Text(
       label,
-      style: TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-        color: color,
-      ),
+      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
     ),
   );
 

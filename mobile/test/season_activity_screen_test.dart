@@ -106,6 +106,8 @@ void main() {
       expect(find.text('Vụ Dưa leo Baby 2026'), findsOneWidget);
       expect(find.text('Tưới sáng tự động'), findsOneWidget);
       expect(find.text('Thiết bị đã phản hồi'), findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, -220));
+      await tester.pumpAndSettle();
       expect(
         find.text('Đồng bộ · Ngày 16 · Phát triển thân lá · Tưới trưa 11:30'),
         findsOneWidget,

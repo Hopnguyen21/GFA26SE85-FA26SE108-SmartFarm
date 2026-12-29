@@ -174,27 +174,28 @@ void main() {
     await _dispose(tester);
   });
 
-  testWidgets('vụ đang chạy ở giai đoạn Cây con: vẫn hiện thẻ sản lượng để ghi thu hoạch', (
-    tester,
-  ) async {
-    handler = (r) async => _json([
-      _season(
-        currentGrowthStageName: 'Cây con & Hồi xanh',
-        startDate: DateTime.now()
-            .subtract(const Duration(days: 5))
-            .toIso8601String()
-            .split('T')[0],
-        expectedEndDate: DateTime.now()
-            .add(const Duration(days: 85))
-            .toIso8601String()
-            .split('T')[0],
-      ),
-    ]);
-    await _withHttp(() => _pump(tester));
-    expect(find.byKey(const Key('zone_yield_card')), findsOneWidget);
-    expect(find.byKey(const Key('yield_open')), findsOneWidget);
-    await _dispose(tester);
-  });
+  testWidgets(
+    'vụ đang chạy ở giai đoạn Cây con: vẫn hiện thẻ sản lượng để ghi thu hoạch',
+    (tester) async {
+      handler = (r) async => _json([
+        _season(
+          currentGrowthStageName: 'Cây con & Hồi xanh',
+          startDate: DateTime.now()
+              .subtract(const Duration(days: 5))
+              .toIso8601String()
+              .split('T')[0],
+          expectedEndDate: DateTime.now()
+              .add(const Duration(days: 85))
+              .toIso8601String()
+              .split('T')[0],
+        ),
+      ]);
+      await _withHttp(() => _pump(tester));
+      expect(find.byKey(const Key('zone_yield_card')), findsOneWidget);
+      expect(find.byKey(const Key('yield_open')), findsOneWidget);
+      await _dispose(tester);
+    },
+  );
 
   testWidgets('vụ đang chạy chưa ghi: hiện Chưa ghi nhận; Owner có nút nhập', (
     tester,
@@ -318,21 +319,85 @@ void main() {
     await _dispose(tester);
   });
 
-  testWidgets('Farmer thêm được đợt nhưng không có nút kết thúc vụ', (
-    tester,
-  ) async {
-    handler = (r) async => r.url.path.endsWith('/harvests')
-        ? _json(_harvests())
-        : _json([_season()]);
-    await _withHttp(() async {
-      await _pump(tester, role: 'Farmer');
-      await tester.tap(find.byKey(const Key('yield_open')));
-      await tester.pumpAndSettle();
-    });
-    expect(find.byKey(const Key('yield_save')), findsOneWidget);
-    expect(find.byKey(const Key('yield_close')), findsNothing);
-    await _dispose(tester);
-  });
+  testWidgets(
+    'Farmer không có nút Thu hoạch và Kết thúc mùa vụ trên thẻ sản lượng',
+    (tester) async {
+      handler = (r) async => r.url.path.endsWith('/harvests')
+          ? _json(_harvests())
+          : _json([_season()]);
+      await _withHttp(() async {
+        await _pump(tester, role: 'Farmer');
+      });
+      expect(find.byKey(const Key('zone_yield_card')), findsOneWidget);
+      expect(find.byKey(const Key('yield_open')), findsNothing);
+      expect(find.byKey(const Key('yield_close_direct')), findsNothing);
+      await _dispose(tester);
+    },
+  );
+
+  testWidgets(
+    'Owner bấm trực tiếp nút Kết thúc mùa vụ trên thẻ sản lượng gọi PUT /close',
+    (tester) async {
+      handler = (r) async {
+        if (r.url.path.endsWith('/harvests')) {
+          return _json(_harvests(batches: [_batch(80)]));
+        }
+        return r.method == 'PUT'
+            ? _json(_season(status: 'Completed', yieldKg: 80))
+            : _json([_season(yieldKg: 80)]);
+      };
+      await _withHttp(() async {
+        await _pump(tester);
+        expect(find.byKey(const Key('yield_close_direct')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('yield_close_direct')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('close_season_notes')),
+          'Hoàn tất vụ',
+        );
+        await tester.tap(find.byKey(const Key('close_season_confirm')));
+        await tester.pumpAndSettle();
+      });
+      final put = calls.singleWhere((r) => r.method == 'PUT');
+      expect(put.url.path.endsWith('/close'), isTrue);
+      final sent = jsonDecode(put.body) as Map<String, dynamic>;
+      expect(sent['actualYieldKg'], 80);
+      expect(sent['notes'], 'Hoàn tất vụ');
+      await _dispose(tester);
+    },
+  );
+
+  testWidgets(
+    'Owner bấm trực tiếp nút Kết thúc mùa vụ trên thẻ sản lượng gọi PUT /close',
+    (tester) async {
+      handler = (r) async {
+        if (r.url.path.endsWith('/harvests')) {
+          return _json(_harvests(batches: [_batch(80)]));
+        }
+        return r.method == 'PUT'
+            ? _json(_season(status: 'Completed', yieldKg: 80))
+            : _json([_season(yieldKg: 80)]);
+      };
+      await _withHttp(() async {
+        await _pump(tester);
+        expect(find.byKey(const Key('yield_close_direct')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('yield_close_direct')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('close_season_notes')),
+          'Hoàn tất vụ',
+        );
+        await tester.tap(find.byKey(const Key('close_season_confirm')));
+        await tester.pumpAndSettle();
+      });
+      final put = calls.singleWhere((r) => r.method == 'PUT');
+      expect(put.url.path.endsWith('/close'), isTrue);
+      final sent = jsonDecode(put.body) as Map<String, dynamic>;
+      expect(sent['actualYieldKg'], 80);
+      expect(sent['notes'], 'Hoàn tất vụ');
+      await _dispose(tester);
+    },
+  );
 
   testWidgets('Farmer xem vụ đã đóng mà không sửa sản lượng', (tester) async {
     handler = (_) async => _json([_season(status: 'Completed', yieldKg: 1250)]);

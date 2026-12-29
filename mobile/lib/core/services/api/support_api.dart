@@ -39,16 +39,24 @@ abstract final class SupportApi {
     ];
   }
 
-  /// Gói còn hạn của Zone trong phiếu: {hasPackage, packageName, endDate}.
-  static Future<Map<String, dynamic>> getZonePackage(
+  /// Kiểm tra hợp đồng của đúng Zone được ghi trên phiếu.
+  static Future<ZoneContractModel?> getZonePackage(
     String serviceRequestId,
-  ) async =>
-      ApiService._decodeOrThrow(
-            await ApiService._getWithAuth(
-              '${ApiService.baseUrl}/api/v1/service-requests/$serviceRequestId/zone-package',
-            ),
-          )
-          as Map<String, dynamic>;
+  ) async {
+    final request = await getServiceRequest(serviceRequestId);
+    final zoneId = request['zoneId']?.toString().trim() ?? '';
+    if (zoneId.isEmpty) throw Exception('Phiếu chưa có Zone.');
+    final contracts = await ContractApi.getZoneContracts(zoneId: zoneId);
+    return contracts
+        .where(
+          (contract) =>
+              contract.zoneId.toLowerCase() == zoneId.toLowerCase() &&
+              contract.isInEffect() &&
+              (contract.contractPackageId?.isNotEmpty == true ||
+                  contract.contractPackageName?.isNotEmpty == true),
+        )
+        .firstOrNull;
+  }
 
   static Future<Quotation> createQuotation(
     String serviceRequestId, {
@@ -135,10 +143,9 @@ abstract final class SupportApi {
     if (resp == null || resp.statusCode != 200) {
       throw Exception(ApiService._apiErrorMessage(resp));
     }
-    return ApiService._listOf(jsonDecode(utf8.decode(resp.bodyBytes)))
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
+    return ApiService._listOf(
+      jsonDecode(utf8.decode(resp.bodyBytes)),
+    ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
   // ─── Service requests (Hỗ trợ kỹ thuật) ─────────────────────────────
@@ -149,10 +156,9 @@ abstract final class SupportApi {
     if (resp == null || resp.statusCode != 200) {
       throw Exception(ApiService._apiErrorMessage(resp));
     }
-    return ApiService._listOf(jsonDecode(utf8.decode(resp.bodyBytes)))
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
+    return ApiService._listOf(
+      jsonDecode(utf8.decode(resp.bodyBytes)),
+    ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
   static Future<Map<String, dynamic>> createServiceRequest({
@@ -224,10 +230,9 @@ abstract final class SupportApi {
     );
     if (resp == null || resp.statusCode != 200)
       throw Exception(ApiService._apiErrorMessage(resp));
-    return ApiService._listOf(jsonDecode(utf8.decode(resp.bodyBytes)))
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
+    return ApiService._listOf(
+      jsonDecode(utf8.decode(resp.bodyBytes)),
+    ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
   /// Danh sách toàn bộ thiết bị trong Farm (bao gồm thiết bị dự phòng chưa gắn Zone để Hot-Swap).
@@ -239,10 +244,9 @@ abstract final class SupportApi {
     );
     if (resp == null || resp.statusCode != 200)
       throw Exception(ApiService._apiErrorMessage(resp));
-    return ApiService._listOf(jsonDecode(utf8.decode(resp.bodyBytes)))
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
+    return ApiService._listOf(
+      jsonDecode(utf8.decode(resp.bodyBytes)),
+    ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
   /// Thay nóng thiết bị: POST /zones/{zoneId}/devices/{oldDeviceId}/hot-swap

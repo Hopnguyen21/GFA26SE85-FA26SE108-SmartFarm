@@ -166,7 +166,7 @@ void main() {
       ]) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
-      expect(find.text('SENSOR_OFFLINE'), findsOneWidget);
+      expect(find.text('Cảm biến mất kết nối'), findsOneWidget);
       expect(find.text('GATEWAY_DOWN'), findsOneWidget);
       expect(
         find.text('INSTALLATION'),
@@ -274,7 +274,7 @@ void main() {
   testWidgets('không tràn ở 320px, chữ 1,3×', (tester) async {
     route(quotation: {'status': 'Completed'});
     await pumpList(tester, width: 320, textScale: 1.3);
-    expect(find.text('SENSOR_OFFLINE'), findsOneWidget);
+    expect(find.text('Cảm biến mất kết nối'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -187,18 +187,19 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
       deploymentId = saved!.deploymentId;
     }
     final device = widget.maintenanceDevice;
-    var type = saved?.type ?? (device == null ? 'INSTALLATION' : 'MAINTENANCE');
+    final contractNumber = widget.expansionContractNumber;
+    final allowInstall = contractNumber != null;
+    var type = allowInstall ? (saved?.type ?? 'INSTALLATION') : 'MAINTENANCE';
     var code = saved?.code ?? (device == null ? _incidentCodes.first : 'OTHER');
     String zoneNameOf(String id) =>
         zones.where((z) => z.zoneId == id).firstOrNull?.name ??
         zones.first.name;
-    final contractNumber = widget.expansionContractNumber;
     String defaultTitle(String name) => contractNumber != null
         ? 'Yêu cầu mở rộng hợp đồng cho $name'
-        : 'Khảo sát & báo giá thiết bị IoT cho $name';
+        : 'Kiểm tra và bảo trì thiết bị tại $name';
     String defaultDescription(String name) => contractNumber != null
         ? 'Đề nghị khảo sát và báo giá mở rộng hợp đồng $contractNumber cho Zone $name.'
-        : 'Đề nghị khảo sát và thống nhất thiết bị cần lắp đặt/bổ sung cho $name.';
+        : 'Đề nghị kiểm tra tình trạng và tư vấn bảo trì, sửa chữa thiết bị tại $name.';
     final title = TextEditingController(
       text:
           saved?.title ??
@@ -374,29 +375,43 @@ class _SupportRequestsScreenState extends State<SupportRequestsScreen> {
                       ],
                       onChanged: (v) => setLocal(() => deploymentId = v),
                     ),
-                    DropdownButtonFormField<String>(
-                      key: ValueKey('type-$zoneId'),
-                      initialValue: type,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Loại yêu cầu *',
-                      ),
-                      items: [
-                        DropdownMenuItem(
-                          value: 'INSTALLATION',
-
-                          child: Text(
-                            'Lắp đặt / bổ sung thiết bị',
-                            overflow: TextOverflow.ellipsis,
+                    if (allowInstall)
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('type-$zoneId'),
+                        initialValue: type,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Loại yêu cầu *',
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'INSTALLATION',
+                            child: Text(
+                              'Lắp đặt / bổ sung thiết bị',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          DropdownMenuItem(
+                            value: 'MAINTENANCE',
+                            child: Text('Bảo trì & sửa chữa thiết bị'),
+                          ),
+                        ],
+                        onChanged: (v) => setLocal(() => type = v ?? type),
+                      )
+                    else
+                      InputDecorator(
+                        key: ValueKey('type-$zoneId'),
+                        decoration: const InputDecoration(
+                          labelText: 'Loại yêu cầu',
+                        ),
+                        child: const Text(
+                          'Bảo trì & sửa chữa thiết bị',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const DropdownMenuItem(
-                          value: 'MAINTENANCE',
-                          child: Text('Bảo trì & sửa chữa thiết bị'),
-                        ),
-                      ],
-                      onChanged: (v) => setLocal(() => type = v ?? type),
-                    ),
+                      ),
                     if (type == 'MAINTENANCE')
                       DropdownButtonFormField<String>(
                         initialValue: code,
@@ -1024,12 +1039,14 @@ Future<void> showServiceRequestDetail(
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: serviceStatusColor(status)
-                              .withValues(alpha: 0.12),
+                          color: serviceStatusColor(
+                            status,
+                          ).withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: serviceStatusColor(status)
-                                .withValues(alpha: 0.35),
+                            color: serviceStatusColor(
+                              status,
+                            ).withValues(alpha: 0.35),
                           ),
                         ),
                         child: Text(
@@ -2052,6 +2069,10 @@ class _QuotationPanelState extends State<QuotationPanel> {
   final _reference70 = TextEditingController();
   String _method30 = 'BANK_TRANSFER';
   String _method70 = 'BANK_TRANSFER';
+  // Chỉ bật khi máy chủ hỗ trợ tạo liên kết PayOS cho phiếu dịch vụ.
+  static const _servicePayOS = bool.fromEnvironment(
+    'ENABLE_SERVICE_REQUEST_PAYOS',
+  );
   bool _agreed = false;
 
   /// Owner đã xem biên bản và BẤM XÁC NHẬN NGHIỆM THU (bước của app trước khi mở thanh toán phần còn lại; backend ký nghiệm thu và
@@ -2256,38 +2277,6 @@ class _QuotationPanelState extends State<QuotationPanel> {
                     : formatContractDate(DateTime.parse(p.paidAtUtc!)),
               ),
               row('Trạng thái', 'Đã khai báo, chưa đối chiếu ngân hàng'),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFEF3C7),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFFDE68A)),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(
-                      Icons.info_outline,
-                      size: 18,
-                      color: Color(0xFFB45309),
-                    ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Đây là thông tin do người ký khai báo, không phải xác nhận của ngân hàng.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF92400E),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
@@ -2696,23 +2685,25 @@ class _QuotationPanelState extends State<QuotationPanel> {
         ),
       _errorBox(),
       const SizedBox(height: 8),
-      SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF047857),
-          ),
-          onPressed: _busy || !_agreed
-              ? null
-              : () => _payWithPayOS(deposit: true),
-          icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-          label: Text(
-            'THANH TOÁN PAYOS (VIETQR) $_dep (${_money(q.deposit30)})',
-            textAlign: TextAlign.center,
+      if (_servicePayOS) ...[
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF047857),
+            ),
+            onPressed: _busy || !_agreed
+                ? null
+                : () => _payWithPayOS(deposit: true),
+            icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+            label: Text(
+              'THANH TOÁN PAYOS (VIETQR) $_dep (${_money(q.deposit30)})',
+              textAlign: TextAlign.center,
+            ),
           ),
         ),
-      ),
-      const SizedBox(height: 8),
+        const SizedBox(height: 8),
+      ],
       SizedBox(
         width: double.infinity,
         child: OutlinedButton(
@@ -2959,24 +2950,26 @@ class _QuotationPanelState extends State<QuotationPanel> {
             _errorBox(),
             const SizedBox(height: 10),
             if (!ready || _acceptanceConfirmed) ...[
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: green,
-                    disabledBackgroundColor: const Color(0xFFCBD5E1),
-                  ),
-                  onPressed: _busy || !ready
-                      ? null
-                      : () => _payWithPayOS(deposit: false),
-                  icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-                  label: Text(
-                    'THANH TOÁN PAYOS (VIETQR) $_rem (${_money(q.remaining70)})',
-                    textAlign: TextAlign.center,
+              if (_servicePayOS) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: green,
+                      disabledBackgroundColor: const Color(0xFFCBD5E1),
+                    ),
+                    onPressed: _busy || !ready
+                        ? null
+                        : () => _payWithPayOS(deposit: false),
+                    icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                    label: Text(
+                      'THANH TOÁN PAYOS (VIETQR) $_rem (${_money(q.remaining70)})',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
+                const SizedBox(height: 8),
+              ],
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(

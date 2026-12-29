@@ -230,6 +230,21 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
     if (mounted) await _load();
   }
 
+  Future<void> _closeSeason(Map<String, dynamic> season) async {
+    final ok = await showCloseSeasonDialog(
+      context,
+      zoneId: widget.zone.zoneId,
+      zoneName: widget.zone.name,
+      season: season,
+    );
+    if (ok != true || !mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Đã kết thúc mùa vụ.')));
+    await widget.onChanged?.call();
+    if (mounted) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) return const SizedBox.shrink();
@@ -275,7 +290,8 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
     final role = context.read<FarmProvider>().currentRole;
     final s = _season!;
     final done = '${s['status']}' == 'Completed';
-    final canRecord = role == 'OWNER' || (role == 'FARMER' && !done);
+    // Chỉ Chủ trang trại có nút Thu hoạch trực tiếp trên thẻ sản lượng; Nông dân nhập thu hoạch ở công việc được giao.
+    final canRecord = role == 'OWNER';
     final yieldKg = s['actualYieldKg'] as num?;
     final kg = (yieldKg ?? 0).toDouble();
     final area = widget.zone.areaM2;
@@ -429,30 +445,68 @@ class _ZoneYieldCardState extends State<ZoneYieldCard> {
             ),
             if (canRecord) ...[
               const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  key: const Key('yield_open'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xFF15803D),
-                    minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    elevation: 2,
-                    textStyle: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12.5,
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      key: const Key('yield_open'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xFF15803D),
+                        minimumSize: const Size(0, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        elevation: 2,
+                        textStyle: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      icon: const Icon(Icons.agriculture_outlined, size: 18),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          done ? 'Sửa thu hoạch' : 'Thu hoạch',
+                          maxLines: 1,
+                        ),
+                      ),
+                      onPressed: id == null ? null : () => _record(s),
                     ),
                   ),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text(
-                    'Nhập / Cập nhật sản lượng thu hoạch (kg)',
-                    textAlign: TextAlign.center,
-                  ),
-                  onPressed: id == null ? null : () => _record(s),
-                ),
+                  if (role == 'OWNER' && !done && id != null) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const Key('yield_close_direct'),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: Colors.white.withValues(alpha: 0.16),
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(
+                            color: Colors.white,
+                            width: 1.2,
+                          ),
+                          minimumSize: const Size(0, 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          textStyle: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        icon: const Icon(Icons.flag_outlined, size: 17),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Kết thúc mùa vụ', maxLines: 1),
+                        ),
+                        onPressed: () => _closeSeason(s),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ],
           ],

@@ -170,9 +170,21 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   static const _demoAccounts = [
-    (label: 'Chủ trang trại', email: 'owner@smartfarm.demo', icon: Icons.agriculture_outlined),
-    (label: 'Nông dân', email: 'farmer@smartfarm.demo', icon: Icons.person_outline_rounded),
-    (label: 'Kỹ thuật viên', email: 'technician@smartfarm.demo', icon: Icons.engineering_outlined),
+    (
+      label: 'Chủ trang trại',
+      email: 'owner@smartfarm.demo',
+      icon: Icons.agriculture_outlined,
+    ),
+    (
+      label: 'Nông dân',
+      email: 'farmer@smartfarm.demo',
+      icon: Icons.person_outline_rounded,
+    ),
+    (
+      label: 'Kỹ thuật viên',
+      email: 'technician@smartfarm.demo',
+      icon: Icons.engineering_outlined,
+    ),
   ];
 
   Future<void> _quickLogin(String email) async {
@@ -483,7 +495,9 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 12),
               bullet('Dữ liệu từng trang trại tách biệt và bảo mật tuyệt đối'),
-              bullet('Điều khiển tưới và vi khí hậu tự động theo giai đoạn cây trồng'),
+              bullet(
+                'Điều khiển tưới và vi khí hậu tự động theo giai đoạn cây trồng',
+              ),
               bullet('Tư vấn Nông học AI theo tiêu chuẩn VietGAP/GlobalGAP'),
             ],
           ),
@@ -848,7 +862,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
           ),
         ),
-        if (!kReleaseMode) ...[
+        if (kDebugMode && widget.showServerPicker) ...[
           const SizedBox(height: 16),
           const Divider(height: 1, color: Color(0xFFE2E8F0)),
           const SizedBox(height: 12),

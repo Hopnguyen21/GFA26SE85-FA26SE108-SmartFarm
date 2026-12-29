@@ -3,9 +3,9 @@ library;
 
 const _label = 'Ảnh hiện trường: ';
 
-// Chỉ nhận ảnh do hệ thống tải lên (Cloudinary); địa chỉ lạ được giữ nguyên là chữ, không tự tải.
+// Nhận ảnh do hệ thống tải lên (Cloudinary hoặc local fallback /uploads/ trên server SmartFarm).
 final _photoLine = RegExp(
-  '^[ \\t]*$_label(https://res\\.cloudinary\\.com/\\S+)[ \\t]*\$',
+  '^[ \\t]*$_label((?:https://res\\.cloudinary\\.com/|https?://[^\\s]+/uploads/|/uploads/)\\S+)[ \\t]*\$',
   multiLine: true,
 );
 

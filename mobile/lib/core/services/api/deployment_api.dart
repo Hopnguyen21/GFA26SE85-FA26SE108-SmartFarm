@@ -546,6 +546,27 @@ abstract final class DeploymentApi {
     );
   }
 
+  /// Lịch sử thay thế nguyên thiết bị (Node) và linh kiện / cảm biến của Zone.
+  static Future<Map<String, dynamic>> getZoneReplacementHistory(
+    String zoneId, {
+    String? deviceId,
+  }) async {
+    final q = (deviceId != null && deviceId.trim().isNotEmpty)
+        ? '?deviceId=${Uri.encodeQueryComponent(deviceId.trim())}'
+        : '';
+    final data = ApiService._decodeOrThrow(
+      await ApiService._getWithAuth(
+        '${ApiService.baseUrl}/api/v1/zones/$zoneId/replacement-history$q',
+      ),
+    );
+    return data is Map<String, dynamic>
+        ? data
+        : <String, dynamic>{
+            'nodeReplacements': const [],
+            'componentReplacements': const [],
+          };
+  }
+
   /// Kho trung tâm: danh mục linh kiện còn có thể nhận (chưa giao cho kỹ thuật viên nào).
   static Future<List<Map<String, dynamic>>> getWarehouseParts() async =>
       (await getHardwareItems())

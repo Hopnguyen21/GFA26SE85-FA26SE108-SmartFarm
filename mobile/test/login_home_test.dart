@@ -68,6 +68,7 @@ void main() {
         MaterialApp(
           home: LoginScreen(
             onLoginSuccess: onSuccess ?? () {},
+            showServerPicker: false,
             initialEmail: initialEmail,
             initialMessage: initialMessage,
           ),
@@ -78,7 +79,7 @@ void main() {
   }
 
   testWidgets(
-    'mặc định dùng máy chủ Deployment và ẩn mục chọn Local / tài khoản demo',
+    'bản phát hành dùng máy chủ Deployment và ẩn mục chọn Local / tài khoản demo',
     (tester) async {
       ApiService.setBaseUrl(ApiService.defaultBaseUrl);
       addTearDown(() => ApiService.setBaseUrl(ApiService.defaultBaseUrl));
@@ -87,7 +88,7 @@ void main() {
       expect(find.widgetWithText(ChoiceChip, 'Local'), findsNothing);
       expect(find.widgetWithText(ChoiceChip, 'Deployment'), findsNothing);
       expect(find.textContaining('Cấu hình địa chỉ máy chủ'), findsNothing);
-      expect(find.textContaining('CHUYỂN NHANH VAI TRÒ'), findsNothing);
+      expect(find.textContaining('Tài khoản mẫu'), findsNothing);
       final fields = tester
           .widgetList<TextField>(find.byType(TextField))
           .toList();
@@ -111,8 +112,7 @@ void main() {
     expect(find.text('Mật khẩu'), findsOneWidget);
     expect(find.text('Ghi nhớ'), findsOneWidget);
     expect(find.text('Quên mật khẩu?'), findsOneWidget);
-    expect(find.text('Đăng ký?'), findsOneWidget);
-    expect(find.text('Đăng ký ngay'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Đăng ký ngay'), findsOneWidget);
     expect(find.text('Đăng nhập ngay'), findsOneWidget);
   });
 
@@ -229,8 +229,9 @@ void main() {
       'user': {'role': 'FarmOwner'},
     };
     await pumpLogin(tester);
-    await tester.tap(find.byType(Checkbox));
+    await tester.tap(find.text('Ghi nhớ'));
     await tester.pump();
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'chu@trai.vn');
     await tester.enterText(fields.at(1), 'MatKhau#1');

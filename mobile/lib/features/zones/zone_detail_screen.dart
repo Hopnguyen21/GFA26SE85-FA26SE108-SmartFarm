@@ -32,6 +32,7 @@ import 'widgets/zone_workers_section.dart';
 import 'widgets/zone_contracts_section.dart';
 import 'widgets/zone_depreciation_section.dart';
 import 'widgets/zone_support_section.dart';
+import 'widgets/zone_replacement_history_section.dart';
 import 'widgets/zone_profile_page.dart';
 import 'widgets/zone_irrigation_page.dart';
 import 'widgets/actuator_feedback.dart';

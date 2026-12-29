@@ -1246,18 +1246,24 @@ void main() {
     await pump(tester, width: 1200);
     final layer = find.byType(TileLayer);
     String url() => tester.widget<TileLayer>(layer).urlTemplate!;
-    // Mặc định Vệ tinh (Google, chạy được trên máy không vào được openstreetmap.org).
-    expect(url(), contains('lyrs=y'));
+    // Mặc định Vệ tinh (ArcGIS).
+    expect(
+      url(),
+      contains('/ArcGIS/rest/services/World_Imagery/MapServer/tile/'),
+    );
     await tester.tap(find.text('Đường phố'));
     await tester.pumpAndSettle();
-    expect(url(), contains('lyrs=m'));
+    expect(
+      url(),
+      contains('/ArcGIS/rest/services/World_Street_Map/MapServer/tile/'),
+    );
     await tester.tap(find.text('OSM'));
     await tester.pumpAndSettle();
     expect(url(), contains('openstreetmap'));
     // OSM có ảnh dự phòng khi không phân giải được tên miền.
     expect(
       tester.widget<TileLayer>(layer).fallbackUrl,
-      contains('mt1.google.com'),
+      contains('/World_Street_Map/MapServer/tile/'),
     );
   });
 

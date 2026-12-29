@@ -238,16 +238,19 @@ abstract final class CropApi {
     String? status,
   }) async {
     final data = ApiService._decodeOrThrow(
-      await ApiService._putWithAuth('${ApiService.baseUrl}/api/v1/seasons/$id', {
-        if (code != null && code.trim().isNotEmpty)
-          'code': code.trim().toUpperCase(),
-        'name': name,
-        'year': year,
-        'startDate': ApiService._isoDate(startDate),
-        'endDate': ApiService._isoDate(endDate),
-        'description': ?description,
-        if (status != null && status.isNotEmpty) 'status': status,
-      }),
+      await ApiService._putWithAuth(
+        '${ApiService.baseUrl}/api/v1/seasons/$id',
+        {
+          if (code != null && code.trim().isNotEmpty)
+            'code': code.trim().toUpperCase(),
+          'name': name,
+          'year': year,
+          'startDate': ApiService._isoDate(startDate),
+          'endDate': ApiService._isoDate(endDate),
+          'description': ?description,
+          if (status != null && status.isNotEmpty) 'status': status,
+        },
+      ),
     );
     return data is Map<String, dynamic> ? data : <String, dynamic>{};
   }

@@ -778,15 +778,15 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
   // Trái: Thiết bị chờ chấm + Gateway ngoài Zone + Thiết bị trong hợp đồng + Node đã định vị. Phải: bản đồ GIS của Zone
   // (ranh giới, đỉnh #1…, loại bản đồ, Căn Zoom) + thông tin Node. Chân trang tối: tổng Node và "Lưu Sơ đồ GIS & Đồng bộ Backend".
 
-  // Nguồn ảnh bản đồ: Vệ tinh/Đường phố dùng Google (các màn bản đồ khác của app đã dùng và chạy được); OSM kèm ảnh dự phòng
+  // Nguồn ảnh bản đồ: Vệ tinh/Đường phố dùng ArcGIS; OSM kèm ảnh dự phòng
   // khi máy không phân giải được tile.openstreetmap.org (lỗi DNS/mạng như đã gặp).
   static const _tileUrls = <String, String>{
     'osm': 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    'street': 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
-    'satellite': 'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
+    'street':
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    'satellite':
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
   };
-  static const _tileFallback =
-      'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}';
   bool _tileFailed = false;
   static const _webGreen = Color(0xFF047857);
 
@@ -2164,7 +2164,7 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
                 TileLayer(
                   key: ValueKey(_mapType),
                   urlTemplate: _tileUrls[_mapType]!,
-                  fallbackUrl: _mapType == 'osm' ? _tileFallback : null,
+                  fallbackUrl: _mapType == 'osm' ? _tileUrls['street'] : null,
                   userAgentPackageName: 'com.smartfarm.mobile',
                   maxZoom: 22,
                   maxNativeZoom: 19,
@@ -2750,45 +2750,48 @@ class _NodePlacementScreenState extends State<NodePlacementScreen> {
         unawaited(_confirmLeaveIfUnsaved());
       },
       child: Scaffold(
-      backgroundColor: AppColors.farmCanvas,
-      appBar: AppBar(
         backgroundColor: AppColors.farmCanvas,
-        foregroundColor: AppColors.ink,
-        elevation: 0,
-        title: Text(
-          'Gắn Node · ${_zone?.name ?? 'Zone'}',
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: AppColors.ink,
+        appBar: AppBar(
+          backgroundColor: AppColors.farmCanvas,
+          foregroundColor: AppColors.ink,
+          elevation: 0,
+          title: Text(
+            'Gắn Node · ${_zone?.name ?? 'Zone'}',
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: AppColors.ink,
+            ),
           ),
-        ),
-        actions: [
-          // Chỉ hiện khi máy chủ đã lưu vị trí của ít nhất một Node.
-          if (_saved.isNotEmpty)
-            IconButton(
-              tooltip: 'Xem Node đã chấm và tình trạng',
-              icon: const Icon(Icons.visibility_outlined, color: AppColors.ink),
-              onPressed: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => PlacedNodesScreen(
-                    zoneId: widget.zoneId,
-                    farmId: widget.farmId,
-                    zone: _zone,
+          actions: [
+            // Chỉ hiện khi máy chủ đã lưu vị trí của ít nhất một Node.
+            if (_saved.isNotEmpty)
+              IconButton(
+                tooltip: 'Xem Node đã chấm và tình trạng',
+                icon: const Icon(
+                  Icons.visibility_outlined,
+                  color: AppColors.ink,
+                ),
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PlacedNodesScreen(
+                      zoneId: widget.zoneId,
+                      farmId: widget.farmId,
+                      zone: _zone,
+                    ),
                   ),
                 ),
               ),
+            IconButton(
+              tooltip: 'Tải lại',
+              icon: const Icon(Icons.refresh, color: AppColors.ink),
+              onPressed: _loading ? null : _load,
             ),
-          IconButton(
-            tooltip: 'Tải lại',
-            icon: const Icon(Icons.refresh, color: AppColors.ink),
-            onPressed: _loading ? null : _load,
-          ),
-        ],
+          ],
+        ),
+        body: _body(),
       ),
-      body: _body(),
-    ),
     );
   }
 

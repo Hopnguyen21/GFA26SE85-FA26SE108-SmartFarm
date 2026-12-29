@@ -525,8 +525,8 @@ void main() {
           MaterialApp(home: _wrap(const TechnicianMaintenanceScreen())),
         );
         await t.pumpAndSettle();
-        expect(find.text('SENSOR_OFFLINE'), findsOneWidget);
-        await t.tap(find.text('SENSOR_OFFLINE'));
+        expect(find.text('Cảm biến mất kết nối'), findsOneWidget);
+        await t.tap(find.text('Cảm biến mất kết nối'));
         await t.pumpAndSettle();
         expect(find.text('Nhận việc'), findsOneWidget);
         await t.tap(find.text('Nhận việc'));
@@ -535,28 +535,29 @@ void main() {
         expect(find.text('Ghi chẩn đoán'), findsOneWidget);
       },
     );
-    testWidgets('hot-swap button is removed even when legacy diagnosis is Replacement', (
-      t,
-    ) async {
-      final req = {
-        'id': 'r2',
-        'failureCode': 'X',
-        'description': 'd',
-        'status': 'Diagnosed',
-        'resolutionAction': 'Replacement',
-        'zoneId': 'z',
-        'originalDeviceId': 'o',
-        'history': [],
-      };
-      handler = (_) => http.Response(jsonEncode(req), 200);
-      await t.pumpWidget(
-        MaterialApp(
-          home: _wrap(const ServiceRequestDetailScreen(requestId: 'r2')),
-        ),
-      );
-      await t.pumpAndSettle();
-      expect(find.text('Thay nóng thiết bị'), findsNothing);
-    });
+    testWidgets(
+      'hot-swap button is removed even when legacy diagnosis is Replacement',
+      (t) async {
+        final req = {
+          'id': 'r2',
+          'failureCode': 'X',
+          'description': 'd',
+          'status': 'Diagnosed',
+          'resolutionAction': 'Replacement',
+          'zoneId': 'z',
+          'originalDeviceId': 'o',
+          'history': [],
+        };
+        handler = (_) => http.Response(jsonEncode(req), 200);
+        await t.pumpWidget(
+          MaterialApp(
+            home: _wrap(const ServiceRequestDetailScreen(requestId: 'r2')),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(find.text('Thay nóng thiết bị'), findsNothing);
+      },
+    );
   });
 }
 

@@ -40,7 +40,7 @@ extension _ContractsDepreciationScreenStateActions
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => SupportRequestsScreen(zone: zone, openCreateForm: true),
+        builder: (_) => DeploymentRequestSendScreen(zoneId: zone.zoneId),
       ),
     );
     if (mounted) _loadData();
@@ -52,10 +52,23 @@ extension _ContractsDepreciationScreenStateActions
         widget.lockedZone ??
         _farmZones(
           provider,
-        ).where((z) => z.zoneId == _selectedZoneId).firstOrNull;
+        ).where((z) => z.zoneId == _selectedZoneId).firstOrNull ??
+        _farmZones(provider).firstOrNull;
+    if (zone == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Trang trại chưa có phân khu (Zone) để triển khai IoT.',
+          ),
+        ),
+      );
+      return;
+    }
     await Navigator.push<void>(
       context,
-      MaterialPageRoute(builder: (_) => SupportRequestsScreen(zone: zone)),
+      MaterialPageRoute(
+        builder: (_) => DeploymentRequestSendScreen(zoneId: zone.zoneId),
+      ),
     );
     if (mounted) _loadData();
   }
@@ -96,13 +109,17 @@ extension _ContractsDepreciationScreenStateActions
     _loadData();
   }
 
-  ZoneModel? _zoneForAction(String? zoneId) => _farmZones(
-    context.read<FarmProvider>(),
-  ).where((zone) => zone.zoneId == zoneId).firstOrNull;
+  ZoneModel? _zoneForAction(String? zoneId) {
+    final locked = widget.lockedZone;
+    if (locked != null) return locked.zoneId == zoneId ? locked : null;
+    final provider = context.read<FarmProvider>();
+    return provider.allZones.where((zone) => zone.zoneId == zoneId).firstOrNull;
+  }
 
   Future<void> _openSupportForm(
     String zoneId, {
     DeviceDepreciationModel? device,
+    String? expansionContractNumber,
   }) async {
     final zone = _zoneForAction(zoneId);
     if (zone == null) return;
@@ -120,6 +137,7 @@ extension _ContractsDepreciationScreenStateActions
           openCreateForm: true,
           maintenanceDevice: deviceLabel,
           maintenanceDeviceId: device?.deviceId,
+          expansionContractNumber: expansionContractNumber,
         ),
       ),
     );

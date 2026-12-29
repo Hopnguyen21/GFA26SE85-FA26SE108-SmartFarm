@@ -211,6 +211,9 @@ extension FarmProviderSync on FarmProvider {
                     return null;
                   })
             : Future<List<FarmerModel>?>.value(<FarmerModel>[]);
+        if (!isTech) {
+          _isLoadingWeather = true;
+        }
         final extrasFuture = Future.wait([
           isTech
               ? Future<Map<String, dynamic>?>.value(null)
@@ -317,7 +320,12 @@ extension FarmProviderSync on FarmProvider {
         Future<void> applyFarmExtras() async {
           final r = await extrasFuture;
           if (stale()) return;
-          _farmWeather = r[0] as Map<String, dynamic>?;
+          final nextWeather = r[0] as Map<String, dynamic>?;
+          if (nextWeather != null &&
+              (nextWeather['temperature'] != null || _farmWeather == null)) {
+            _farmWeather = nextWeather;
+          }
+          _isLoadingWeather = false;
           final alerts = r[1] as List<AlertModel>?;
           if (alerts != null) {
             _alerts
@@ -346,6 +354,7 @@ extension FarmProviderSync on FarmProvider {
       // Lượt cũ không tắt cờ "đang tải" của lượt mới hơn.
       if (run == _fetchRun) {
         _isLoadingApi = false;
+        _isLoadingWeather = false;
         _notify();
       }
     }

@@ -26,6 +26,7 @@ import 'service_board_logic.dart';
 import '../../core/utils/user_error.dart';
 import '../../core/utils/description_photos.dart';
 import '../../core/widgets/photo_strip.dart';
+import '../zones/widgets/zone_replacement_history_section.dart';
 
 const Map<String, String> serviceStatusLabels = {
   'Open': 'Mới tạo',
@@ -1540,7 +1541,11 @@ class _ServiceRequestDetailScreenState
         ),
         content: const Text(
           'Xác nhận đã hoàn thành bảo trì, sửa chữa thiết bị?\n\nThiết bị sẽ tự động chuyển về trạng thái Online và hệ thống sẽ gửi thông báo hoàn thành cho Chủ trang trại.',
-          style: TextStyle(fontSize: 14, height: 1.45, color: Color(0xFF334155)),
+          style: TextStyle(
+            fontSize: 14,
+            height: 1.45,
+            color: Color(0xFF334155),
+          ),
         ),
         actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         actions: [
@@ -1755,6 +1760,12 @@ class _ServiceRequestDetailScreenState
               '${r['diagnosis'] ?? ''}'.trim().isNotEmpty ||
               '${r['workPerformed'] ?? ''}'.trim().isNotEmpty)
             _notesCard(r),
+          if (!isInstall && '${r['zoneId'] ?? ''}'.trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ZoneReplacementHistorySection(
+              zoneId: '${r['zoneId'] ?? ''}'.trim(),
+            ),
+          ],
           const SizedBox(height: 14),
           if (_busy) const LinearProgressIndicator(),
           if (actions.isEmpty)
@@ -1831,12 +1842,14 @@ class _ServiceRequestDetailScreenState
                   color: Color(0xFF0B5E56),
                 ),
                 SizedBox(width: 6),
-                Text(
-                  'Tiến độ xử lý bảo trì (4 bước)',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+                Flexible(
+                  child: Text(
+                    'Tiến độ xử lý bảo trì (4 bước)',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0F172A),
+                    ),
                   ),
                 ),
               ],
@@ -1989,8 +2002,7 @@ class _ServiceRequestDetailScreenState
             ),
             const SizedBox(height: 10),
             for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0)
-                const Divider(height: 18, color: Color(0xFFF1F5F9)),
+              if (i > 0) const Divider(height: 18, color: Color(0xFFF1F5F9)),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -2120,10 +2132,7 @@ class _ServiceRequestDetailScreenState
                   isInstall ? 'Lắp đặt thiết bị mới' : 'Bảo trì / sửa chữa',
                   isInstall ? AppColors.primaryDark : AppColors.warning,
                 ),
-                _pill(
-                  serviceStatusLabels[st] ?? st,
-                  serviceStatusColor(st),
-                ),
+                _pill(serviceStatusLabels[st] ?? st, serviceStatusColor(st)),
                 if (isInstall && _quoteKnown)
                   _pill(
                     'Hợp đồng: ${contractStageLabel(_quoteStatus, depositLabel: _quoteDep)}',
@@ -2182,7 +2191,6 @@ class _ServiceRequestDetailScreenState
       ),
     );
   }
-
 }
 
 /// Màu giai đoạn hợp đồng như pill web: xám chưa tạo, cam chờ Owner cọc, xanh đã cọc/nghiệm thu.

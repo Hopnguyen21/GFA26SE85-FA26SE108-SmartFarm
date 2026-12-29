@@ -136,7 +136,7 @@ void main() {
       expect(find.byType(TabBar), findsNothing);
       expect(find.text('Phiếu dịch vụ'), findsNothing);
       // Thẻ phiếu bảo trì và phiếu lắp đặt.
-      expect(find.text('SENSOR_OFFLINE'), findsOneWidget);
+      expect(find.text('Cảm biến mất kết nối'), findsOneWidget);
       expect(find.text('Lắp đặt IoT cho Zone 2'), findsOneWidget);
       // Phiếu lắp đặt đã gửi hợp đồng: việc tiếp theo là chờ Owner cọc.
       expect(

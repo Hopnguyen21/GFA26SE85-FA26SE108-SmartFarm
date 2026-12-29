@@ -84,7 +84,11 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
   String? _profileId;
   final _nameCtrl = TextEditingController();
   DateTime _start = DateTime.now();
-  late DateTime _end = DateTime(_start.year, _start.month, _start.day + autoSeasonDays);
+  late DateTime _end = DateTime(
+    _start.year,
+    _start.month,
+    _start.day + autoSeasonDays,
+  );
   // Người dùng đã tự chọn ngày kết thúc: không ghi đè bằng ngày tự tính theo hồ sơ.
   bool _endPicked = false;
   bool _confirmChange = false;
@@ -170,7 +174,9 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
             .toList();
         if (preset != null) {
           final presetCropId = '${preset['cropId'] ?? ''}';
-          _zonePresetCropId = presetCropId.isEmpty ? null : presetCropId.toLowerCase();
+          _zonePresetCropId = presetCropId.isEmpty
+              ? null
+              : presetCropId.toLowerCase();
           final matchedCrop = _crops
               .where(
                 (c) =>
@@ -257,7 +263,7 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
   String _runningMessage() {
     final r = _running!;
     return 'Zone đang có vụ “${r['name']}” đang canh tác (từ ${r['startDate']}). Hệ thống không tự đóng vụ đang chạy: '
-        'hãy kết thúc vụ đó (Zone → Vụ trồng → Ghi sản lượng → Kết thúc vụ) rồi tạo vụ mới.';
+        'hãy kết thúc vụ đó (Zone → Vụ trồng → Kết thúc mùa vụ) rồi tạo vụ mới.';
   }
 
   /// Hồ sơ hợp lệ cho cây + giống đã chọn: backend yêu cầu hồ sơ trùng đúng giống (hồ sơ chung chỉ dùng khi không chọn giống).
@@ -303,8 +309,7 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
           final cropName =
               _crops
                   .where(
-                    (c) =>
-                        '${c['cropId']}'.toLowerCase() == id.toLowerCase(),
+                    (c) => '${c['cropId']}'.toLowerCase() == id.toLowerCase(),
                   )
                   .firstOrNull?['name']
                   ?.toString() ??
@@ -315,7 +320,8 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
           final matching = _matchingProfiles;
           if (matching.length == 1) {
             final firstP = matching.first;
-            _profileId = '${firstP['profileId'] ?? firstP['growthProfileId'] ?? firstP['id']}';
+            _profileId =
+                '${firstP['profileId'] ?? firstP['growthProfileId'] ?? firstP['id']}';
             _applyDefaultEnd();
             autoProfileId = _profileId;
           }
@@ -402,8 +408,8 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
     }
     // So theo NGÀY (bỏ giờ): ngày bắt đầu mặc định là "bây giờ" còn ngày chọn từ lịch chỉ có ngày.
     if (DateUtils.dateOnly(end).isBefore(
-          DateTime(_start.year, _start.month, _start.day + minSeasonDays),
-        )) {
+      DateTime(_start.year, _start.month, _start.day + minSeasonDays),
+    )) {
       setState(
         () => _error =
             'Ngày kết thúc dự kiến phải sau ngày bắt đầu ít nhất 20 ngày.',
@@ -444,8 +450,7 @@ class _CreateSeasonFormState extends State<_CreateSeasonForm> {
     // Xác nhận trước khi tạo vụ cho Zone (một vụ riêng của Zone này; không tự đóng vụ khác).
     final varietyName = _varieties
         .where(
-          (v) =>
-              '${v['varietyId']}'.toLowerCase() == _varietyId?.toLowerCase(),
+          (v) => '${v['varietyId']}'.toLowerCase() == _varietyId?.toLowerCase(),
         )
         .firstOrNull?['name'];
     final profileName =
