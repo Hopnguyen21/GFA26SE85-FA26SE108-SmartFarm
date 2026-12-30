@@ -8,7 +8,9 @@ extension FarmProviderStructure on FarmProvider {
     _notify();
     try {
       final res = await FarmApi.getFarmWeather(farmId);
-      if (res != null && farmId == _selectedFarmId) {
+      if (res != null &&
+          farmId == _selectedFarmId &&
+          (res['temperature'] != null || _farmWeather == null)) {
         _farmWeather = res;
       }
     } catch (_) {

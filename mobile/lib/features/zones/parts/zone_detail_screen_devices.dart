@@ -251,6 +251,10 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
               ],
             ),
           ),
+          if (provider.currentRole != 'FARMER') ...[
+            const SizedBox(height: 16),
+            ZoneReplacementHistorySection(zoneId: widget.zone.zoneId),
+          ],
           const SizedBox(height: 112),
         ],
       ),
@@ -733,9 +737,7 @@ extension _ZoneDetailScreenStateDevices on _ZoneDetailScreenState {
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(children: [contracts, ?depreciation]),
-                  ),
+                  Expanded(child: Column(children: [contracts, ?depreciation])),
                   const SizedBox(width: 16),
                   Expanded(child: support),
                 ],

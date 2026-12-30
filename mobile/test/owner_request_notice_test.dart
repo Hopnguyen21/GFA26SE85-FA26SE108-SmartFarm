@@ -274,6 +274,7 @@ void main() {
       expect(find.textContaining('Tổng cộng (gồm VAT'), findsOneWidget);
       // Tiêu đề "1. …" chỉ xuất hiện một lần (khối ký của Owner), không lặp ở khối bảng.
       expect(find.textContaining('1. HỢP ĐỒNG BÁO GIÁ'), findsNothing);
+      expect(find.textContaining('THANH TOÁN PAYOS'), findsNothing);
       final signBtn = find.textContaining('KÝ HỢP ĐỒNG & KHAI BÁO ĐÃ CỌC 30%');
       await tester.ensureVisible(signBtn);
       await tester.pumpAndSettle();
@@ -367,6 +368,7 @@ void main() {
       }
 
       await open();
+      expect(find.textContaining('THANH TOÁN PAYOS'), findsNothing);
       final btn = find.textContaining('KÝ NGHIỆM THU & KHAI BÁO ĐÃ TRẢ 70%');
       expect(
         btn,

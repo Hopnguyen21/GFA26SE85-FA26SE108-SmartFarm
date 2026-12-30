@@ -26,6 +26,18 @@ enum NotificationDestination {
   devices,
 }
 
+/// Trích xuất mã ServiceRequest từ ReferenceId của thông báo nhắc nghiệm thu
+/// (`acceptance-reminder:owner:{srId}:d3` hoặc `acceptance-reminder:staff:{srId}:d7`).
+String? acceptanceReminderRequestId(String? referenceId) {
+  final ref = referenceId?.trim();
+  if (ref == null || !ref.startsWith('acceptance-reminder:')) return null;
+  final parts = ref.split(':');
+  if (parts.length >= 3 && parts[2].trim().isNotEmpty) {
+    return parts[2].trim();
+  }
+  return null;
+}
+
 /// Chọn màn theo loại thông báo + vai trò (hàm thuần để test).
 /// Service: KTV mở chi tiết yêu cầu theo mã; Owner mở danh sách yêu cầu (có hợp đồng/nghiệm thu).
 /// StockOut: màn Xuất kho. Contract (hợp đồng sắp/đã hết hạn): Owner mở màn Hợp đồng.
@@ -54,6 +66,11 @@ NotificationDestination notificationDestination({
           ? NotificationDestination.stockOut
           : NotificationDestination.none;
     case 'contract':
+      if (acceptanceReminderRequestId(referenceId) != null) {
+        if (role == 'OWNER') return NotificationDestination.ownerRequests;
+        if (role == 'TECHNICIAN') return NotificationDestination.serviceRequest;
+        return NotificationDestination.none;
+      }
       return role == 'OWNER'
           ? NotificationDestination.contracts
           : NotificationDestination.none;
@@ -257,7 +274,7 @@ bool openNotificationTarget(
           ? const AlertsTasksScreen(initialTab: 2)
           : TaskDetailScreen(taskId: taskId),
     NotificationDestination.serviceRequest => ServiceRequestDetailScreen(
-      requestId: referenceId!,
+      requestId: acceptanceReminderRequestId(referenceId) ?? referenceId!,
     ),
     NotificationDestination.ownerRequests => const SupportRequestsScreen(),
     NotificationDestination.stockOut => const StockOutScreen(),

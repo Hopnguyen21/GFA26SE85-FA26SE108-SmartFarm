@@ -133,6 +133,7 @@ class _SeasonSensorRangesViewState extends State<SeasonSensorRangesView> {
   DateTime? _fromUtc;
   DateTime? _toUtc;
   bool _hourly = false;
+  bool _windowClipped = false;
   List<_ParamSeries> _series = const [];
   String? _selectedCode;
 
@@ -189,6 +190,9 @@ class _SeasonSensorRangesViewState extends State<SeasonSensorRangesView> {
         final start = DateTime.tryParse('${matched['startDate'] ?? ''}');
         final closed = DateTime.tryParse('${matched['closedAtUtc'] ?? ''}');
         final end = DateTime.tryParse('${matched['actualEndDate'] ?? ''}');
+        final expectedEnd = status == 'Completed'
+            ? DateTime.tryParse('${matched['expectedEndDate'] ?? ''}')
+            : null;
         if (activated != null) {
           fromUtc = activated.toUtc();
         } else if (start != null) {
@@ -200,6 +204,9 @@ class _SeasonSensorRangesViewState extends State<SeasonSensorRangesView> {
         } else if (end != null) {
           final endOfDay = DateTime(end.year, end.month, end.day, 23, 59, 59).toUtc();
           toUtc = endOfDay.isAfter(nowUtc) ? nowUtc : endOfDay;
+        } else if (expectedEnd != null) {
+          final endOfDay = DateTime(expectedEnd.year, expectedEnd.month, expectedEnd.day, 23, 59, 59).toUtc();
+          toUtc = endOfDay.isAfter(nowUtc) ? nowUtc : endOfDay;
         }
       }
 
@@ -207,7 +214,8 @@ class _SeasonSensorRangesViewState extends State<SeasonSensorRangesView> {
         toUtc = fromUtc.add(const Duration(hours: 24));
       }
       // Backend telemetry/history giới hạn tối đa 90 ngày mỗi lần gọi.
-      if (toUtc.difference(fromUtc).inDays > 89) {
+      final clipped = toUtc.difference(fromUtc).inDays > 89;
+      if (clipped) {
         fromUtc = toUtc.subtract(const Duration(days: 89));
       }
 
@@ -291,6 +299,7 @@ class _SeasonSensorRangesViewState extends State<SeasonSensorRangesView> {
         _fromUtc = fromUtc;
         _toUtc = toUtc;
         _hourly = hourly;
+        _windowClipped = clipped;
         _series = list;
         _selectedCode =
             list.any((s) => s.meta.code == _selectedCode)
@@ -595,10 +604,10 @@ class _SeasonSensorRangesViewState extends State<SeasonSensorRangesView> {
                     children: [
                       Icon(Icons.info_outline_rounded, size: 18, color: active.meta.color),
                       const SizedBox(width: 10),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Chạm vào từng điểm trên biểu đồ để xem giá trị trung bình, thấp nhất và cao nhất trong ngày.',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.35),
+                          'Chạm vào từng điểm trên biểu đồ để xem giá trị trung bình, thấp nhất và cao nhất trong ngày.${_windowClipped ? ' (Mùa vụ dài hơn 89 ngày: biểu đồ đang hiển thị 89 ngày gần nhất của vụ.)' : ''}',
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.35),
                         ),
                       ),
                     ],

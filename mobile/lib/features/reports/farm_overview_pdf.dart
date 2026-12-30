@@ -3,15 +3,13 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pdf;
 
-import 'reports_overview_logic.dart';
-
 Future<Uint8List> buildFarmOverviewPdf({
   required String farmName,
   required DateTime from,
   required DateTime to,
   required Map<String, dynamic> overview,
-  required Map<String, dynamic> water,
-  required Map<String, dynamic> power,
+  Map<String, dynamic> water = const {},
+  Map<String, dynamic> power = const {},
   required Map<String, dynamic> tasks,
 }) async {
   final font = pdf.Font.ttf(
@@ -42,7 +40,6 @@ Future<Uint8List> buildFarmOverviewPdf({
     ],
   );
 
-  final unmeasured = unmeasuredCommands(water, power);
   final document = pdf.Document(title: 'Báo cáo tổng quan trang trại');
   document.addPage(
     pdf.MultiPage(
@@ -65,24 +62,11 @@ Future<Uint8List> buildFarmOverviewPdf({
           ('Thiết bị trực tuyến', value(overview['onlineDeviceCount'])),
           ('Cảnh báo đang mở', value(overview['openAlertCount'])),
         ]),
-        section('Nước và điện trong kỳ', [
-          ('Nước tưới', value(water['total'], " ${water['unit'] ?? 'L'}")),
-          ('Điện năng', value(power['total'], " ${power['unit'] ?? 'kWh'}")),
-        ]),
-        if (unmeasured > 0)
-          pdf.Text(
-            'Có $unmeasured lượt điều khiển chưa đủ thông số để tính nước hoặc điện.',
-          ),
         section('Công việc trong kỳ', [
           ('Tổng số', value(tasks['total'])),
           ('Đã duyệt', value(tasks['approved'])),
           ('Quá hạn', value(tasks['overdue'])),
           ('Tỷ lệ hoàn thành', value(tasks['completionRatePercent'], '%')),
-        ]),
-        section('Tài chính tháng hiện tại', [
-          ('Doanh thu', value(overview['revenueCurrentMonth'], ' ₫')),
-          ('Chi phí', value(overview['expenseCurrentMonth'], ' ₫')),
-          ('Dòng tiền ròng', value(overview['netCashFlowCurrentMonth'], ' ₫')),
         ]),
       ],
     ),

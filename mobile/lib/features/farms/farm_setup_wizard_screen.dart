@@ -102,7 +102,7 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
     'Silt': 'Đất phù sa',
   };
   static const _zoneTypes = {
-    'Greenhouse': 'Khu vực',
+    'Greenhouse': 'Nhà kính',
     'OpenField': 'Ngoài trời',
     'NetHouse': 'Nhà lưới',
   };
@@ -1322,7 +1322,7 @@ class _FarmSetupWizardScreenState extends State<FarmSetupWizardScreen> {
         body: const AppEmptyState(
           icon: Icons.lock_outline,
           message:
-              'Chỉ chủ trang trại (FarmOwner) mới được tạo trang trại, lô đất và Zone.',
+              'Chỉ chủ trang trại mới được tạo trang trại, lô đất và Zone.',
         ),
       );
     }

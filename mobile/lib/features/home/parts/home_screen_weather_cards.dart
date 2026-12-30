@@ -169,7 +169,7 @@ class _OutdoorWeatherCardState extends State<OutdoorWeatherCard> {
                             'Trực tiếp',
                             style: TextStyle(
                               color: AppColors.ink,
-                              fontSize: 10,
+                              fontSize: 11,
                               fontWeight: FontWeight.bold,
                             ),
                           ),

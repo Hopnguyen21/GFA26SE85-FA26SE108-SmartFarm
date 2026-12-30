@@ -14,6 +14,7 @@ import '../tasks/alerts_tasks_screen.dart';
 import '../zones/zone_detail_screen.dart';
 import '../zones/widgets/zone_threshold_settings_modal.dart';
 import '../crops/crop_profiles_screen.dart';
+import '../crops/farming_seasons_screen.dart';
 import '../irrigation/schedules_automation_screen.dart';
 import '../support/support_requests_screen.dart';
 import '../workforce/workforce_screen.dart';
@@ -85,7 +86,7 @@ class HomeScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'SmartFarm Mobile',
+                    'SmartFarm',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
@@ -95,10 +96,10 @@ class HomeScreen extends StatelessWidget {
                   ),
                   Text(
                     farmProvider.currentRole == 'OWNER'
-                        ? 'Chủ Trang Trại (Owner)'
+                        ? 'Chủ Trang Trại'
                         : farmProvider.currentRole == 'TECHNICIAN'
-                        ? 'Kỹ Thuật Viên (Technician)'
-                        : 'Nông Dân Thực Địa (Worker)',
+                        ? 'Kỹ Thuật Viên'
+                        : 'Nông Dân',
                     style: const TextStyle(
                       fontSize: 11.5,
                       color: Color(0xFF35675E),
@@ -182,8 +183,8 @@ class HomeScreen extends StatelessWidget {
                         : AppColors.textMuted,
                   ),
             tooltip: farmProvider.isApiConnected
-                ? 'API Đã kết nối (Chạm để đồng bộ)'
-                : 'API Ngoại tuyến (Chạm để kết nối lại)',
+                ? 'Đã kết nối máy chủ (Chạm để đồng bộ)'
+                : 'Đang mất kết nối (Chạm để thử lại)',
             onPressed: () async {
               await farmProvider.fetchFromApi();
               if (context.mounted) {
@@ -191,7 +192,7 @@ class HomeScreen extends StatelessWidget {
                 showAppSnack(
                   context,
                   ok
-                      ? 'Đã đồng bộ dữ liệu mới nhất từ SmartFarm API'
+                      ? 'Đã đồng bộ dữ liệu mới nhất từ SmartFarm'
                       : 'Không đồng bộ được: ${farmProvider.syncError}',
                   error: !ok,
                 );

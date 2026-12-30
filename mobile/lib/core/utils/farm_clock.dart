@@ -9,7 +9,7 @@ final _database = (() {
 /// Dùng ngày giờ tại trang trại. Dữ liệu cũ không có múi giờ dùng giờ thiết bị.
 DateTime? farmLocalTime(DateTime instant, String? farmTimeZone) {
   final name = farmTimeZone?.trim();
-  if (name == null || name.isEmpty) return instant;
+  if (name == null || name.isEmpty) return instant.toLocal();
   final location = _database.locations[name];
   return location == null ? null : tz.TZDateTime.from(instant, location);
 }

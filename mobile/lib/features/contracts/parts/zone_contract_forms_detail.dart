@@ -142,12 +142,17 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
   );
 
   Widget _statusBanner(ZoneContractModel c) {
+    final pendingAcc = c.isPendingAcceptance;
     final ended = c.status == 'Renewed' || c.status == 'Terminated';
-    final expired = !ended && (c.daysRemaining < 0 || c.status == 'Expired');
+    final expired =
+        !pendingAcc && !ended && (c.daysRemaining < 0 || c.status == 'Expired');
     final warningDays = BusinessParameters.active.contractExpiryWarningDays
         .round();
-    final soon = !ended && !expired && c.daysRemaining <= warningDays;
-    final color = ended
+    final soon =
+        !pendingAcc && !ended && !expired && c.daysRemaining <= warningDays;
+    final color = pendingAcc
+        ? const Color(0xFF0284C7)
+        : ended
         ? const Color(0xFF64748B)
         : expired
         ? const Color(0xFFE11D48)
@@ -156,12 +161,16 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
         : const Color(0xFF047857);
     final label = c.statusText.isNotEmpty
         ? c.statusText
+        : pendingAcc
+        ? 'Chờ nghiệm thu (đã cọc)'
         : expired
         ? 'Đã hết hạn'
         : soon
         ? 'Sắp hết hạn'
         : 'Còn hiệu lực';
-    final message = ended
+    final message = pendingAcc
+        ? 'Hợp đồng đã đặt cọc, đang chờ nghiệm thu bàn giao. Mốc thời hạn hợp đồng và bảo hành thiết bị sẽ bắt đầu tính từ ngày nghiệm thu.'
+        : ended
         ? (c.status == 'Renewed'
               ? 'Hợp đồng này đã được tái ký / gia hạn bằng hợp đồng khác, không còn là hợp đồng hiện hành.'
               : 'Hợp đồng này đã được thanh lý / chấm dứt.')
@@ -355,6 +364,296 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
     ),
   );
 
+  List<Widget> _buildSpecialTermsAndNotes(ZoneContractModel c) {
+    final widgets = <Widget>[];
+    final rawTerms = (c.specialTerms ?? '').trim();
+    final rawNotes = (c.notes ?? '').trim();
+
+    if (rawTerms.isNotEmpty) {
+      final segments = rawTerms
+          .split('|')
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+
+      String? acceptedHighlight;
+      String? pendingHighlight;
+      final clauses = <String>[];
+
+      for (final seg in segments) {
+        if (seg.contains('Nghiệm thu bàn giao ngày')) {
+          acceptedHighlight = seg;
+        } else {
+          // Tách câu mốc tạm tính ở cuối đoạn nếu có để không lặp khi đã nghiệm thu
+          final pendingIdx = seg.indexOf('Thời hạn hợp đồng (');
+          if (pendingIdx >= 0 &&
+              seg.contains('bắt đầu tính từ ngày nghiệm thu bàn giao')) {
+            final before = seg.substring(0, pendingIdx).trim();
+            final pendingPart = seg.substring(pendingIdx).trim();
+            if (before.isNotEmpty) clauses.add(before);
+            pendingHighlight ??= pendingPart;
+          } else {
+            clauses.add(seg);
+          }
+        }
+      }
+
+      if (acceptedHighlight != null) {
+        widgets.add(
+          _termsCallout(
+            icon: Icons.verified_outlined,
+            title: 'Hiệu lực hợp đồng & bảo hành đã chốt',
+            body: acceptedHighlight,
+            color: const Color(0xFF047857),
+            bg: const Color(0xFFECFDF5),
+            border: const Color(0xFFA7F3D0),
+          ),
+        );
+      } else if (pendingHighlight != null) {
+        widgets.add(
+          _termsCallout(
+            icon: Icons.schedule_outlined,
+            title: 'Mốc hiệu lực & bảo hành',
+            body: pendingHighlight,
+            color: const Color(0xFF0369A1),
+            bg: const Color(0xFFF0F9FF),
+            border: const Color(0xFFBAE6FD),
+          ),
+        );
+      }
+
+      if (clauses.isNotEmpty) {
+        if (widgets.isNotEmpty) widgets.add(const SizedBox(height: 10));
+        for (var i = 0; i < clauses.length; i++) {
+          final text = clauses[i];
+          if (i > 0) widgets.add(const SizedBox(height: 6));
+          final colonIdx = text.indexOf(':');
+          final hasShortLabel = colonIdx > 0 && colonIdx <= 28;
+          if (segments.length == 1 && !hasShortLabel) {
+            widgets.add(
+              Text(
+                text,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF1E293B),
+                  height: 1.45,
+                ),
+              ),
+            );
+          } else {
+            widgets.add(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    margin: const EdgeInsets.only(top: 6, right: 8),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF047857),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  Expanded(
+                    child: hasShortLabel
+                        ? Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: '${text.substring(0, colonIdx + 1)} ',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: text.substring(colonIdx + 1).trim(),
+                                  style: const TextStyle(
+                                    color: Color(0xFF334155),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            style: const TextStyle(fontSize: 13, height: 1.45),
+                          )
+                        : Text(
+                            text,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: Color(0xFF334155),
+                              height: 1.45,
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            );
+          }
+        }
+      }
+    }
+
+    if (rawNotes.isNotEmpty) {
+      final tags = <String>[];
+      var cleaned = rawNotes.replaceAllMapped(RegExp(r'\[([^\]]+)\]'), (m) {
+        final content = (m.group(1) ?? '').trim();
+        if (content.isNotEmpty) {
+          final isDuplicatePackage =
+              content.toLowerCase().startsWith('gói duy trì:') &&
+              (c.contractPackageName ?? '').isNotEmpty;
+          if (!isDuplicatePackage) {
+            tags.add(
+              content.replaceFirst(
+                RegExp(r'^Hợp đồng ký từ\s*', caseSensitive: false),
+                '',
+              ),
+            );
+          }
+        }
+        return '';
+      });
+      cleaned = cleaned
+          .replaceAll(RegExp(r'\s*\.\s*\.$'), '.')
+          .replaceAll(RegExp(r'\s{2,}'), ' ')
+          .trim();
+
+      if (tags.isNotEmpty || cleaned.isNotEmpty) {
+        if (widgets.isNotEmpty) {
+          widgets.add(const Divider(height: 20, color: Color(0xFFE2E8F0)));
+        }
+        if (tags.isNotEmpty) {
+          widgets.add(
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final tag in tags)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFCBD5E1)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.link_rounded,
+                          size: 13,
+                          color: Color(0xFF475569),
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            tag,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF334155),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          );
+        }
+        if (cleaned.isNotEmpty) {
+          if (tags.isNotEmpty) widgets.add(const SizedBox(height: 8));
+          widgets.add(
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Ghi chú thêm',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    cleaned,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF334155),
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+      }
+    }
+
+    return widgets;
+  }
+
+  Widget _termsCallout({
+    required IconData icon,
+    required String title,
+    required String body,
+    required Color color,
+    required Color bg,
+    required Color border,
+  }) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(
+      color: bg,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: border),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 17, color: color),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                body,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: Color(0xFF1E293B),
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final c = _c;
@@ -456,8 +755,25 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
                       : c.cropType!,
                   color: const Color(0xFF047857),
                 ),
-                _row('Ngày bắt đầu', _d(c.startDate)),
-                _row('Ngày kết thúc', _d(c.endDate), bold: true),
+                _row(
+                  'Ngày bắt đầu',
+                  c.isPendingAcceptance ? 'Chờ nghiệm thu' : _d(c.startDate),
+                ),
+                _row(
+                  'Ngày kết thúc',
+                  c.isPendingAcceptance
+                      ? 'Tính sau khi nghiệm thu'
+                      : _d(c.endDate),
+                  bold: true,
+                ),
+                _row(
+                  'Bảo hành (${c.warrantyMonths} tháng)',
+                  (c.warrantyStartDate != null && c.warrantyEndDate != null)
+                      ? '${_d(c.warrantyStartDate!)} → ${_d(c.warrantyEndDate!)}'
+                      : 'Bắt đầu từ ngày nghiệm thu',
+                  color: const Color(0xFF047857),
+                  bold: true,
+                ),
                 if (c.parentContractNumber != null)
                   _row(
                     'Tái ký từ HĐ trước',
@@ -529,31 +845,14 @@ class _ZoneContractDetailScreenState extends State<ZoneContractDetailScreen> {
                       ),
                   ],
                 ]),
-              if ((c.specialTerms ?? '').isNotEmpty ||
-                  (c.notes ?? '').isNotEmpty)
-                _card(Icons.gavel_outlined, 'Điều khoản đặc biệt & Ghi chú', [
-                  if ((c.specialTerms ?? '').isNotEmpty)
-                    Text(
-                      c.specialTerms!,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontStyle: FontStyle.italic,
-                        height: 1.4,
-                      ),
-                    ),
-                  if ((c.notes ?? '').isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        c.notes!,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Color(0xFF64748B),
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-                ]),
+              if ((c.specialTerms ?? '').trim().isNotEmpty ||
+                  (c.notes ?? '').trim().isNotEmpty)
+                _card(
+                  Icons.gavel_outlined,
+                  'Điều khoản đặc biệt & Ghi chú',
+                  white: true,
+                  _buildSpecialTermsAndNotes(c),
+                ),
             ],
           ),
         ),

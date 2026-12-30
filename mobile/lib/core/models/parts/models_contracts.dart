@@ -101,6 +101,12 @@ class ZoneContractModel {
     this.vatPercent = 0,
     this.vatAmountVnd = 0,
     this.equipment = const [],
+    this.serviceRequestId,
+    this.warrantyMonths = 12,
+    this.warrantyStartDate,
+    this.warrantyEndDate,
+    this.activatedAtUtc,
+    this.pendingAcceptanceFlag = false,
   });
 
   /// Thành tiền trước VAT/chiết khấu, chiết khấu, VAT do backend tính.
@@ -112,6 +118,15 @@ class ZoneContractModel {
 
   /// Thiết bị kèm theo hợp đồng (từ báo giá lắp đặt của Zone).
   final List<ZoneContractEquipmentModel> equipment;
+  final String? serviceRequestId;
+  final int warrantyMonths;
+  final String? warrantyStartDate;
+  final String? warrantyEndDate;
+  final String? activatedAtUtc;
+  final bool pendingAcceptanceFlag;
+
+  bool get isPendingAcceptance =>
+      pendingAcceptanceFlag || status == 'PendingAcceptance';
 
   /// Còn hiệu lực: backend có cả Active và ExpiringSoon (còn ≤ 30 ngày), cả hai đều là hợp đồng đang chạy.
   bool get isActive => status == 'Active' || status == 'ExpiringSoon';
@@ -133,12 +148,14 @@ class ZoneContractModel {
       !isInEffect(now: now) && (status == 'Expired' || isActive);
 
   bool get canRenewPackage =>
+      !isPendingAcceptance &&
       (contractPackageId?.isNotEmpty == true ||
           contractPackageName?.isNotEmpty == true) &&
       (isInEffect() || isLapsed());
 
-  /// Sắp hết hạn: chỉ tính hợp đồng đang chạy còn 0–N ngày theo cấu hình server (không tính đã tái ký / chấm dứt / hết hạn).
+  /// Sắp hết hạn: chỉ tính hợp đồng đang chạy còn 0–N ngày theo cấu hình server (không tính chờ nghiệm thu / đã tái ký / chấm dứt / hết hạn).
   bool get isExpiringSoon =>
+      !isPendingAcceptance &&
       isActive &&
       daysRemaining >= 0 &&
       daysRemaining <=
@@ -156,13 +173,14 @@ class ZoneContractModel {
     }
 
     final rawStatus = json['status']?.toString() ?? 'Active';
-    // Enum backend: Active=0, ExpiringSoon=1, Expired=2, Terminated=3, Renewed=4 (API trả chuỗi; số chỉ để dự phòng).
+    // Enum backend: Active=0, ExpiringSoon=1, Expired=2, Terminated=3, Renewed=4, PendingAcceptance=5.
     const byIndex = [
       'Active',
       'ExpiringSoon',
       'Expired',
       'Terminated',
       'Renewed',
+      'PendingAcceptance',
     ];
     final idx = int.tryParse(rawStatus);
     final displayStatus = idx != null && idx >= 0 && idx < byIndex.length
@@ -201,6 +219,7 @@ class ZoneContractModel {
             'Expired' => 'Đã hết hạn',
             'Terminated' => 'Đã chấm dứt',
             'Renewed' => 'Đã gia hạn',
+            'PendingAcceptance' => 'Chờ nghiệm thu (đã cọc)',
             'Draft' => 'Bản nháp',
             _ => displayStatus,
           },
@@ -225,6 +244,12 @@ class ZoneContractModel {
             Map<String, dynamic>.from(e as Map),
           ),
       ],
+      serviceRequestId: json['serviceRequestId']?.toString(),
+      warrantyMonths: (json['warrantyMonths'] as num?)?.toInt() ?? 12,
+      warrantyStartDate: json['warrantyStartDate']?.toString(),
+      warrantyEndDate: json['warrantyEndDate']?.toString(),
+      activatedAtUtc: json['activatedAtUtc']?.toString(),
+      pendingAcceptanceFlag: json['isPendingAcceptance'] == true,
     );
   }
 }

@@ -271,4 +271,36 @@ void main() {
     expect(find.textContaining('3.780.000'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'hợp đồng chờ nghiệm thu (isPendingAcceptance): hiện banner chờ nghiệm thu, bảo hành tính từ ngày nghiệm thu, ẩn gia hạn',
+    (tester) async {
+      body = {
+        ..._contract(days: 10),
+        'status': 'Active',
+        'statusText': 'Chờ nghiệm thu (đã cọc)',
+        'isPendingAcceptance': true,
+        'warrantyMonths': 24,
+        'warrantyStartDate': null,
+        'warrantyEndDate': null,
+      };
+      final model = ZoneContractModel.fromJson(body);
+      expect(model.isPendingAcceptance, isTrue);
+      expect(model.isExpiringSoon, isFalse);
+      expect(model.canRenewPackage, isFalse);
+
+      await pump(tester);
+      expect(find.text('Chờ nghiệm thu (đã cọc)'), findsOneWidget);
+      expect(
+        find.textContaining('Mốc thời hạn hợp đồng và bảo hành thiết bị sẽ bắt đầu tính từ ngày nghiệm thu'),
+        findsOneWidget,
+      );
+      expect(find.text('Chờ nghiệm thu'), findsOneWidget);
+      expect(find.text('Tính sau khi nghiệm thu'), findsOneWidget);
+      expect(find.text('Bảo hành (24 tháng)'), findsOneWidget);
+      expect(find.text('Bắt đầu từ ngày nghiệm thu'), findsOneWidget);
+      expect(find.text('Gia hạn gói dịch vụ'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

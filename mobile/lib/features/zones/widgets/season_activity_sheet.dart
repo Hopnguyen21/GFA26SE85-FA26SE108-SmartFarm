@@ -249,6 +249,8 @@ Future<void> showSeasonActivitySheet(
   String? zoneName,
   required String seasonId,
   required String seasonName,
+  String? startDate,
+  String? endDate,
 }) {
   return Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
@@ -257,6 +259,8 @@ Future<void> showSeasonActivitySheet(
         zoneName: zoneName,
         seasonId: seasonId,
         seasonName: seasonName,
+        startDate: startDate,
+        endDate: endDate,
       ),
     ),
   );
@@ -269,12 +273,16 @@ class SeasonActivityScreen extends StatefulWidget {
     this.zoneName,
     required this.seasonId,
     required this.seasonName,
+    this.startDate,
+    this.endDate,
   });
 
   final String zoneId;
   final String? zoneName;
   final String seasonId;
   final String seasonName;
+  final String? startDate;
+  final String? endDate;
 
   @override
   State<SeasonActivityScreen> createState() => _SeasonActivityScreenState();
@@ -288,6 +296,10 @@ class _SeasonActivityScreenState extends State<SeasonActivityScreen> {
 
   String? _category;
   String? _taskType;
+  DateTime? _fromDate;
+  DateTime? _toDate;
+  String? _resolvedStartDate;
+  String? _resolvedEndDate;
   int _offset = 0;
   int _sensorRevision = 0;
   Map<String, dynamic>? _lastData;
@@ -295,10 +307,86 @@ class _SeasonActivityScreenState extends State<SeasonActivityScreen> {
   late Future<Map<String, dynamic>> _activity = _fetch();
 
   @override
+  void initState() {
+    super.initState();
+    _resolvedStartDate = _cleanDateText(widget.startDate);
+    _resolvedEndDate = _cleanDateText(widget.endDate);
+    if (_resolvedStartDate == null || _resolvedEndDate == null) {
+      _loadSeasonBounds();
+    }
+  }
+
+  String? _cleanDateText(String? raw) {
+    final v = (raw ?? '').trim();
+    return v.isEmpty || v.toLowerCase() == 'null' ? null : v;
+  }
+
+  Future<void> _loadSeasonBounds() async {
+    try {
+      final seasons = await CropApi.getPlantingSeasons(zoneId: widget.zoneId);
+      if (!mounted) return;
+      for (final s in seasons) {
+        final sid = '${s['seasonId'] ?? s['plantingSeasonId'] ?? ''}'.trim();
+        if (sid.toLowerCase() == widget.seasonId.toLowerCase()) {
+          final status = '${s['status'] ?? ''}'.trim();
+          final fetchedStart = _cleanDateText(s['startDate']?.toString());
+          final fetchedEnd = _cleanDateText(
+            (s['actualEndDate'] ??
+                    (status == 'InProgress' ? null : s['expectedEndDate']))
+                ?.toString(),
+          );
+          if (fetchedStart != null || fetchedEnd != null) {
+            setState(() {
+              _resolvedStartDate ??= fetchedStart;
+              _resolvedEndDate ??= fetchedEnd;
+              _clampSelectedDatesToSeason();
+            });
+          }
+          break;
+        }
+      }
+    } catch (_) {
+      // Giữ nguyên dữ liệu hiện có nếu không tải thêm được thông tin mùa vụ.
+    }
+  }
+
+  DateTime? _parseSeasonDate(String? raw) {
+    final text = _cleanDateText(raw);
+    if (text == null) return null;
+    final parsed = DateTime.tryParse(text);
+    if (parsed == null) return null;
+    final local = parsed.isUtc
+        ? (farmLocalTime(parsed, _lastData?['timeZone']?.toString()) ??
+              parsed.toLocal())
+        : parsed;
+    return DateUtils.dateOnly(local);
+  }
+
+  void _clampSelectedDatesToSeason() {
+    final min = _minSelectableDate;
+    final max = _maxSelectableDate;
+    if (_fromDate != null) {
+      if (_fromDate!.isBefore(min)) _fromDate = min;
+      if (_fromDate!.isAfter(max)) _fromDate = max;
+    }
+    if (_toDate != null) {
+      if (_toDate!.isBefore(min)) _toDate = min;
+      if (_toDate!.isAfter(max)) _toDate = max;
+    }
+    if (_fromDate != null && _toDate != null && _toDate!.isBefore(_fromDate!)) {
+      _toDate = _fromDate;
+    }
+  }
+
+  @override
   void dispose() {
     _scrollController.dispose();
     super.dispose();
   }
+
+  bool get _hasDateFilter => _fromDate != null || _toDate != null;
+
+  int get _pageSize => _hasDateFilter ? 100 : 30;
 
   Future<Map<String, dynamic>> _fetch() async {
     final data = await CropApi.getSeasonActivity(
@@ -310,9 +398,106 @@ class _SeasonActivityScreenState extends State<SeasonActivityScreen> {
           ? const ['Control', 'IrrigationPlan', 'Material']
           : null,
       offset: _offset,
+      limit: _pageSize,
     );
     if (mounted) _lastData = data;
     return data;
+  }
+
+  String _fmtShortDay(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  bool _matchesDateFilter(Map<String, dynamic> entry, String? timeZone) {
+    if (!_hasDateFilter) return true;
+    final raw = '${entry['occurredAtUtc'] ?? ''}'.trim();
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return false;
+    final local = farmLocalTime(parsed, timeZone) ?? parsed.toLocal();
+    final day = DateTime(local.year, local.month, local.day);
+    if (_fromDate != null && day.isBefore(_fromDate!)) return false;
+    if (_toDate != null && day.isAfter(_toDate!)) return false;
+    return true;
+  }
+
+  bool get _hasSeasonBounds => _parseSeasonDate(_resolvedStartDate) != null;
+
+  DateTime get _minSelectableDate =>
+      _parseSeasonDate(_resolvedStartDate) ?? DateTime(2020);
+
+  DateTime get _maxSelectableDate {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final min = _minSelectableDate;
+    final seasonEnd = _parseSeasonDate(_resolvedEndDate);
+    DateTime maxDate;
+    if (seasonEnd == null) {
+      maxDate = today;
+    } else if (min.isAfter(today)) {
+      maxDate = seasonEnd;
+    } else {
+      maxDate = seasonEnd.isBefore(today) ? seasonEnd : today;
+    }
+    return maxDate.isBefore(min) ? min : maxDate;
+  }
+
+  bool get _todayInSeason {
+    final today = DateUtils.dateOnly(DateTime.now());
+    return !today.isBefore(_minSelectableDate) &&
+        !today.isAfter(_maxSelectableDate);
+  }
+
+  Future<void> _pickDate({required bool isFrom}) async {
+    final min = _minSelectableDate;
+    final max = _maxSelectableDate;
+    var initial = (isFrom ? _fromDate : _toDate) ?? max;
+    if (initial.isBefore(min)) initial = min;
+    if (initial.isAfter(max)) initial = max;
+    final rangeLabel = '${_fmtShortDay(min)} – ${_fmtShortDay(max)}';
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: min,
+      lastDate: max,
+      helpText: '${isFrom ? 'Chọn từ ngày' : 'Chọn đến ngày'} ($rangeLabel)',
+      errorFormatText: 'Định dạng ngày không hợp lệ',
+      errorInvalidText: 'Ngày phải nằm trong mùa vụ ($rangeLabel)',
+    );
+    if (picked == null || !mounted) return;
+    var day = DateUtils.dateOnly(picked);
+    if (day.isBefore(min)) day = min;
+    if (day.isAfter(max)) day = max;
+    if (isFrom) {
+      _fromDate = day;
+      if (_toDate != null && _toDate!.isBefore(day)) _toDate = day;
+    } else {
+      _toDate = day;
+      if (_fromDate != null && _fromDate!.isAfter(day)) _fromDate = day;
+    }
+    _load(0);
+  }
+
+  void _applyQuickDateRange(int daysBack) {
+    final min = _minSelectableDate;
+    final max = _maxSelectableDate;
+    if (daysBack <= 0) {
+      final today = DateUtils.dateOnly(DateTime.now());
+      final clamped = today.isBefore(min)
+          ? min
+          : (today.isAfter(max) ? max : today);
+      _fromDate = clamped;
+      _toDate = clamped;
+    } else {
+      final start = max.subtract(Duration(days: daysBack - 1));
+      _fromDate = start.isBefore(min) ? min : start;
+      _toDate = max;
+    }
+    _load(0);
+  }
+
+  void _clearDateFilter() {
+    if (!_hasDateFilter) return;
+    _fromDate = null;
+    _toDate = null;
+    _load(0);
   }
 
   bool get _taskTypeApplies => _category == null || _category == 'Task';
@@ -464,6 +649,139 @@ class _SeasonActivityScreenState extends State<SeasonActivityScreen> {
                       ],
                     ),
                   ),
+                  if (_category != 'Sensor') ...[
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          OutlinedButton.icon(
+                            key: const Key('activity_from_date'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              foregroundColor: _fromDate != null
+                                  ? _primary
+                                  : _ink,
+                              side: BorderSide(
+                                color: _fromDate != null ? _primary : _border,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.calendar_today_outlined,
+                              size: 14,
+                            ),
+                            label: Text(
+                              _fromDate == null
+                                  ? 'Từ ngày'
+                                  : 'Từ: ${_fmtShortDay(_fromDate!)}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            onPressed: () => _pickDate(isFrom: true),
+                          ),
+                          const SizedBox(width: 6),
+                          OutlinedButton.icon(
+                            key: const Key('activity_to_date'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              foregroundColor: _toDate != null
+                                  ? _primary
+                                  : _ink,
+                              side: BorderSide(
+                                color: _toDate != null ? _primary : _border,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            icon: const Icon(Icons.event_outlined, size: 14),
+                            label: Text(
+                              _toDate == null
+                                  ? 'Đến ngày'
+                                  : 'Đến: ${_fmtShortDay(_toDate!)}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            onPressed: () => _pickDate(isFrom: false),
+                          ),
+                          if (_hasDateFilter)
+                            IconButton(
+                              key: const Key('activity_clear_date'),
+                              tooltip: 'Xóa lọc ngày',
+                              onPressed: _clearDateFilter,
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                size: 18,
+                                color: Color(0xFFDC2626),
+                              ),
+                            ),
+                          const SizedBox(width: 6),
+                          if (_todayInSeason)
+                            TextButton(
+                              key: const Key('activity_today_filter'),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(0, 44),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                foregroundColor: _primary,
+                              ),
+                              onPressed: () => _applyQuickDateRange(0),
+                              child: const Text(
+                                'Hôm nay',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          TextButton(
+                            key: const Key('activity_7d_filter'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              foregroundColor: _primary,
+                            ),
+                            onPressed: () => _applyQuickDateRange(7),
+                            child: const Text(
+                              '7 ngày',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_hasSeasonBounds) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Trong mùa vụ: ${_fmtShortDay(_minSelectableDate)} – ${_fmtShortDay(_maxSelectableDate)}',
+                        key: const Key('activity_season_range_hint'),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: _muted,
+                        ),
+                      ),
+                    ],
+                  ],
                   if (_taskTypeApplies) ...[
                     const SizedBox(height: 10),
                     ConstrainedBox(
@@ -543,186 +861,198 @@ class _SeasonActivityScreenState extends State<SeasonActivityScreen> {
                       revision: _sensorRevision,
                     )
                   : FutureBuilder<Map<String, dynamic>>(
-                future: _activity,
-                builder: (context, snapshot) {
-                  final isLoading =
-                      snapshot.connectionState != ConnectionState.done;
-                  if (snapshot.hasError && !isLoading) {
-                    return _buildErrorState(userFacingError(snapshot.error!));
-                  }
-                  final data = snapshot.data ?? _lastData;
-                  if (data == null) {
-                    return Semantics(
-                      label: 'Đang tải nhật ký hoạt động',
-                      child: const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                color: _primary,
-                              ),
-                              SizedBox(height: 12),
-                              Text(
-                                'Đang tải nhật ký hoạt động…',
-                                style: TextStyle(fontSize: 13, color: _muted),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }
-                  final rawEntries = data['entries'];
-                  final entries = rawEntries is List
-                      ? rawEntries
-                            .whereType<Map>()
-                            .map((e) => Map<String, dynamic>.from(e))
-                            .where(
-                              (e) =>
-                                  e['category'] != 'Control' &&
-                                  e['category'] != 'IrrigationPlan' &&
-                                  e['category'] != 'Material',
-                            )
-                            .toList()
-                      : const <Map<String, dynamic>>[];
-                  final legacyYield = _asNum(data['legacyYieldKg']);
-                  final timeZone = data['timeZone'] as String?;
-                  final hasMore = data['hasMore'] == true;
-
-                  return Column(
-                    children: [
-                      if (isLoading)
-                        const LinearProgressIndicator(
-                          minHeight: 2.5,
-                          color: _primary,
-                          backgroundColor: Color(0xFFE2E8F0),
-                        ),
-                      Expanded(
-                        child: AnimatedOpacity(
-                          duration: const Duration(milliseconds: 160),
-                          opacity: isLoading ? 0.55 : 1.0,
-                          child: IgnorePointer(
-                            ignoring: isLoading,
-                            child: RefreshIndicator(
-                              color: _primary,
-                              onRefresh: _refresh,
-                              child: ListView(
-                                controller: _scrollController,
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  12,
-                                  16,
-                                  24,
+                      future: _activity,
+                      builder: (context, snapshot) {
+                        final isLoading =
+                            snapshot.connectionState != ConnectionState.done;
+                        if (snapshot.hasError && !isLoading) {
+                          return _buildErrorState(
+                            userFacingError(snapshot.error!),
+                          );
+                        }
+                        final data = snapshot.data ?? _lastData;
+                        if (data == null) {
+                          return Semantics(
+                            label: 'Đang tải nhật ký hoạt động',
+                            child: const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    CircularProgressIndicator(
+                                      strokeWidth: 2.5,
+                                      color: _primary,
+                                    ),
+                                    SizedBox(height: 12),
+                                    Text(
+                                      'Đang tải nhật ký hoạt động…',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: _muted,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                children: [
-                                  if (timeZone != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 10,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.schedule_outlined,
-                                            size: 14,
-                                            color: _muted,
-                                          ),
-                                          const SizedBox(width: 5),
-                                          Expanded(
-                                            child: Text(
-                                              'Múi giờ: $timeZone',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                                color: _muted,
-                                              ),
-                                            ),
-                                          ),
-                                          if (entries.isNotEmpty)
-                                            Text(
-                                              '${entries.length} mục',
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                                color: _muted,
-                                                fontFeatures: [
-                                                  FontFeature.tabularFigures(),
-                                                ],
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  if (_category == 'Irrigation')
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 10,
-                                      ),
-                                      child: OutlinedButton.icon(
-                                        onPressed: () =>
-                                            showSeasonIrrigationHistorySheet(
-                                              context,
-                                              zoneId: widget.zoneId,
-                                              zoneName: widget.zoneName ?? '',
-                                              seasonId: widget.seasonId,
-                                              seasonName: widget.seasonName,
-                                            ),
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: const Color(
-                                            0xFF0369A1,
-                                          ),
-                                          backgroundColor: const Color(
-                                            0xFFF0F9FF,
-                                          ),
-                                          side: const BorderSide(
-                                            color: Color(0xFFBAE6FD),
-                                          ),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 10,
-                                          ),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              12,
-                                            ),
-                                          ),
-                                        ),
-                                        icon: const Icon(
-                                          Icons.history_rounded,
-                                          size: 17,
-                                        ),
-                                        label: const Text(
-                                          'Xem chi tiết Lịch sử tưới (7 / 30 / 90 ngày)',
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  if (_offset == 0 && legacyYield != null)
-                                    _buildLegacyYieldCard(legacyYield),
-                                  if (entries.isEmpty && legacyYield == null)
-                                    _buildEmptyState(hasMore: hasMore),
-                                  for (final entry in entries)
-                                    _entry(entry, timeZone),
-                                  if (_offset > 0 || hasMore)
-                                    _buildPagination(hasMore),
-                                ],
                               ),
                             ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
+                          );
+                        }
+                        final timeZone = data['timeZone'] as String?;
+                        final rawEntries = data['entries'];
+                        final entries = rawEntries is List
+                            ? rawEntries
+                                  .whereType<Map>()
+                                  .map((e) => Map<String, dynamic>.from(e))
+                                  .where(
+                                    (e) =>
+                                        e['category'] != 'Control' &&
+                                        e['category'] != 'IrrigationPlan' &&
+                                        e['category'] != 'Material' &&
+                                        _matchesDateFilter(e, timeZone),
+                                  )
+                                  .toList()
+                            : const <Map<String, dynamic>>[];
+                        final legacyYield = _asNum(data['legacyYieldKg']);
+                        final hasMore = data['hasMore'] == true;
+
+                        return Column(
+                          children: [
+                            if (isLoading)
+                              const LinearProgressIndicator(
+                                minHeight: 2.5,
+                                color: _primary,
+                                backgroundColor: Color(0xFFE2E8F0),
+                              ),
+                            Expanded(
+                              child: AnimatedOpacity(
+                                duration: const Duration(milliseconds: 160),
+                                opacity: isLoading ? 0.55 : 1.0,
+                                child: IgnorePointer(
+                                  ignoring: isLoading,
+                                  child: RefreshIndicator(
+                                    color: _primary,
+                                    onRefresh: _refresh,
+                                    child: ListView(
+                                      controller: _scrollController,
+                                      physics:
+                                          const AlwaysScrollableScrollPhysics(),
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        12,
+                                        16,
+                                        24,
+                                      ),
+                                      children: [
+                                        if (timeZone != null)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 10,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                const Icon(
+                                                  Icons.schedule_outlined,
+                                                  size: 14,
+                                                  color: _muted,
+                                                ),
+                                                const SizedBox(width: 5),
+                                                Expanded(
+                                                  child: Text(
+                                                    'Múi giờ: $timeZone',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontSize: 12,
+                                                      color: _muted,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (entries.isNotEmpty)
+                                                  Text(
+                                                    '${entries.length} mục',
+                                                    style: const TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: _muted,
+                                                      fontFeatures: [
+                                                        FontFeature.tabularFigures(),
+                                                      ],
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                        if (_category == 'Irrigation')
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 10,
+                                            ),
+                                            child: OutlinedButton.icon(
+                                              onPressed: () =>
+                                                  showSeasonIrrigationHistorySheet(
+                                                    context,
+                                                    zoneId: widget.zoneId,
+                                                    zoneName:
+                                                        widget.zoneName ?? '',
+                                                    seasonId: widget.seasonId,
+                                                    seasonName:
+                                                        widget.seasonName,
+                                                  ),
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: const Color(
+                                                  0xFF0369A1,
+                                                ),
+                                                backgroundColor: const Color(
+                                                  0xFFF0F9FF,
+                                                ),
+                                                side: const BorderSide(
+                                                  color: Color(0xFFBAE6FD),
+                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 10,
+                                                    ),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(12),
+                                                ),
+                                              ),
+                                              icon: const Icon(
+                                                Icons.history_rounded,
+                                                size: 17,
+                                              ),
+                                              label: const Text(
+                                                'Xem chi tiết Lịch sử tưới (7 / 30 / 90 ngày)',
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        if (_offset == 0 && legacyYield != null)
+                                          _buildLegacyYieldCard(legacyYield),
+                                        if (entries.isEmpty &&
+                                            legacyYield == null)
+                                          _buildEmptyState(hasMore: hasMore),
+                                        for (final entry in entries)
+                                          _entry(entry, timeZone),
+                                        if (_offset > 0 || hasMore)
+                                          _buildPagination(hasMore),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
             ),
           ],
         ),
@@ -879,7 +1209,7 @@ class _SeasonActivityScreenState extends State<SeasonActivityScreen> {
           if (hasMore) ...[
             const SizedBox(height: 16),
             OutlinedButton.icon(
-              onPressed: () => _load(_offset + 30),
+              onPressed: () => _load(_offset + _pageSize),
               style: OutlinedButton.styleFrom(
                 foregroundColor: _primary,
                 side: const BorderSide(color: Color(0xFFA7F3D0)),
@@ -895,12 +1225,16 @@ class _SeasonActivityScreenState extends State<SeasonActivityScreen> {
                 style: TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
-          ] else if (_category != null || _taskType != null) ...[
+          ] else if (_category != null ||
+              _taskType != null ||
+              _hasDateFilter) ...[
             const SizedBox(height: 16),
             OutlinedButton.icon(
               onPressed: () {
                 _category = null;
                 _taskType = null;
+                _fromDate = null;
+                _toDate = null;
                 _load(0);
               },
               style: OutlinedButton.styleFrom(
@@ -970,7 +1304,7 @@ class _SeasonActivityScreenState extends State<SeasonActivityScreen> {
   }
 
   Widget _buildPagination(bool hasMore) {
-    final page = (_offset ~/ 30) + 1;
+    final page = (_offset ~/ _pageSize) + 1;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Wrap(
@@ -982,7 +1316,7 @@ class _SeasonActivityScreenState extends State<SeasonActivityScreen> {
           OutlinedButton.icon(
             onPressed: _offset == 0
                 ? null
-                : () => _load(_offset > 30 ? _offset - 30 : 0),
+                : () => _load(_offset > _pageSize ? _offset - _pageSize : 0),
             style: OutlinedButton.styleFrom(
               foregroundColor: _ink,
               side: const BorderSide(color: _border),
@@ -1004,7 +1338,7 @@ class _SeasonActivityScreenState extends State<SeasonActivityScreen> {
             ),
           ),
           OutlinedButton.icon(
-            onPressed: hasMore ? () => _load(_offset + 30) : null,
+            onPressed: hasMore ? () => _load(_offset + _pageSize) : null,
             style: OutlinedButton.styleFrom(
               foregroundColor: _ink,
               side: const BorderSide(color: _border),

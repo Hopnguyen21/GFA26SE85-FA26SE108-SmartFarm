@@ -191,7 +191,11 @@ void main() {
         expect(find.text('NODE-011'), findsNothing);
 
         // Cuộn xuống các nút phân trang và chuyển sang Trang 2
-        await t.scrollUntilVisible(find.widgetWithText(FilledButton, '2'), 500);
+        await t.scrollUntilVisible(
+          find.widgetWithText(FilledButton, '2'),
+          500,
+          scrollable: find.byType(Scrollable).first,
+        );
         await t.drag(find.byType(ListView), const Offset(0, -100));
         await t.pumpAndSettle();
         await t.tap(find.widgetWithText(FilledButton, '2'));

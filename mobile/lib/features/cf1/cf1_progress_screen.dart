@@ -119,8 +119,8 @@ class _Cf1ProgressScreenState extends State<Cf1ProgressScreen> {
           detail: contracts == null ? null : '${contracts.length} hợp đồng',
         ),
         _Step(
-          'Nhân công (Farmer)',
-          'Mời Farmer và cấp quyền cho đúng Zone.',
+          'Nhân công',
+          'Mời nông dân và cấp quyền cho đúng Zone.',
           Icons.groups_outlined,
           staffState(
             farmers: farmers.length,

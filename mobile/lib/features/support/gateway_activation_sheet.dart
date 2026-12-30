@@ -104,7 +104,9 @@ class _GatewayActivationSheetState extends State<GatewayActivationSheet> {
                 ],
               ),
               const Text(
-                'Gateway thật tự đăng ký khi bật nguồn và có mạng; bạn chỉ cần kích hoạt cho yêu cầu. Chưa có phần cứng thì dùng Mô phỏng.',
+                kAllowGatewaySimulation
+                    ? 'Gateway thật tự đăng ký khi bật nguồn và có mạng; bạn chỉ cần kích hoạt cho yêu cầu. Chưa có phần cứng thì dùng Mô phỏng.'
+                    : 'Gateway thật tự đăng ký khi bật nguồn và có mạng; bạn chỉ cần kích hoạt cho yêu cầu này.',
                 style: TextStyle(fontSize: 12.5, color: Colors.black54),
               ),
               const SizedBox(height: 12),

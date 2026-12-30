@@ -588,10 +588,10 @@ class _MiniGISMapPickerState extends State<MiniGISMapPicker> {
       case 'osm':
         return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
       case 'street':
-        return 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}';
+        return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
       case 'satellite':
       default:
-        return 'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}';
+        return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
     }
   }
 

@@ -202,12 +202,31 @@ extension _HomeScreenOwnerActions on HomeScreen {
               ),
             ),
             const SizedBox(height: 10),
-            tile(
-              icon: Icons.insights_rounded,
-              color: const Color(0xFF047857),
-              title: 'Báo cáo Tổng hợp',
-              subtitle: 'Trang trại, zone, vụ, năng suất',
-              onTap: () => open(const ReportsScreen()),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: tile(
+                      icon: Icons.insights_rounded,
+                      color: const Color(0xFF047857),
+                      title: 'Báo cáo Tổng hợp',
+                      subtitle: 'Trang trại, zone, vụ, năng suất',
+                      onTap: () => open(const ReportsScreen()),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: tile(
+                      icon: Icons.calendar_month_rounded,
+                      color: const Color(0xFF059669),
+                      title: 'Vụ mùa chung',
+                      subtitle: 'Ghi chép thời vụ & cây trồng',
+                      onTap: () => open(const FarmingSeasonsScreen()),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

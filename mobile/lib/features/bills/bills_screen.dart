@@ -1031,7 +1031,7 @@ class _PayOSTransactionsSectionState extends State<_PayOSTransactionsSection> {
                                 child: Text(
                                   statusText,
                                   style: TextStyle(
-                                    fontSize: 10,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                     color: badgeFg,
                                   ),

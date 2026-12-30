@@ -44,6 +44,7 @@ class _FieldSurveyReportScreenState extends State<FieldSurveyReportScreen> {
   String _status = 'Submitted';
   bool _loading = true;
   bool _saving = false;
+  bool _dirty = false;
   String? _error;
   String?
   _notice; // thông báo thành công hiện ngay trên form (SnackBar sẽ che nút Lưu/Nộp ở chân trang)
@@ -126,7 +127,12 @@ class _FieldSurveyReportScreenState extends State<FieldSurveyReportScreen> {
       firstDate: DateTime(2020),
       lastDate: DateTime.now().add(const Duration(days: 365)),
     );
-    if (d != null && mounted) setState(() => _date = d);
+    if (d != null && mounted) {
+      setState(() {
+        _date = d;
+        _dirty = true;
+      });
+    }
   }
 
   Future<void> _save({required bool submit}) async {
@@ -174,6 +180,7 @@ class _FieldSurveyReportScreenState extends State<FieldSurveyReportScreen> {
       setState(() {
         _existing = saved;
         _status = saved.status;
+        _dirty = false;
       });
       if (submit) {
         Navigator.pop(
@@ -257,6 +264,9 @@ class _FieldSurveyReportScreenState extends State<FieldSurveyReportScreen> {
         controller: c,
         minLines: maxLines == 1 ? 1 : 3,
         maxLines: maxLines,
+        onChanged: (_) {
+          if (!_dirty) setState(() => _dirty = true);
+        },
         textCapitalization: TextCapitalization.sentences,
         decoration: InputDecoration(
           labelText: label,
@@ -414,7 +424,10 @@ class _FieldSurveyReportScreenState extends State<FieldSurveyReportScreen> {
                   key: const ValueKey('fs-feasible'),
                   label: const Text('Khả thi'),
                   selected: _feasible == true,
-                  onSelected: (_) => setState(() => _feasible = true),
+                  onSelected: (_) => setState(() {
+                    _feasible = true;
+                    _dirty = true;
+                  }),
                 ),
               ),
               const SizedBox(width: 8),
@@ -423,7 +436,10 @@ class _FieldSurveyReportScreenState extends State<FieldSurveyReportScreen> {
                   key: const ValueKey('fs-infeasible'),
                   label: const Text('Không khả thi'),
                   selected: _feasible == false,
-                  onSelected: (_) => setState(() => _feasible = false),
+                  onSelected: (_) => setState(() {
+                    _feasible = false;
+                    _dirty = true;
+                  }),
                 ),
               ),
             ],
@@ -433,9 +449,47 @@ class _FieldSurveyReportScreenState extends State<FieldSurveyReportScreen> {
     ),
   );
 
+  Future<void> _confirmLeaveIfDirty() async {
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Có nội dung chưa lưu',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          'Bạn đã chỉnh sửa báo cáo khảo sát nhưng chưa bấm Lưu bản nháp hoặc Nộp. Nếu thoát ngay, nội dung vừa nhập sẽ bị mất.',
+          style: TextStyle(fontSize: 13, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Ở lại'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Thoát không lưu'),
+          ),
+        ],
+      ),
+    );
+    if (leave == true && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      canPop: !_editable || !_dirty || _saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _confirmLeaveIfDirty();
+      },
+      child: Scaffold(
       backgroundColor: AppColors.farmCanvas,
       appBar: AppBar(
         backgroundColor: AppColors.farmCanvas,
@@ -588,6 +642,7 @@ class _FieldSurveyReportScreenState extends State<FieldSurveyReportScreen> {
                   ),
               ],
             ),
+    ),
     );
   }
 

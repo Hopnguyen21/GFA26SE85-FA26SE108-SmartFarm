@@ -133,7 +133,7 @@ void main() {
       );
       expect(find.text('Cảm biến (2)'), findsOneWidget);
       expect(find.text('Ngưỡng VietGAP (1)'), findsOneWidget);
-      expect(find.text('RAG VietGAP (1)'), findsOneWidget);
+      expect(find.text('Tài liệu VietGAP (1)'), findsOneWidget);
       // Tab đầu: số đo và độ tươi.
       expect(find.text('52.4 %'), findsOneWidget);
       expect(find.text('Dữ liệu mới'), findsOneWidget);
@@ -146,9 +146,9 @@ void main() {
       await t.pump();
       await t.pump(const Duration(milliseconds: 400));
       expect(find.text('Min 55 · Mục tiêu 65.5 · Max 75 %'), findsOneWidget);
-      await t.ensureVisible(find.text('RAG VietGAP (1)'));
+      await t.ensureVisible(find.text('Tài liệu VietGAP (1)'));
       await t.pump(const Duration(milliseconds: 300));
-      await t.tap(find.text('RAG VietGAP (1)'));
+      await t.tap(find.text('Tài liệu VietGAP (1)'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 400));
       expect(find.text('#1 TCVN 11892-1'), findsOneWidget);

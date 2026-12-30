@@ -184,10 +184,14 @@ void main() {
           reason: 'chỉ vụ Planned/InProgress có lịch tưới',
         );
         expect(
-          find.text('Ghi sản lượng'),
+          find.text('Thu hoạch'),
           findsOneWidget,
-          reason:
-              'vụ đang canh tác mở được Ghi sản lượng (vụ đã hủy thì không)',
+          reason: 'vụ đang canh tác mở được Thu hoạch (vụ đã hủy thì không)',
+        );
+        expect(
+          find.text('Kết thúc mùa vụ'),
+          findsOneWidget,
+          reason: 'Owner thấy nút Kết thúc mùa vụ cho vụ đang canh tác',
         );
 
         // Mở dropdown Mùa vụ cũ (1) để xem chi tiết vụ đã hủy.
@@ -475,7 +479,7 @@ void main() {
         ),
       );
       expect(
-        find.textContaining('Kiểm tra hoặc thay thiết bị Bơm số 1'),
+        find.textContaining('Kiểm tra và bảo trì thiết bị Bơm số 1'),
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('type-z1')), findsOneWidget);

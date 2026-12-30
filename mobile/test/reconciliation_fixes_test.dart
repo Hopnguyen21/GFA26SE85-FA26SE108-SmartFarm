@@ -360,8 +360,8 @@ void main() {
         await tester.pumpAndSettle();
 
         // Verify Farmer and FarmOwner are present
-        expect(find.text('👤 Nông dân thực địa (Worker)'), findsWidgets);
-        expect(find.text('👑 Chủ trang trại (Farm Owner)'), findsWidgets);
+        expect(find.text('👤 Nông dân'), findsWidgets);
+        expect(find.text('👑 Chủ trang trại'), findsWidgets);
 
         // Verify Technician is strictly NOT an option
         expect(
@@ -369,8 +369,11 @@ void main() {
           findsNothing,
         );
 
-        // Verify explanatory text about PlatformTechnician being admin-provisioned
-        expect(find.textContaining('PlatformTechnician'), findsOneWidget);
+        // Verify explanatory text about Technician being admin-provisioned
+        expect(
+          find.textContaining('Tài khoản Kỹ thuật viên do quản trị hệ thống cấp'),
+          findsOneWidget,
+        );
       },
     );
   });
@@ -498,7 +501,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Báo cáo & Xuất dữ liệu VietGAP'), findsNothing);
-      expect(find.text('Trạng thái kết nối MQTT'), findsOneWidget);
+      expect(find.text('Trạng thái kết nối thiết bị'), findsOneWidget);
 
       provider.dispose();
     });

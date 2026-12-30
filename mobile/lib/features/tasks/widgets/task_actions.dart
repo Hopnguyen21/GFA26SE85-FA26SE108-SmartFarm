@@ -543,7 +543,7 @@ class _TaskActionsState extends State<TaskActions> {
                           Text(
                             '${a.progressPercent}%',
                             style: const TextStyle(
-                              fontSize: 10,
+                              fontSize: 11.5,
                               fontFamily: 'monospace',
                               color: Color(0xFF64748B),
                             ),
@@ -556,7 +556,7 @@ class _TaskActionsState extends State<TaskActions> {
                       Text(
                         'Ghi chú: ${a.progressNote!}',
                         style: const TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 12,
                           color: Color(0xFF64748B),
                         ),
                       ),
@@ -566,7 +566,7 @@ class _TaskActionsState extends State<TaskActions> {
                       Text(
                         'Kết quả: ${a.result!}',
                         style: const TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: Color(0xFF15803D),
                         ),
@@ -578,7 +578,7 @@ class _TaskActionsState extends State<TaskActions> {
                       Text(
                         'Lý do: ${a.failureReason!}',
                         style: const TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: Color(0xFFDC2626),
                         ),

@@ -230,7 +230,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         DropdownMenuItem(
                           value: 'Farmer',
                           child: Text(
-                            '👤 Nông dân thực địa (Worker)',
+                            '👤 Nông dân',
                             style: TextStyle(
                               color: Color(0xFF0F172A),
                               fontSize: 13.5,
@@ -241,7 +241,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         DropdownMenuItem(
                           value: 'FarmOwner',
                           child: Text(
-                            '👑 Chủ trang trại (Farm Owner)',
+                            '👑 Chủ trang trại',
                             style: TextStyle(
                               color: Color(0xFF0F172A),
                               fontSize: 13.5,
@@ -258,7 +258,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Lưu ý: Tài khoản Kỹ thuật viên (PlatformTechnician) do quản trị hệ thống cấp, không áp dụng đăng ký công khai.',
+                  'Lưu ý: Tài khoản Kỹ thuật viên do quản trị hệ thống cấp, không áp dụng đăng ký công khai.',
                   style: TextStyle(color: Color(0xFF64748B), fontSize: 11.5),
                 ),
 
@@ -292,15 +292,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
 
                 const SizedBox(height: 14),
-                _buildLabel(
-                  'Mật khẩu (*) (tối thiểu 8 ký tự, gồm hoa, thường, số & ký tự đặc biệt)',
-                ),
+                _buildLabel('Mật khẩu (*)'),
                 const SizedBox(height: 6),
                 _buildTextField(
                   controller: _passwordCtrl,
                   hint: 'VD: MatKhau#123',
                   icon: Icons.lock_outline,
                   obscureText: _obscurePassword,
+                  onChanged: (_) => setState(() {}),
                   suffixIcon: IconButton(
                     tooltip: 'Hiện hoặc ẩn mật khẩu',
                     icon: Icon(
@@ -314,11 +313,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         setState(() => _obscurePassword = !_obscurePassword),
                   ),
                 ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Yêu cầu: Ít nhất 8 ký tự, có đủ chữ hoa (A-Z), chữ thường (a-z), chữ số (0-9) và ký tự đặc biệt (@#\$!...).',
-                  style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
-                ),
+                const SizedBox(height: 8),
+                _buildPasswordChecklist(_passwordCtrl.text),
 
                 const SizedBox(height: 14),
                 _buildLabel('Xác nhận mật khẩu (*)'),
@@ -409,6 +405,44 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
+  Widget _buildPasswordChecklist(String password) {
+    final rules = <(String, bool)>[
+      ('Ít nhất 8 ký tự', password.length >= 8),
+      ('Chữ hoa (A–Z)', RegExp(r'[A-Z]').hasMatch(password)),
+      ('Chữ thường (a–z)', RegExp(r'[a-z]').hasMatch(password)),
+      ('Chữ số (0–9)', RegExp(r'[0-9]').hasMatch(password)),
+      ('Ký tự đặc biệt (@#\$!...)', RegExp(r'[^A-Za-z0-9]').hasMatch(password)),
+    ];
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        for (final (label, met) in rules)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                met ? Icons.check_circle : Icons.radio_button_unchecked,
+                size: 14,
+                color: met ? const Color(0xFF047857) : const Color(0xFF94A3B8),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: met ? FontWeight.w600 : FontWeight.normal,
+                  color: met
+                      ? const Color(0xFF047857)
+                      : const Color(0xFF64748B),
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
   Widget _buildTextField({
     required TextEditingController controller,
     required String hint,
@@ -416,11 +450,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
     bool obscureText = false,
     TextInputType? keyboardType,
     Widget? suffixIcon,
+    ValueChanged<String>? onChanged,
   }) {
     return TextField(
       controller: controller,
       obscureText: obscureText,
       keyboardType: keyboardType,
+      onChanged: onChanged,
       style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
       decoration: InputDecoration(
         hintText: hint,

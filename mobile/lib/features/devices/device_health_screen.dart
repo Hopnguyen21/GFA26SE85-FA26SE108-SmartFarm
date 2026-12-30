@@ -21,6 +21,7 @@ class _DeviceHealthScreenState extends State<DeviceHealthScreen> {
   Future<List<DeviceHealthModel>>? _future;
   final ScrollController _scrollController = ScrollController();
   int _currentPage = 1;
+  String _statusFilter = 'ALL'; // ALL | OFFLINE | WARNING | ONLINE
   static const int _pageSize = 10;
 
   @override
@@ -240,7 +241,22 @@ class _DeviceHealthScreenState extends State<DeviceHealthScreen> {
             ),
           );
         }
-        final devices = snap.data!;
+        final allDevices = snap.data!;
+        final online = allDevices
+            .where((d) => d.healthStatus == 'ONLINE')
+            .length;
+        final warning = allDevices
+            .where((d) => d.healthStatus == 'WARNING')
+            .length;
+        final offline = allDevices
+            .where((d) => d.healthStatus == 'OFFLINE')
+            .length;
+
+        final devices = _statusFilter == 'ALL'
+            ? allDevices
+            : allDevices
+                  .where((d) => d.healthStatus == _statusFilter)
+                  .toList();
         final totalCount = devices.length;
         final totalPages = (totalCount / _pageSize).ceil().clamp(1, 9999);
         final currentPage = _currentPage.clamp(1, totalPages);
@@ -250,13 +266,13 @@ class _DeviceHealthScreenState extends State<DeviceHealthScreen> {
             ? <DeviceHealthModel>[]
             : devices.sublist(startIndex, endIndex);
 
-        final online = devices.where((d) => d.healthStatus == 'ONLINE').length;
-        final warning = devices
-            .where((d) => d.healthStatus == 'WARNING')
-            .length;
-        final offline = devices
-            .where((d) => d.healthStatus == 'OFFLINE')
-            .length;
+        void toggleFilter(String next) {
+          setState(() {
+            _statusFilter = _statusFilter == next ? 'ALL' : next;
+            _currentPage = 1;
+          });
+        }
+
         return RefreshIndicator(
           onRefresh: _reload,
           child: ListView(
@@ -273,6 +289,8 @@ class _DeviceHealthScreenState extends State<DeviceHealthScreen> {
                       const Color(0xFF047857),
                       const Color(0xFFECFDF5),
                       Icons.wifi,
+                      selected: _statusFilter == 'ONLINE',
+                      onTap: () => toggleFilter('ONLINE'),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -283,6 +301,8 @@ class _DeviceHealthScreenState extends State<DeviceHealthScreen> {
                       const Color(0xFFD97706),
                       const Color(0xFFFFFBEB),
                       Icons.signal_wifi_statusbar_connected_no_internet_4,
+                      selected: _statusFilter == 'WARNING',
+                      onTap: () => toggleFilter('WARNING'),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -293,9 +313,45 @@ class _DeviceHealthScreenState extends State<DeviceHealthScreen> {
                       const Color(0xFFDC2626),
                       const Color(0xFFFEF2F2),
                       Icons.wifi_off,
+                      selected: _statusFilter == 'OFFLINE',
+                      onTap: () => toggleFilter('OFFLINE'),
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final entry in <(String, String)>[
+                      ('ALL', 'Tất cả (${allDevices.length})'),
+                      ('OFFLINE', 'Ngoại tuyến ($offline)'),
+                      ('WARNING', 'Cảnh báo ($warning)'),
+                      ('ONLINE', 'Trực tuyến ($online)'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(
+                            entry.$2,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: _statusFilter == entry.$1
+                                  ? FontWeight.bold
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                          selected: _statusFilter == entry.$1,
+                          selectedColor: const Color(0xFFD1FAE5),
+                          onSelected: (_) => setState(() {
+                            _statusFilter = entry.$1;
+                            _currentPage = 1;
+                          }),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: 16),
               Container(
@@ -345,12 +401,14 @@ class _DeviceHealthScreenState extends State<DeviceHealthScreen> {
               ),
               const SizedBox(height: 10),
               if (devices.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(24),
+                Padding(
+                  padding: const EdgeInsets.all(24),
                   child: Text(
-                    'Chưa có gateway hoặc node nào được lắp đặt.',
+                    allDevices.isEmpty
+                        ? 'Chưa có gateway hoặc node nào được lắp đặt.'
+                        : 'Không có thiết bị nào ở trạng thái đang lọc.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Color(0xFF64748B)),
+                    style: const TextStyle(color: Color(0xFF64748B)),
                   ),
                 ),
               ...pagedDevices.map(
@@ -414,52 +472,61 @@ class _DeviceHealthScreenState extends State<DeviceHealthScreen> {
     int count,
     Color color,
     Color bgColor,
-    IconData icon,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: 0.08),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+    IconData icon, {
+    bool selected = false,
+    VoidCallback? onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected ? color : color.withValues(alpha: 0.3),
+            width: selected ? 2 : 1,
           ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: color.withValues(alpha: selected ? 0.16 : 0.08),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
             ),
-            child: Icon(icon, color: color, size: 18),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '$count',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: color,
+          ],
+        ),
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: color, size: 18),
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              color: color,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.3,
+            const SizedBox(height: 6),
+            Text(
+              '$count',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                color: color,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.3,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

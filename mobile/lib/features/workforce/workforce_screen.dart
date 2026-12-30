@@ -99,7 +99,7 @@ class _WorkforceScreenState extends State<WorkforceScreen> {
         const Color(0xFFB45309),
       ),
       'Accepted' => (
-        'Đã nhận việc',
+        'Đã tham gia',
         const Color(0xFFD1FAE5),
         const Color(0xFF047857),
       ),

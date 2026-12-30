@@ -290,7 +290,7 @@ void main() {
       await pump(tester);
       expect(find.text('Chi tiết lắp đặt'), findsOneWidget);
       expect(find.text('Lắp đặt thiết bị mới'), findsOneWidget);
-      expect(find.text('Dịch vụ: Đang xử lý'), findsOneWidget);
+      expect(find.text('Đang xử lý'), findsOneWidget);
       expect(find.text('Hợp đồng: Đã khai báo cọc 30%'), findsOneWidget);
       expect(find.text('Lắp đặt IoT'), findsOneWidget);
       expect(find.text('NEW_INSTALL'), findsNothing);

@@ -185,19 +185,25 @@ class ReportsHarvestTab extends StatelessWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _headerSubStat(
-                        'Năng suất TB',
-                        '${avgYieldPerM2.toStringAsFixed(2)} kg/m²',
+                      Expanded(
+                        child: _headerSubStat(
+                          'Năng suất TB',
+                          '${avgYieldPerM2.toStringAsFixed(2)} kg/m²',
+                        ),
                       ),
                       Container(width: 1, height: 26, color: Colors.white24),
-                      _headerSubStat(
-                        'Vụ đã thu hoạch',
-                        '${completedSeasons.length} vụ',
+                      Expanded(
+                        child: _headerSubStat(
+                          'Vụ đã thu hoạch',
+                          '${completedSeasons.length} vụ',
+                        ),
                       ),
                       Container(width: 1, height: 26, color: Colors.white24),
-                      _headerSubStat(
-                        'Vụ đang canh tác',
-                        '${inProgressSeasons.length} vụ',
+                      Expanded(
+                        child: _headerSubStat(
+                          'Vụ đang canh tác',
+                          '${inProgressSeasons.length} vụ',
+                        ),
                       ),
                     ],
                   ),
@@ -207,8 +213,9 @@ class ReportsHarvestTab extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
-          // ─── Nút Ghi Nhận Thu Hoạch Nhanh ────────────────────────────
-          if (inProgressSeasons.isNotEmpty) ...[
+          // ─── Nút Ghi Nhận Thu Hoạch Nhanh (chỉ Chủ trang trại) ───────
+          if (farmProvider.currentRole == 'OWNER' &&
+              inProgressSeasons.isNotEmpty) ...[
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
@@ -237,15 +244,20 @@ class ReportsHarvestTab extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'LỊCH SỬ THU HOẠCH & NĂNG SUẤT',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF64748B),
-                  letterSpacing: 0.5,
+              const Expanded(
+                child: Text(
+                  'LỊCH SỬ THU HOẠCH & NĂNG SUẤT',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.5,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -403,6 +415,8 @@ class ReportsHarvestTab extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       '$cropName · $zoneName (${areaM2.toStringAsFixed(0)} m²)',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 12,
                         color: Color(0xFF64748B),
@@ -412,6 +426,7 @@ class ReportsHarvestTab extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
@@ -539,20 +554,23 @@ class ReportsHarvestTab extends StatelessWidget {
           ),
 
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
-              Expanded(
-                child: Text(
-                  endDateLabel,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: Color(0xFF64748B),
-                  ),
-                  overflow: TextOverflow.ellipsis,
+              Text(
+                endDateLabel,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: Color(0xFF64748B),
                 ),
               ),
-              if (zone != null)
+              if (zone != null &&
+                  farmProvider.currentRole == 'OWNER' &&
+                  ('${s['status']}' == 'InProgress' ||
+                      '${s['status']}' == 'Completed'))
                 TextButton.icon(
                   onPressed: () async {
                     final ok = await showHarvestYieldDialog(
@@ -567,10 +585,46 @@ class ReportsHarvestTab extends StatelessWidget {
                       onRefresh();
                     }
                   },
-                  icon: const Icon(Icons.edit_note_rounded, size: 16),
-                  label: const Text('Cập nhật'),
+                  icon: const Icon(Icons.agriculture_outlined, size: 16),
+                  label: Text(
+                    '${s['status']}' == 'Completed'
+                        ? 'Sửa thu hoạch'
+                        : 'Thu hoạch',
+                  ),
                   style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 44),
                     foregroundColor: const Color(0xFF047857),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                  ),
+                ),
+              if (zone != null &&
+                  farmProvider.currentRole == 'OWNER' &&
+                  '${s['status']}' == 'InProgress')
+                TextButton.icon(
+                  onPressed: () async {
+                    final ok = await showCloseSeasonDialog(
+                      context,
+                      zoneId: zone.zoneId,
+                      zoneName: zone.name,
+                      season: s,
+                    );
+                    if (ok == true) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Đã kết thúc mùa vụ.')),
+                        );
+                      }
+                      onRefresh();
+                    }
+                  },
+                  icon: const Icon(Icons.flag_outlined, size: 15),
+                  label: const Text('Kết thúc mùa vụ'),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    foregroundColor: const Color(0xFFB91C1C),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 6,

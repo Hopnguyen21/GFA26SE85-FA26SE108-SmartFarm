@@ -111,7 +111,7 @@ class FarmsManagementScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           const Text(
-                            'Dữ liệu phân cấp: Tổ chức ➔ Nông trại ➔ Thửa đất (Field) ➔ Khu vực (Zone).',
+                            'Dữ liệu phân cấp: Tổ chức ➔ Nông trại ➔ Thửa đất ➔ Khu vực (Zone).',
                             style: TextStyle(
                               fontSize: 11,
                               color: Color(0xFF475569),
@@ -361,7 +361,7 @@ class FarmsManagementScreen extends StatelessWidget {
                       color: Color(0xFF0284C7),
                     ),
                     label: const Text(
-                      'Thêm Thửa (Field)',
+                      'Thêm thửa đất',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,

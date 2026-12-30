@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers/farm_provider.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/widgets/dispose_later.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/task_types.dart';
 import '../../../core/utils/user_error.dart';
@@ -300,10 +301,7 @@ class _SeasonTasksSheetState extends State<SeasonTasksSheet> {
         ),
       ),
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      titleCtrl.dispose();
-      descCtrl.dispose();
-    });
+    disposeControllersLater([titleCtrl, descCtrl]);
     if (created == true && mounted) {
       await _load();
       provider?.fetchFromApi();

@@ -180,7 +180,7 @@ void main() {
           : utf8Json([]);
       await _pump(tester);
 
-      expect(find.text('Vụ Đông - Xuân 2026'), findsOneWidget);
+      expect(find.text('Vụ Đông - Xuân 2026'), findsNothing);
       expect(find.text('Tiến độ thời gian'), findsOneWidget);
       expect(find.text('Cây con'), findsOneWidget);
       expect(find.text('Chuyển giai đoạn'), findsNothing);

@@ -409,7 +409,7 @@ class _PayOSPaymentSheetState extends State<PayOSPaymentSheet>
                               child: const Text(
                                 'Tự động 24/7',
                                 style: TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF047857),
                                 ),

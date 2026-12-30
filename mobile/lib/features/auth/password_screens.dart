@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import '../../core/services/api_service.dart';
@@ -5,7 +6,7 @@ import '../../core/utils/export_utils.dart';
 import '../../core/utils/user_error.dart';
 
 String _errText(Object e) => e is UnsupportedApiException
-    ? 'Máy chủ SmartFarm chưa hỗ trợ chức năng này (thiếu API backend). Vui lòng liên hệ quản trị viên.'
+    ? 'Chức năng này hiện chưa được kích hoạt trên hệ thống. Vui lòng liên hệ quản trị viên để được hỗ trợ.'
     : userFacingError(e);
 
 InputDecoration _dec(String label, {Widget? suffix}) => InputDecoration(
@@ -47,9 +48,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   bool _done = false;
   bool _obscure = true;
   String? _error;
+  Timer? _resendTimer;
+  int _resendCooldown = 0;
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _email.dispose();
     _token.dispose();
     _newPass.dispose();
@@ -57,11 +61,28 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.dispose();
   }
 
+  void _startResendCooldown() {
+    _resendTimer?.cancel();
+    setState(() => _resendCooldown = 60);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendCooldown <= 1) {
+        timer.cancel();
+        setState(() => _resendCooldown = 0);
+      } else {
+        setState(() => _resendCooldown--);
+      }
+    });
+  }
+
   bool get _emailOk =>
       RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_email.text.trim());
 
   Future<void> _sendCode() async {
-    if (_busy) return;
+    if (_busy || _resendCooldown > 0) return;
     if (!_emailOk) {
       setState(() => _error = 'Email không hợp lệ.');
       return;
@@ -72,7 +93,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     });
     try {
       await AccountApi.forgotPassword(_email.text.trim());
-      if (mounted) setState(() => _codeSent = true);
+      if (mounted) {
+        setState(() => _codeSent = true);
+        _startResendCooldown();
+      }
     } catch (e) {
       if (mounted) setState(() => _error = _errText(e));
     } finally {
@@ -224,21 +248,31 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         spacing: 12,
                         children: [
                           TextButton(
-                            onPressed: _busy ? null : _sendCode,
+                            onPressed: (_busy || _resendCooldown > 0)
+                                ? null
+                                : _sendCode,
                             style: TextButton.styleFrom(
                               padding: const EdgeInsets.symmetric(horizontal: 4),
                               minimumSize: const Size(44, 44),
                             ),
-                            child: const Text('Gửi lại mã'),
+                            child: Text(
+                              _resendCooldown > 0
+                                  ? 'Gửi lại mã (${_resendCooldown}s)'
+                                  : 'Gửi lại mã',
+                            ),
                           ),
                           TextButton(
                             onPressed: _busy
                                 ? null
-                                : () => setState(() {
-                                    _codeSent = false;
-                                    _token.clear();
-                                    _error = null;
-                                  }),
+                                : () {
+                                    _resendTimer?.cancel();
+                                    setState(() {
+                                      _codeSent = false;
+                                      _resendCooldown = 0;
+                                      _token.clear();
+                                      _error = null;
+                                    });
+                                  },
                             style: TextButton.styleFrom(
                               padding: const EdgeInsets.symmetric(horizontal: 4),
                               minimumSize: const Size(44, 44),
@@ -251,7 +285,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       TextField(
                         controller: _token,
                         enabled: !_busy,
-                        decoration: _dec('Mã xác nhận (token/OTP)'),
+                        decoration: _dec('Mã xác nhận từ email'),
                         autocorrect: false,
                         enableSuggestions: false,
                       ),
@@ -295,6 +329,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       ),
                       const SizedBox(height: 12),
                       FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF047857),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
                         onPressed: _busy ? null : _reset,
                         child: _busy
                             ? const SizedBox(
@@ -302,9 +343,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                 height: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
+                                  color: Colors.white,
                                 ),
                               )
-                            : const Text('Đặt lại mật khẩu'),
+                            : const Text(
+                                'Đặt lại mật khẩu',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
                       ),
                     ],
                     if (_error != null) ...[

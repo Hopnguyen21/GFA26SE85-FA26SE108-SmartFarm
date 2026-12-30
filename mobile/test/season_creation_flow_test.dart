@@ -292,18 +292,14 @@ void main() {
   );
 
   testWidgets(
-    'Chọn mùa vụ chung: hiển thị danh sách mùa vụ và gửi farmingSeasonId trong payload',
+    'Tạo vụ trồng cho Zone độc lập: không hiển thị Mùa vụ chung và không gửi farmingSeasonId',
     (tester) async {
       _route();
       await _openSheet(tester);
 
-      // Mùa vụ chung hiển thị trong form
-      expect(find.text('Không gắn mùa vụ chung (vụ độc lập)'), findsOneWidget);
-      await tester.tap(find.text('Không gắn mùa vụ chung (vụ độc lập)'));
-      await tester.pumpAndSettle();
-      expect(find.text('Đông Xuân 2026 (DX26)'), findsWidgets);
-      await tester.tap(find.text('Đông Xuân 2026 (DX26)').last);
-      await tester.pumpAndSettle();
+      // Mùa vụ chung đã tách rời hoàn toàn khỏi form tạo vụ Zone
+      expect(find.textContaining('Mùa vụ chung'), findsNothing);
+      expect(calls.any((c) => c.url.path == '/api/v1/seasons'), isFalse);
 
       // Chọn cây và hồ sơ
       await tester.tap(
@@ -334,15 +330,12 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'Vụ dưa test 2026');
       await tester.pumpAndSettle();
 
-      // Bấm Tạo vụ trồng -> mở dialog xác nhận có hiện mùa vụ chung
+      // Bấm Tạo vụ trồng -> mở dialog xác nhận không hiện mùa vụ chung
       await tester.tap(find.widgetWithText(ElevatedButton, 'Tạo vụ trồng'));
       await tester.pumpAndSettle();
 
       expect(find.text('Tạo vụ trồng cho Zone?'), findsOneWidget);
-      expect(
-        find.textContaining('Mùa vụ chung: Đông Xuân 2026'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Mùa vụ chung'), findsNothing);
 
       await tester.tap(find.text('Xác nhận tạo vụ'));
       await tester.pumpAndSettle();
@@ -350,52 +343,8 @@ void main() {
       final postCall = calls.where((c) => c.method == 'POST').firstOrNull;
       expect(postCall, isNotNull);
       final body = jsonDecode(postCall!.body) as Map<String, dynamic>;
-      expect(body['farmingSeasonId'], 'fs1');
+      expect(body.containsKey('farmingSeasonId'), isFalse);
       expect(body['name'], 'Vụ dưa test 2026');
-    },
-  );
-
-  testWidgets(
-    'sang năm mới chưa có mùa vụ chung: nhập tên để tạo mùa vụ mới (POST /seasons) và chọn luôn',
-    (tester) async {
-      _route();
-      final inner = handler;
-      handler = (r) async {
-        if (r.method == 'POST' && r.url.path == '/api/v1/seasons') {
-          return utf8Json({
-            'id': 'fs27',
-            'code': 'VU-2027-AB',
-            'name': 'Đông Xuân 2027',
-            'year': 2027,
-          }, 201);
-        }
-        return inner(r);
-      };
-      await _openSheet(tester);
-      await tester.tap(find.text('Không gắn mùa vụ chung (vụ độc lập)'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('➕ Thêm mùa vụ chung mới…').last);
-      await tester.pumpAndSettle();
-      // Tên trống thì không gửi.
-      await tester.tap(find.text('Tạo mùa vụ'));
-      await tester.pumpAndSettle();
-      expect(find.text('Hãy nhập tên mùa vụ.'), findsOneWidget);
-      expect(calls.where((c) => c.method == 'POST'), isEmpty);
-
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Tên mùa vụ *'),
-        'Đông Xuân 2027',
-      );
-      await tester.tap(find.text('Tạo mùa vụ'));
-      await tester.pumpAndSettle();
-      final post = calls.firstWhere((c) => c.method == 'POST');
-      final body = jsonDecode(post.body) as Map<String, dynamic>;
-      expect(body['name'], 'Đông Xuân 2027');
-      expect(body['year'], isA<int>());
-      expect(body['startDate'], isNotNull);
-      expect(body['endDate'], isNotNull);
-      // Mùa vụ mới được chọn sẵn cho vụ trồng.
-      expect(find.textContaining('Đông Xuân 2027'), findsWidgets);
     },
   );
 }

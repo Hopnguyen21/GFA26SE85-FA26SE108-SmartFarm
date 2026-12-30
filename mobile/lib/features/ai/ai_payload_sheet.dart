@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'ai_payload_snapshot.dart';
@@ -33,8 +34,9 @@ class AiPayloadSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = snapshot;
+    const showDevTabs = !kReleaseMode;
     return DefaultTabController(
-      length: 5,
+      length: showDevTabs ? 5 : 3,
       child: Builder(
         builder: (ctx) {
           final tab = DefaultTabController.of(ctx);
@@ -105,9 +107,9 @@ class AiPayloadSheet extends StatelessWidget {
                   tabs: [
                     Tab(text: 'Cảm biến (${s.telemetry.length})'),
                     Tab(text: 'Ngưỡng VietGAP (${s.requirements.length})'),
-                    Tab(text: 'RAG VietGAP (${s.passages.length})'),
-                    const Tab(text: 'Prompt'),
-                    const Tab(text: 'JSON thô'),
+                    Tab(text: 'Tài liệu VietGAP (${s.passages.length})'),
+                    if (showDevTabs) const Tab(text: 'Prompt'),
+                    if (showDevTabs) const Tab(text: 'JSON thô'),
                   ],
                 ),
                 Expanded(
@@ -116,8 +118,8 @@ class AiPayloadSheet extends StatelessWidget {
                       _telemetry(),
                       _requirements(),
                       _passages(),
-                      _prompt(),
-                      _mono(s.prettyJson),
+                      if (showDevTabs) _prompt(),
+                      if (showDevTabs) _mono(s.prettyJson),
                     ],
                   ),
                 ),
@@ -143,7 +145,7 @@ class AiPayloadSheet extends StatelessWidget {
 
   Widget _telemetry() {
     if (snapshot.telemetry.isEmpty) {
-      return _empty('Không có số đo cảm biến nào được đính kèm vào prompt.');
+      return _empty('Chưa có số đo cảm biến nào được dùng cho câu trả lời này.');
     }
     return ListView.separated(
       padding: const EdgeInsets.all(12),

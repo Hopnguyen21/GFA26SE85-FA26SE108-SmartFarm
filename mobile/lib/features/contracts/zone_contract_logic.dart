@@ -367,6 +367,18 @@ ZoneContractSectionData resolveZoneContractsSection({
     );
   }
 
+  // Sắp xếp theo thời điểm ký/tạo mới nhất (giảm dần) để hợp đồng mới nghiệm thu/ký gần nhất luôn đứng đầu,
+  // tránh báo giá cũ tổng hợp che mất hợp đồng thật mới hơn.
+  int contractSortMs(ZoneContractModel c) {
+    final dt =
+        DateTime.tryParse(c.signedAtUtc ?? '') ??
+        DateTime.tryParse(c.createdAt) ??
+        DateTime.tryParse(c.startDate);
+    return dt?.millisecondsSinceEpoch ?? 0;
+  }
+
+  merged.sort((a, b) => contractSortMs(b).compareTo(contractSortMs(a)));
+
   final active = merged.where((c) => c.isInEffect(now: clock)).firstOrNull;
 
   final historical = merged.where((c) => c.id != active?.id).toList();

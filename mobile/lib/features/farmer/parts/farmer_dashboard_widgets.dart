@@ -406,9 +406,10 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
       return v is num ? '${v.toStringAsFixed(digits)}$unit' : '--';
     }
 
+    final loadingWeather = provider.isLoadingWeather || provider.isLoadingApi;
     final condition = has
         ? (w['weatherDescription']?.toString() ?? 'Khí hậu địa phương')
-        : (provider.isLoadingWeather ? 'Đang cập nhật...' : 'Chưa có dữ liệu');
+        : (loadingWeather ? 'Đang cập nhật...' : 'Chưa có dữ liệu');
 
     final rainNum =
         num.tryParse('${w?['precipitationProbability'] ?? ''}') ??
@@ -455,6 +456,21 @@ extension _FarmerDashboardWidgets on _FarmerDashboardScreenState {
                   style: const TextStyle(fontSize: 12, color: AppColors.ink),
                 ),
               ),
+              if (!has && !loadingWeather) ...[
+                const SizedBox(width: 4),
+                InkWell(
+                  onTap: () => provider.fetchWeatherForCurrentFarm(),
+                  borderRadius: BorderRadius.circular(12),
+                  child: const Padding(
+                    padding: EdgeInsets.all(2),
+                    child: Icon(
+                      Icons.refresh_rounded,
+                      size: 15,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 6),

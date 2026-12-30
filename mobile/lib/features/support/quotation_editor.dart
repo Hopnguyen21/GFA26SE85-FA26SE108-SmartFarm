@@ -2,7 +2,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/models/discount_code_model.dart';
 import '../../core/models/iot_deployment.dart';
-import '../../core/models/models.dart' show BusinessParameters;
+import '../../core/models/models.dart'
+    show BusinessParameters, ZoneContractModel;
 import '../../core/services/api_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/state_views.dart';
@@ -207,7 +208,10 @@ class _QuotationEditorState extends State<QuotationEditor> {
   String? _packagesError;
 
   /// Gói còn hạn của Zone (null: chưa có hoặc chưa tải được).
-  Map<String, dynamic>? _zonePackage;
+  ZoneContractModel? _zonePackage;
+  bool _checkingZone = false;
+  bool get _packageLocked =>
+      _checkingZone || _zonePackageError != null || _zoneHasPackage;
   String? _zonePackageError;
   String? _packageId;
   ValidateDiscountResult? _appliedDiscount;
@@ -310,16 +314,28 @@ class _QuotationEditorState extends State<QuotationEditor> {
   Future<void> _loadZonePackage() async {
     final id = widget.serviceRequestId;
     if (id == null) return;
-    setState(() => _zonePackageError = null);
+    setState(() {
+      _checkingZone = true;
+      _zonePackageError = null;
+    });
     try {
       final data = await SupportApi.getZonePackage(id);
       if (!mounted) return;
       setState(() {
-        _zonePackage = data['hasPackage'] == true ? data : null;
-        if (_zonePackage != null) _packageId = null;
+        _zonePackage = data;
+        if (_zoneHasPackage) {
+          _packageId = null;
+          for (final line in _lines.where(
+            (l) => l.category == kPackageCategory,
+          )) {
+            line.selected = false;
+          }
+        }
       });
     } catch (e) {
       if (mounted) setState(() => _zonePackageError = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _checkingZone = false);
     }
   }
 
@@ -596,14 +612,14 @@ class _QuotationEditorState extends State<QuotationEditor> {
               Padding(
                 padding: const EdgeInsets.only(left: 8, top: 6),
                 child: Text(
-                  'Zone này đang có gói ${current['packageName'] ?? ''} đến ${'${current['endDate']}'.split('-').reversed.join('/')}, chưa mua gói khác được.',
+                  'Zone này đang có gói ${current.contractPackageName ?? ''} đến ${current.endDate.split('T').first.split('-').reversed.join('/')}, chưa mua gói khác được.',
                   style: const TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 12.5,
                   ),
                 ),
               ),
-            if (_loadingPackages)
+            if (_loadingPackages || _checkingZone)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
                 child: LinearProgressIndicator(),
@@ -646,7 +662,7 @@ class _QuotationEditorState extends State<QuotationEditor> {
                     dense: true,
                     visualDensity: VisualDensity.compact,
                     value: _packageId == '${p['id']}',
-                    onChanged: _zoneHasPackage
+                    onChanged: _packageLocked
                         ? null
                         : (v) => setState(
                             () => _packageId = v == true ? '${p['id']}' : null,
@@ -1245,6 +1261,14 @@ class _QuotationEditorState extends State<QuotationEditor> {
   }
 
   void _submit() {
+    if (_packageLocked && (_packageId != null || _chosenPackageLines)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Kiểm tra lại gói của Zone trước khi gửi báo giá.'),
+        ),
+      );
+      return;
+    }
     if (!_form.currentState!.validate()) return;
     if (_chosen.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(

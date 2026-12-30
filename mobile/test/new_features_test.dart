@@ -225,7 +225,7 @@ void main() {
         await t.tap(find.byType(FilledButton));
         await t.pumpAndSettle();
       }, () => MockClient((r) async => handler(r)));
-      expect(find.textContaining('chưa hỗ trợ'), findsOneWidget);
+      expect(find.textContaining('chưa được kích hoạt'), findsOneWidget);
     });
     testWidgets('forgot password rejects invalid email', (t) async {
       await t.pumpWidget(const MaterialApp(home: ForgotPasswordScreen()));
@@ -525,8 +525,8 @@ void main() {
           MaterialApp(home: _wrap(const TechnicianMaintenanceScreen())),
         );
         await t.pumpAndSettle();
-        expect(find.text('SENSOR_OFFLINE'), findsOneWidget);
-        await t.tap(find.text('SENSOR_OFFLINE'));
+        expect(find.text('Cảm biến mất kết nối'), findsOneWidget);
+        await t.tap(find.text('Cảm biến mất kết nối'));
         await t.pumpAndSettle();
         expect(find.text('Nhận việc'), findsOneWidget);
         await t.tap(find.text('Nhận việc'));
@@ -535,28 +535,29 @@ void main() {
         expect(find.text('Ghi chẩn đoán'), findsOneWidget);
       },
     );
-    testWidgets('hot-swap offered only when diagnosis is Replacement', (
-      t,
-    ) async {
-      final req = {
-        'id': 'r2',
-        'failureCode': 'X',
-        'description': 'd',
-        'status': 'Diagnosed',
-        'resolutionAction': 'Replacement',
-        'zoneId': 'z',
-        'originalDeviceId': 'o',
-        'history': [],
-      };
-      handler = (_) => http.Response(jsonEncode(req), 200);
-      await t.pumpWidget(
-        MaterialApp(
-          home: _wrap(const ServiceRequestDetailScreen(requestId: 'r2')),
-        ),
-      );
-      await t.pumpAndSettle();
-      expect(find.text('Thay nóng thiết bị'), findsOneWidget);
-    });
+    testWidgets(
+      'hot-swap button is removed even when legacy diagnosis is Replacement',
+      (t) async {
+        final req = {
+          'id': 'r2',
+          'failureCode': 'X',
+          'description': 'd',
+          'status': 'Diagnosed',
+          'resolutionAction': 'Replacement',
+          'zoneId': 'z',
+          'originalDeviceId': 'o',
+          'history': [],
+        };
+        handler = (_) => http.Response(jsonEncode(req), 200);
+        await t.pumpWidget(
+          MaterialApp(
+            home: _wrap(const ServiceRequestDetailScreen(requestId: 'r2')),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(find.text('Thay nóng thiết bị'), findsNothing);
+      },
+    );
   });
 }
 

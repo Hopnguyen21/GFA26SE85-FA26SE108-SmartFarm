@@ -64,11 +64,11 @@ String userFacingError(Object error) {
   if (low.contains('connection refused') ||
       low.contains('errno = 111') ||
       low.contains('socketexception: os error: connection refused')) {
-    return 'Không thể kết nối đến máy chủ backend (kết nối bị từ chối). Vui lòng kiểm tra lại địa chỉ máy chủ và đảm bảo backend đang chạy.';
+    return 'Hiện chưa kết nối được với hệ thống SmartFarm. Vui lòng kiểm tra Wi-Fi/4G hoặc thử lại sau ít phút.';
   }
   if (low.contains('failed host lookup') ||
       low.contains('no address associated with hostname')) {
-    return 'Không tìm thấy địa chỉ máy chủ. Vui lòng kiểm tra lại URL máy chủ hoặc kết nối mạng.';
+    return 'Không thể kết nối đến hệ thống. Vui lòng kiểm tra lại kết nối mạng Wi-Fi/4G rồi thử lại.';
   }
   if (low.contains('network is unreachable') ||
       low.contains('network_unreachable')) {
@@ -77,20 +77,20 @@ String userFacingError(Object error) {
   if (low.contains('connection reset by peer') ||
       low.contains('connection was aborted') ||
       low.contains('software in your host machine')) {
-    return 'Kết nối tới máy chủ đã bị ngắt quãng hoặc tường lửa chặn. Vui lòng thử lại.';
+    return 'Kết nối bị gián đoạn giữa chừng. Vui lòng kiểm tra mạng và thử lại.';
   }
   if (low.contains('timed out') ||
       low.contains('timeout') ||
       low.contains('deadline exceeded')) {
-    return 'Yêu cầu kết nối quá thời gian chờ (timeout). Vui lòng thử lại.';
+    return 'Kết nối đang chậm, quá thời gian chờ. Vui lòng kiểm tra mạng và thử lại.';
   }
   if (low.contains('chưa nhận được handshake từ gateway') ||
       low.contains('gateway bootstrap handshake') ||
       low.contains('gateway mqtt/bootstrap handshake')) {
-    return 'Chưa nhận được handshake từ Gateway. Kiểm tra kết nối Wi-Fi và nguồn của Gateway rồi thử lại.';
+    return 'Chưa nhận được tín hiệu phản hồi từ Trạm thu phát. Vui lòng kiểm tra nguồn điện và mạng Wi-Fi của thiết bị rồi thử lại.';
   }
   if (low.contains('handshake') || low.contains('certificate')) {
-    return 'Lỗi chứng chỉ bảo mật hoặc kết nối TLS/SSL không an toàn.';
+    return 'Kết nối bảo mật chưa ổn định. Vui lòng kiểm tra ngày giờ trên điện thoại hoặc thử lại sau ít phút.';
   }
 
   // 3. Lỗi quyền & phiên làm việc
@@ -111,10 +111,10 @@ String userFacingError(Object error) {
     return 'Máy chủ đang gặp sự cố nội bộ. Vui lòng thử lại sau.';
   }
   if (low == 'bad gateway' || low == '502') {
-    return 'Cổng kết nối máy chủ lỗi (502 Bad Gateway). Vui lòng kiểm tra backend.';
+    return 'Hệ thống đang tạm thời gián đoạn. Vui lòng thử lại sau ít phút.';
   }
   if (low == 'service unavailable' || low == '503') {
-    return 'Dịch vụ máy chủ tạm thời bảo trì hoặc gián đoạn (503).';
+    return 'Hệ thống đang bảo trì tạm thời. Vui lòng quay lại sau ít phút.';
   }
 
   // 4. Lỗi nghiệp vụ IoT & Triển khai
@@ -131,10 +131,10 @@ String userFacingError(Object error) {
     return 'Cần ký hợp đồng và thanh toán tạm ứng trước bước này.';
   }
   if (low.contains('zone already has a non-terminal deployment request')) {
-    return 'Zone này đang có một yêu cầu triển khai chưa kết thúc.';
+    return 'Khu vực này đang có một yêu cầu lắp đặt chưa hoàn tất.';
   }
   if (low.contains('an operating zone cannot change area or boundary')) {
-    return 'Zone đang vận hành nên không đổi được ranh giới/diện tích.';
+    return 'Khu vực đang canh tác nên không thể thay đổi ranh giới hoặc diện tích.';
   }
 
   // 5. Lỗi thanh toán trực tuyến & PayOS / VietQR

@@ -33,7 +33,7 @@ class EmergencyStopButton extends StatelessWidget {
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         content: Text(
-          'Lệnh sẽ TẮT NGAY $_scopeLabel, hủy các lệnh đang chờ và được ghi vào nhật ký audit.\n\n'
+          'Lệnh sẽ TẮT NGAY $_scopeLabel, hủy các lệnh đang chờ và được ghi vào nhật ký vận hành.\n\n'
           'Thiết bị và lịch/luật tự động trong phạm vi này sẽ bị khóa cho đến khi Chủ trang trại bấm "Cho phép vận hành lại".',
           style: const TextStyle(fontSize: 13, height: 1.4),
         ),
@@ -111,7 +111,7 @@ class EmergencyStopButton extends StatelessWidget {
             : const Icon(Icons.power_settings_new, size: 20),
         label: Text(
           zoneId == null
-              ? 'DỪNG KHẨN CẤP TẤT CẢ (E-STOP)'
+              ? 'DỪNG KHẨN CẤP TẤT CẢ'
               : 'DỪNG KHẨN CẤP ZONE NÀY',
           style: const TextStyle(
             fontWeight: FontWeight.bold,

@@ -775,9 +775,9 @@ class _ZoneTodayIrrigationCardState extends State<ZoneTodayIrrigationCard> {
                     SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'Cơ chế tự ngắt bảo vệ rơ-le: Tối đa 15 phút. Lệnh phát qua LoRa Gateway tới ESP32.',
+                        'Tự ngắt bảo vệ bơm tối đa sau 15 phút để tránh ngập úng hoặc quá tải.',
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 11.5,
                           color: Color(0xFF64748B),
                         ),
                       ),

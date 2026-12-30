@@ -67,7 +67,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Kiểm tra handshake Gateway'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Chưa nhận được handshake'), findsOneWidget);
+    expect(
+      find.textContaining('Chưa nhận được tín hiệu phản hồi từ Trạm thu phát'),
+      findsOneWidget,
+    );
     expect(writes, isEmpty);
     handshake = true;
     await tester.tap(find.text('Kiểm tra handshake Gateway'));

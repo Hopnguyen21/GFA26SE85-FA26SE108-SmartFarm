@@ -12,7 +12,7 @@ extension _HomeScreenClimateControl on HomeScreen {
           context: context,
           zoneId: zone.zoneId,
           parameterCode: 'SoilMoisture',
-          title: 'Độ ẩm đất (Soil)',
+          title: 'Độ ẩm đất',
           value: '${zone.currentSoilMoisture}%',
           target: thresholdCaption(zone, 'SoilMoisture', '%'),
           icon: Icons.water_drop,
@@ -137,7 +137,7 @@ extension _HomeScreenClimateControl on HomeScreen {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    zone.telemetryIsFresh ? 'Số đo mới' : 'Chờ gói tin',
+                    zone.telemetryIsFresh ? 'Số đo mới' : 'Chưa có số đo mới',
                     style: TextStyle(
                       fontSize: 11,
                       color: zone.telemetryIsFresh

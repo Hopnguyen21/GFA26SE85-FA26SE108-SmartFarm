@@ -82,6 +82,40 @@ void main() {
   );
 
   test(
+    'Contract (nhắc nghiệm thu): Owner mở Yêu cầu hỗ trợ, KTV mở chi tiết phiếu theo srId',
+    () {
+      const ownerRef = 'acceptance-reminder:owner:sr-abc-123:d3';
+      const staffRef = 'acceptance-reminder:staff:sr-abc-123:d7';
+      expect(acceptanceReminderRequestId(ownerRef), 'sr-abc-123');
+      expect(acceptanceReminderRequestId(staffRef), 'sr-abc-123');
+      expect(
+        notificationDestination(
+          type: 'Contract',
+          referenceId: ownerRef,
+          role: 'OWNER',
+        ),
+        NotificationDestination.ownerRequests,
+      );
+      expect(
+        notificationDestination(
+          type: 'Contract',
+          referenceId: staffRef,
+          role: 'TECHNICIAN',
+        ),
+        NotificationDestination.serviceRequest,
+      );
+      expect(
+        notificationDestination(
+          type: 'Contract',
+          referenceId: staffRef,
+          role: 'FARMER',
+        ),
+        NotificationDestination.none,
+      );
+    },
+  );
+
+  test(
     'StockOut mở màn xuất kho cho KTV; Alert mở ZoneDetail; loại khác chỉ đánh dấu đã đọc',
     () {
       expect(

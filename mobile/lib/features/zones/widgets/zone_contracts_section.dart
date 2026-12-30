@@ -188,6 +188,13 @@ class _ZoneContractsSectionState extends State<ZoneContractsSection> {
         bg: const Color(0xFFF1F5F9),
       );
     }
+    if (c.isPendingAcceptance) {
+      return (
+        label: 'CHỜ NGHIỆM THU (ĐÃ CỌC)',
+        color: const Color(0xFF0284C7),
+        bg: const Color(0xFFE0F2FE),
+      );
+    }
     if (st == 'expired') {
       return (
         label: 'ĐÃ HẾT HẠN',
@@ -316,14 +323,18 @@ class _ZoneContractsSectionState extends State<ZoneContractsSection> {
                 const SizedBox(height: 4),
                 _metaLine(
                   Icons.calendar_today_outlined,
-                  '${_fmtDate(c.startDate)} → ${_fmtDate(c.endDate)}'
-                  '${months != null ? ' · $months tháng' : ''}',
+                  c.isPendingAcceptance
+                      ? 'Tính từ ngày nghiệm thu · ${c.warrantyMonths} tháng'
+                      : '${_fmtDate(c.startDate)} → ${_fmtDate(c.endDate)}'
+                            '${months != null ? ' · $months tháng' : ''}',
                 ),
                 const SizedBox(height: 2),
                 Padding(
                   padding: const EdgeInsets.only(left: 20),
                   child: Text(
-                    c.daysRemaining >= 0
+                    c.isPendingAcceptance
+                        ? 'Mốc hiệu lực & bảo hành bắt đầu từ ngày nghiệm thu'
+                        : c.daysRemaining >= 0
                         ? 'Còn ${c.daysRemaining} ngày hiệu lực'
                         : 'Đã quá hạn ${c.daysRemaining.abs()} ngày',
                     style: TextStyle(

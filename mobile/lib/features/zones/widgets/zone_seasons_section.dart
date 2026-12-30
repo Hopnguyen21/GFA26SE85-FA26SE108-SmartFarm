@@ -158,7 +158,8 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
       _showPastSeasons = false;
       _expandedPastSeasonKeys.clear();
     }
-    if (old.version != widget.version || old.zone.zoneId != widget.zone.zoneId) {
+    if (old.version != widget.version ||
+        old.zone.zoneId != widget.zone.zoneId) {
       _load();
     }
   }
@@ -234,7 +235,8 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
         .firstOrNull
         ?.timeZone;
     final isOwner = role == 'OWNER';
-    final canYield = role == 'OWNER' || role == 'FARMER';
+    // Chỉ Chủ trang trại có nút Thu hoạch trực tiếp trên mùa vụ; Nông dân nhập thu hoạch qua công việc được giao.
+    final canYield = isOwner;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
@@ -574,11 +576,7 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
           if (expanded)
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: _card(
-                s,
-                canYield: canYield,
-                farmTimeZone: farmTimeZone,
-              ),
+              child: _card(s, canYield: canYield, farmTimeZone: farmTimeZone),
             ),
         ],
       ),
@@ -704,9 +702,6 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
             'Cây / giống',
             '${seasonCropLabel(s, widget.zone.currentCrop)}${validId(s['varietyName']) != null ? ' · ${s['varietyName']}' : ''}',
           ),
-          // Mùa vụ chung chỉ có ở vụ tạo từ web; mobile hiển thị để đối chiếu, không tạo/sửa.
-          if (validId(s['farmingSeasonName']) != null)
-            _row('Mùa vụ chung', s['farmingSeasonName']),
           _row(
             'Hồ sơ của vụ',
             displayProfileNameOrNull(
@@ -863,6 +858,13 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                     zoneName: widget.zone.name,
                     seasonId: seasonId,
                     seasonName: '${s['name'] ?? 'Mùa vụ'}',
+                    startDate: s['startDate']?.toString(),
+                    endDate:
+                        (s['actualEndDate'] ??
+                                (statusCode == 'InProgress'
+                                    ? null
+                                    : s['expectedEndDate']))
+                            ?.toString(),
                   ),
                 ),
               if (seasonId != null && widget.zone.farmId.isNotEmpty)
@@ -929,6 +931,7 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                 ),
               if (canRecord)
                 FilledButton.tonalIcon(
+                  key: ValueKey('season_harvest_$seasonId'),
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFFD1FAE5),
                     foregroundColor: const Color(0xFF065F46),
@@ -945,9 +948,9 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  icon: const Icon(Icons.scale_outlined, size: 15),
+                  icon: const Icon(Icons.agriculture_outlined, size: 16),
                   label: Text(
-                    yieldKg == null ? 'Ghi sản lượng' : 'Sửa sản lượng',
+                    statusCode == 'Completed' ? 'Sửa thu hoạch' : 'Thu hoạch',
                   ),
                   onPressed: () async {
                     final ok = await showHarvestYieldDialog(
@@ -961,16 +964,43 @@ class _ZoneSeasonsSectionState extends State<ZoneSeasonsSection> {
                     if (ok == true) await _changed();
                   },
                 ),
+              if (isOwner && statusCode == 'InProgress' && seasonId != null)
+                OutlinedButton.icon(
+                  key: ValueKey('season_close_$seasonId'),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: const Color(0xFFFEF2F2),
+                    foregroundColor: const Color(0xFFB91C1C),
+                    side: const BorderSide(color: Color(0xFFFECACA)),
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  icon: const Icon(Icons.flag_outlined, size: 16),
+                  label: const Text('Kết thúc mùa vụ'),
+                  onPressed: () async {
+                    final ok = await showCloseSeasonDialog(
+                      context,
+                      zoneId: widget.zone.zoneId,
+                      zoneName: widget.zone.name,
+                      season: s,
+                    );
+                    if (ok == true && mounted) {
+                      showAppSnack(context, 'Đã kết thúc mùa vụ.');
+                      await _changed();
+                    }
+                  },
+                ),
             ],
           ),
-          if (statusCode == 'InProgress' && canYield && isOwner)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text(
-                'Ghi từng đợt thu hoạch hoặc kết thúc vụ trong mục "Ghi sản lượng".',
-                style: TextStyle(fontSize: 10.5, color: _muted),
-              ),
-            ),
         ],
       ),
     );
